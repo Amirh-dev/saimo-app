@@ -17,6 +17,20 @@ enum ReToastType {
 
 OverlayEntry? _currentToastEntry;
 
+// `OverlayEntry.mounted` stays true until the next frame after `remove()`,
+// so it can't guard against a second removal (which throws on `_overlay!`).
+final Expando<bool> _removedToastEntries = Expando<bool>();
+
+void _removeToastEntry(OverlayEntry entry) {
+  if (_removedToastEntries[entry] == true) return;
+  _removedToastEntries[entry] = true;
+  try {
+    entry.remove();
+  } catch (_) {
+    // Overlay already gone (e.g. navigator disposed) — nothing to remove.
+  }
+}
+
 class _AnimatedReToast extends StatefulWidget {
   const _AnimatedReToast({
     required this.title,
@@ -224,9 +238,8 @@ void showReToast(
   const slideDuration = Duration(milliseconds: 420);
   const showDuration = Duration(milliseconds: 3000);
 
-  if (_currentToastEntry?.mounted ?? false) {
-    _currentToastEntry?.remove();
-  }
+  final previousEntry = _currentToastEntry;
+  if (previousEntry != null) _removeToastEntry(previousEntry);
   _currentToastEntry = null;
 
   final overlayState =
@@ -248,7 +261,7 @@ void showReToast(
           if (_currentToastEntry == overlayEntry) {
             _currentToastEntry = null;
           }
-          if (overlayEntry.mounted) overlayEntry.remove();
+          _removeToastEntry(overlayEntry);
         },
       );
     },
