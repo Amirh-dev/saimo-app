@@ -42,10 +42,12 @@ PaymentPageKind classifyPaymentUrl(String url) {
   }
   final path = uri?.path ?? url;
   if (path.contains('/payments/counseling/callback/') ||
+      path.contains('/payments/notes/callback/') ||
       (uri?.queryParameters.containsKey('paymentStatus') ?? false)) {
     return PaymentPageKind.serverReturn;
   }
-  if (path.contains('/payments/counseling/checkout/')) {
+  if (path.contains('/payments/counseling/checkout/') ||
+      path.contains('/payments/notes/checkout/')) {
     return PaymentPageKind.checkoutLauncher;
   }
   return PaymentPageKind.gateway;

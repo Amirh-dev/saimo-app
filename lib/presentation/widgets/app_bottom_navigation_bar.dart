@@ -3,7 +3,6 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:simo_learn/presentation/widgets/app_page_transitions.dart';
 import 'package:simo_learn/utils/colors.dart';
 import 'package:solar_icons/solar_icons.dart';
@@ -78,16 +77,12 @@ class _NavItemSpec {
     required this.label,
     this.activeIcon,
     this.inactiveIcon,
-    this.activeSvg,
-    this.inactiveSvg,
   });
 
   final int index;
   final String label;
   final IconData? activeIcon;
   final IconData? inactiveIcon;
-  final String? activeSvg;
-  final String? inactiveSvg;
 }
 
 /// The tabs from left to right; the bar reads right to left, home first.
@@ -106,9 +101,9 @@ final List<_NavItemSpec> _items = [
   ),
   const _NavItemSpec(
     index: 2,
-    label: 'اهداف',
-    activeSvg: 'assets/icons/target.svg',
-    inactiveSvg: 'assets/icons/target_out.svg',
+    label: 'جزوه‌ها',
+    activeIcon: SolarIconsBold.notebook,
+    inactiveIcon: SolarIconsOutline.notebook,
   ),
   const _NavItemSpec(
     index: 1,
@@ -288,15 +283,6 @@ class _NavItemState extends State<_NavItem> {
 
   Widget _icon({required bool active, required double size}) {
     final spec = widget.spec;
-    if (spec.activeSvg != null) {
-      return SizedBox.square(
-        dimension: 52,
-        child: Padding(
-          padding: EdgeInsets.all(active ? 15 : 16),
-          child: SvgPicture.asset(active ? spec.activeSvg! : spec.inactiveSvg!),
-        ),
-      );
-    }
     return Icon(
       active ? spec.activeIcon : spec.inactiveIcon,
       size: size,

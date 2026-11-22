@@ -10,6 +10,7 @@ import 'package:simo_learn/features/dashboard/cubit/dashboard_state.dart';
 import 'package:simo_learn/features/dashboard/dashboard_repository.dart';
 import 'package:simo_learn/features/onboarding/onboarding_store.dart';
 import 'package:simo_learn/features/announcements/announcements_store.dart';
+import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/presentation/screens/announcements/announcements_screen.dart';
 import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
 import 'package:simo_learn/presentation/screens/consultants/intro_popup.dart';
@@ -20,6 +21,7 @@ import 'package:simo_learn/presentation/screens/dashboard/install_card.dart';
 import 'package:simo_learn/presentation/screens/dashboard/live_tasks.dart';
 import 'package:simo_learn/presentation/screens/dashboard/study_metrics.dart';
 import 'package:simo_learn/presentation/screens/goals/index.dart';
+import 'package:simo_learn/presentation/screens/notes/notes_tab.dart';
 import 'package:simo_learn/presentation/screens/tasks/add_task/index.dart';
 import 'package:simo_learn/presentation/screens/tasks/index.dart';
 import 'package:simo_learn/presentation/screens/tasks/task_details_sheet.dart';
@@ -276,11 +278,15 @@ class _DashboardContent extends StatelessWidget {
                           store: onboarding,
                           onPlan: () => TasksScreen.openToday(context),
                           onStudy: () => TasksScreen.openToday(context),
-                          onGoal: () => AppTabsShell.select(context, 2),
+                          onGoal: () => openGoals(context),
                         ),
                       );
                     },
                   ),
+                  // Goals sit on top since they left the tab bar (Nov 2026).
+                  const SizedBox(height: 16),
+                  _goals(context),
+                  const SizedBox(height: 24),
                   _DashboardSection(
                     failed: state.hasFailed(DashboardSection.profile),
                     ready: state.profile != null,
@@ -289,8 +295,18 @@ class _DashboardContent extends StatelessWidget {
                     builder: () => _ProfileCard(state: state),
                   ),
                   const SizedBox(height: 24),
-                  _goals(context),
-                  const SizedBox(height: 24),
+                  // Today's Leitner review; hidden until the box has cards.
+                  ListenableBuilder(
+                    listenable: NotesStore.instance,
+                    builder: (context, _) {
+                      final box = NotesStore.instance.box;
+                      if (!NotesStore.instance.loaded || box.total == 0) return const SizedBox.shrink();
+                      return const Padding(
+                        padding: EdgeInsets.only(bottom: 24),
+                        child: ReviewBoxCard(compact: true),
+                      );
+                    },
+                  ),
                   _DashboardSection(
                     failed: state.hasFailed(DashboardSection.tasks),
                     ready: tasks != null,
@@ -342,7 +358,7 @@ class _DashboardContent extends StatelessWidget {
               const Spacer(),
               HomeOutlineButton(
                 title: 'همه اهداف',
-                onTap: () => navigateToIndex(context, 2, 0),
+                onTap: () => openGoals(context),
               ),
             ],
           ),
@@ -358,7 +374,7 @@ class _DashboardContent extends StatelessWidget {
           ),
           onRetry: context.read<DashboardCubit>().retry,
           builder: () => goals!.isEmpty
-              ? _EmptyGoals(onTap: () => navigateToIndex(context, 2, 0))
+              ? _EmptyGoals(onTap: () => openGoals(context))
               : GoalsCarouselWidget(
                   goals: goals,
                   pinnedId: state.pinnedGoalId,
@@ -369,11 +385,10 @@ class _DashboardContent extends StatelessWidget {
     );
   }
 
-  /// The goal's details live on the goals tab, which also carries out what
+  /// The goal's details live on the goals page, which also carries out what
   /// the user picks there (reach, edit, delete).
   void _openGoal(BuildContext context, DashboardGoal goal) {
-    navigateToIndex(context, 2, 0);
-    GoalsView.pendingDetails.value = goal.id;
+    openGoals(context, goalId: goal.id);
   }
 }
 

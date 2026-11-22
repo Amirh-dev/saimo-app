@@ -6,7 +6,7 @@ import 'package:shamsi_date/shamsi_date.dart';
 import 'package:simo_learn/presentation/screens/app_navigation_tabs.dart';
 import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
 import 'package:simo_learn/presentation/screens/dashboard/index.dart';
-import 'package:simo_learn/presentation/screens/goals/index.dart';
+import 'package:simo_learn/presentation/screens/notes/notes_tab.dart';
 import 'package:simo_learn/presentation/screens/profile/index.dart';
 import 'package:simo_learn/presentation/screens/statistics/index.dart';
 import 'package:simo_learn/utils/extentions.dart';
@@ -326,7 +326,7 @@ String formatTime(int seconds) {
         context.toTab(const TasksScreen());
         break;
       case 2:
-        context.toTab(const GoalScreen());
+        context.toTab(const NotesScreen());
         break;
       case 3:
         context.toTab(const StatisticsScreen());

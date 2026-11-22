@@ -20,6 +20,8 @@ import 'package:simo_learn/data/notifications/task_reminder_service.dart';
 import 'package:simo_learn/data/notifications/timer_end_notice.dart';
 import 'package:simo_learn/features/announcements/announcements_repository.dart';
 import 'package:simo_learn/features/announcements/announcements_store.dart';
+import 'package:simo_learn/features/notes/notes_repository.dart';
+import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/features/auth/cubit/auth_cubit.dart';
 import 'package:simo_learn/presentation/screens/announcements/announcements_screen.dart';
 import 'package:simo_learn/features/onboarding/onboarding_store.dart';
@@ -71,6 +73,7 @@ class MyApp extends StatelessWidget {
             unawaited(HomeWidgets.instance.clear());
             ActiveCounselorStore.instance.clear();
             AnnouncementsStore.instance.clear();
+            NotesStore.instance.clear();
             WidgetsBinding.instance.addPostFrameCallback((_) {
               final navigator = _rootNavigatorKey.currentState;
               if (navigator == null) return;
@@ -375,6 +378,7 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
         unawaited(TaskReminderService.instance.sync());
       }
       unawaited(AnnouncementsStore.instance.refresh());
+      unawaited(NotesStore.instance.refresh());
     }
   }
 
@@ -641,6 +645,10 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
       // The bell's count and the home message row.
       AnnouncementsStore.instance
         ..attach(AnnouncementsRepository(context.read<GraphQLRepository>()))
+        ..refresh(force: true);
+      // The Leitner box summary for the home card and the notes tab.
+      NotesStore.instance
+        ..attach(NotesRepository(context.read<GraphQLRepository>()))
         ..refresh(force: true);
       // The FCM token may have been fetched before login (when registration was
       // skipped for lack of auth); register it now that we're authenticated.

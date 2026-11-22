@@ -1,0 +1,437 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:simo_learn/features/notes/notes_models.dart';
+import 'package:simo_learn/features/notes/notes_store.dart';
+import 'package:simo_learn/presentation/screens/consultants/payment_tab.dart';
+import 'package:simo_learn/presentation/screens/consultants/payment_tab_screen.dart';
+import 'package:simo_learn/presentation/screens/consultants/payment_webview_screen.dart';
+import 'package:simo_learn/presentation/screens/notes/note_reader_screen.dart';
+import 'package:simo_learn/presentation/screens/notes/note_test_screen.dart';
+import 'package:simo_learn/presentation/screens/notes/notes_tab.dart';
+import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
+import 'package:simo_learn/presentation/widgets/re_button.dart';
+import 'package:simo_learn/presentation/widgets/re_dots_loader.dart';
+import 'package:simo_learn/presentation/widgets/re_toast.dart';
+import 'package:simo_learn/utils/_utils.dart';
+import 'package:solar_icons/solar_icons.dart';
+
+/// A note's page: what is in it, its sections, and buying or continuing.
+class NoteDetailScreen extends StatefulWidget {
+  const NoteDetailScreen({super.key, required this.noteId, this.preview});
+
+  final String noteId;
+
+  /// The list's copy, shown while the details load.
+  final StoreNote? preview;
+
+  @override
+  State<NoteDetailScreen> createState() => _NoteDetailScreenState();
+}
+
+class _NoteDetailScreenState extends State<NoteDetailScreen> {
+  NoteDetail? _detail;
+  bool _failed = false;
+  bool _buying = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final repo = NotesStore.instance.repository;
+    if (repo == null) return;
+    setState(() => _failed = false);
+    try {
+      final d = await repo.detail(widget.noteId);
+      if (mounted) setState(() => _detail = d);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  // ---------------- actions ----------------
+
+  Future<void> _openSection(NoteSection section) async {
+    final d = _detail;
+    if (d == null) return;
+    if (section.locked) {
+      if (!d.note.owned) {
+        showReToast(context, 'برای این بخش اول جزوه رو بخر.', ReToastType.info);
+      } else {
+        showReToast(context, 'اول پیش‌آزمون رو بده.', ReToastType.info);
+      }
+      return;
+    }
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => NoteReaderScreen(detail: d, sectionKey: section.key),
+    ));
+    await _load();
+  }
+
+  Future<void> _startTest(NoteTestKind kind) async {
+    final d = _detail;
+    if (d == null) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NoteTestScreen(detail: d, kind: kind)));
+    await _load();
+  }
+
+  Future<void> _skipPretest() async {
+    final repo = NotesStore.instance.repository;
+    if (repo == null) return;
+    try {
+      await repo.skipPretest(widget.noteId);
+      await _load();
+    } catch (_) {
+      if (mounted) showReToast(context, 'کار ناموفق بود. دوباره امتحان کن.', ReToastType.error);
+    }
+  }
+
+  Future<void> _buy() async {
+    final repo = NotesStore.instance.repository;
+    final d = _detail;
+    if (repo == null || d == null || _buying) return;
+    setState(() => _buying = true);
+    // Web: open the tab inside the tap, or the browser blocks it.
+    PaymentTab? tab;
+    if (kIsWeb && !d.note.isFree) tab = openPaymentTab();
+    try {
+      final key = '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(0x7fffffff)}';
+      final start = await repo.purchase(widget.noteId, key);
+      if (start.owned) {
+        tab?.close();
+        await _bought();
+        return;
+      }
+      final redirect = start.redirectUrl;
+      if (redirect == null) {
+        tab?.close();
+        if (mounted) showReToast(context, 'پرداخت شروع نشد. دوباره امتحان کن.', ReToastType.error);
+        return;
+      }
+      tab?.navigate(redirect);
+      if (!mounted) return;
+      await Navigator.of(context).push<PaymentWebViewResult>(MaterialPageRoute(
+        builder: (_) => kIsWeb
+            ? PaymentTabScreen(
+                redirectURL: redirect,
+                tab: tab,
+                checkStatus: () async => (await repo.purchaseStatus(start.purchaseId)).status,
+              )
+            : PaymentWebViewScreen(redirectURL: redirect),
+      ));
+      // Ask the server, whatever way the payment screen closed: the bank may
+      // have finished even if the student left early.
+      var status = await repo.purchaseStatus(start.purchaseId).catchError((Object _) => start);
+      for (var i = 0; i < 3 && status.status == 'PENDING'; i++) {
+        await Future<void>.delayed(const Duration(seconds: 2));
+        status = await repo.purchaseStatus(start.purchaseId).catchError((Object _) => status);
+      }
+      if (!mounted) return;
+      if (status.owned) {
+        await _bought();
+      } else if (status.status == 'PENDING') {
+        showReToast(context, 'پرداختت در حال تأییده. چند دقیقه دیگه دوباره سر بزن.', ReToastType.info);
+      } else {
+        showReToast(context, 'پرداخت انجام نشد.', ReToastType.error);
+      }
+    } catch (error) {
+      tab?.close();
+      if (mounted) showReToast(context, errorText(error, 'خرید ناموفق بود. دوباره امتحان کن.'), ReToastType.error);
+    } finally {
+      if (mounted) setState(() => _buying = false);
+    }
+  }
+
+  Future<void> _bought() async {
+    showReToast(context, 'جزوه مال تو شد!', ReToastType.success);
+    NotesStore.instance.changed();
+    await _load();
+  }
+
+  // ---------------- build ----------------
+
+  @override
+  Widget build(BuildContext context) {
+    final d = _detail;
+    final note = d?.note ?? widget.preview;
+    return NotesPage(
+      bottom: d == null ? null : _bottomBar(d),
+      child: _failed && d == null
+          ? Column(children: [
+              const NotesTopBar(title: 'جزوه'),
+              Expanded(child: NMessage(title: 'جزوه باز نشد', body: 'اینترنتت رو چک کن.', action: 'دوباره امتحان کن', onAction: _load)),
+            ])
+          : RefreshIndicator(
+              color: AppColors.black1,
+              onRefresh: _load,
+              child: ListView(
+                padding: EdgeInsets.zero,
+                children: [
+                  _hero(note),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 18, 24, 32),
+                    child: d == null
+                        ? const Padding(padding: EdgeInsets.all(40), child: Center(child: ReDotsLoader(color: AppColors.black1)))
+                        : _body(d),
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
+
+  Widget _hero(StoreNote? note) {
+    return Container(
+      height: 240,
+      color: const Color(0xFFE9EAF0),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (note?.coverUrl != null)
+            Image.network(note!.coverUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink())
+          else
+            const Center(child: Icon(SolarIconsOutline.notebook, size: 72, color: AppColors.gray)),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x33000000), Color(0x00000000)], stops: [0, 0.4]),
+            ),
+          ),
+          Positioned(
+            top: 16,
+            right: 20,
+            child: NRoundButton(icon: Icons.arrow_back_rounded, label: 'برگشت', onTap: () => Navigator.of(context).maybePop()),
+          ),
+          if (note != null)
+            Positioned(
+              bottom: 14,
+              right: 24,
+              child: NPill([note.subject, gradeLabel(note.grade), note.major ?? ''].where((s) => s.isNotEmpty).join('، '), background: AppColors.whiteSec),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _body(NoteDetail d) {
+    final note = d.note;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        NText(note.title, size: 20, weight: 900, height: 1.6),
+        if (note.subtitle != null) ...[
+          const SizedBox(height: 2),
+          NText(note.subtitle!, size: 13, weight: 600, color: AppColors.gray),
+        ],
+        if (note.author != null) ...[
+          const SizedBox(height: 6),
+          NText('نویسنده: ${note.author!.displayName}', size: 13, weight: 600, color: AppColors.gray),
+        ],
+        if (d.description != null) ...[
+          const SizedBox(height: 12),
+          NText(d.description!, size: 13.5, weight: 500, height: 1.9),
+        ],
+        if (note.owned && (d.lastPretest != null || d.lastExam != null)) ...[
+          const SizedBox(height: 16),
+          Row(children: [
+            if (d.lastPretest != null) Expanded(child: _ResultChip(title: 'پیش‌آزمون', run: d.lastPretest!)),
+            if (d.lastPretest != null && d.lastExam != null) const SizedBox(width: 10),
+            if (d.lastExam != null) Expanded(child: _ResultChip(title: 'آزمون', run: d.lastExam!)),
+          ]),
+        ],
+        const SizedBox(height: 16),
+        NCard(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          child: Column(
+            children: [
+              if (d.pretestCount > 0)
+                _ContentRow(
+                  icon: SolarIconsOutline.clipboardCheck,
+                  tint: kBlueSoft,
+                  iconColor: kBlueInk,
+                  title: 'پیش‌آزمون',
+                  trailing: '${faNum(d.pretestCount)} سوال',
+                  onTap: note.owned ? () => _startTest(NoteTestKind.pretest) : null,
+                ),
+              for (var i = 0; i < d.sections.length; i++)
+                _SectionRow(index: i, section: d.sections[i], owned: note.owned, onTap: () => _openSection(d.sections[i])),
+              if (d.examCount > 0)
+                _ContentRow(
+                  icon: SolarIconsOutline.stopwatch,
+                  tint: AppColors.gray1,
+                  title: 'آزمون پایانی',
+                  trailing: '${faNum(d.examCount)} تست${d.examMinutes > 0 ? '، ${faNum(d.examMinutes)} دقیقه' : ''}',
+                  onTap: note.owned ? () => _startTest(NoteTestKind.exam) : null,
+                  last: true,
+                ),
+            ],
+          ),
+        ),
+        if (note.owned && (note.progress?.boxCount ?? 0) > 0) ...[
+          const SizedBox(height: 12),
+          NCard(
+            onTap: () => openReview(context, noteId: note.id),
+            child: Row(children: [
+              const Icon(SolarIconsOutline.layers, size: 22, color: AppColors.black1),
+              const SizedBox(width: 10),
+              Expanded(child: NText('مرور کارت‌های این جزوه (${faNum(note.progress!.boxCount)})', size: 14, weight: 700)),
+              const Icon(Icons.chevron_left_rounded, color: AppColors.gray),
+            ]),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _bottomBar(NoteDetail d) {
+    final note = d.note;
+    Widget button;
+    Widget? side;
+    if (!note.owned) {
+      final free = d.sections.where((s) => s.free).firstOrNull;
+      side = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          NText(note.isFree ? 'رایگان' : faNum(note.priceToman), size: 18, weight: 900),
+          NText(note.isFree ? 'برای همیشه' : 'تومان، برای همیشه', size: 11, weight: 600, color: AppColors.gray),
+        ],
+      );
+      button = Row(children: [
+        if (free != null) ...[
+          GestureDetector(
+            onTap: () => _openSection(free),
+            child: Container(
+              height: 55,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(32)),
+              child: const NText('پیش‌نمایش', size: 14, weight: 700, maxLines: 1),
+            ),
+          ),
+          const SizedBox(width: 8),
+        ],
+        Expanded(child: ReButton(text: note.isFree ? 'برداشتن رایگان' : 'خرید جزوه', isLoading: _buying, onPressed: _buy)),
+      ]);
+    } else if (d.pretestPending) {
+      button = Column(mainAxisSize: MainAxisSize.min, children: [
+        ReButton(text: 'شروع پیش‌آزمون', onPressed: () => _startTest(NoteTestKind.pretest)),
+        TextButton(
+          onPressed: _skipPretest,
+          child: const NText('بدون پیش‌آزمون برو سراغ درسنامه', size: 13, weight: 600, color: AppColors.gray, align: TextAlign.center),
+        ),
+      ]);
+    } else {
+      final next = d.nextSection;
+      button = ReButton(
+        text: next == null ? 'شروع' : (next.read ? 'دوباره بخون: ${next.title}' : 'ادامه: ${next.title}'),
+        onPressed: next == null ? null : () => _openSection(next),
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 12),
+      decoration: const BoxDecoration(
+        color: AppColors.whiteSec,
+        boxShadow: [BoxShadow(color: Color(0x0F000000), blurRadius: 24, offset: Offset(0, -6))],
+      ),
+      child: Row(children: [
+        if (side != null) ...[side, const SizedBox(width: 14)],
+        Expanded(child: button),
+      ]),
+    );
+  }
+}
+
+class _ResultChip extends StatelessWidget {
+  const _ResultChip({required this.title, required this.run});
+
+  final String title;
+  final NoteRunSummary run;
+
+  @override
+  Widget build(BuildContext context) {
+    return NCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Row(children: [
+        Expanded(child: NText('آخرین $title', size: 12, weight: 600, color: AppColors.gray, maxLines: 1)),
+        NText('${faNum(run.correct)} از ${faNum(run.total)}', size: 15, weight: 900, maxLines: 1),
+      ]),
+    );
+  }
+}
+
+class _ContentRow extends StatelessWidget {
+  const _ContentRow({required this.icon, required this.tint, required this.title, required this.trailing, this.iconColor = AppColors.black1, this.onTap, this.last = false});
+
+  final IconData icon;
+  final Color tint;
+  final Color iconColor;
+  final String title;
+  final String trailing;
+  final VoidCallback? onTap;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        height: 56,
+        decoration: BoxDecoration(border: last ? null : const Border(bottom: BorderSide(color: AppColors.gray2))),
+        child: Row(children: [
+          Container(width: 34, height: 34, decoration: BoxDecoration(color: tint, shape: BoxShape.circle), child: Icon(icon, size: 18, color: iconColor)),
+          const SizedBox(width: 12),
+          Expanded(child: NText(title, size: 14, weight: 700, maxLines: 1)),
+          NText(trailing, size: 12, weight: 600, color: AppColors.gray, maxLines: 1),
+          if (onTap != null) const Icon(Icons.chevron_left_rounded, color: AppColors.gray, size: 20),
+        ]),
+      ),
+    );
+  }
+}
+
+class _SectionRow extends StatelessWidget {
+  const _SectionRow({required this.index, required this.section, required this.owned, required this.onTap});
+
+  final int index;
+  final NoteSection section;
+  final bool owned;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget lead = section.read
+        ? Container(width: 34, height: 34, decoration: const BoxDecoration(color: AppColors.success, shape: BoxShape.circle), child: const Icon(Icons.check_rounded, size: 18, color: Colors.white))
+        : Container(
+            width: 34,
+            height: 34,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(color: AppColors.gray1, shape: BoxShape.circle),
+            child: NText(faNum(index + 1), size: 13, weight: 800, align: TextAlign.center, maxLines: 1),
+          );
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        height: 56,
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.gray2))),
+        child: Row(children: [
+          lead,
+          const SizedBox(width: 12),
+          Expanded(child: NText(section.title, size: 14, weight: 700, maxLines: 1)),
+          if (section.free && !owned)
+            const NPill('رایگان', background: kRightSoft, color: kRightInk)
+          else if (section.locked)
+            const Icon(SolarIconsOutline.lock, size: 18, color: AppColors.gray)
+          else
+            const Icon(Icons.chevron_left_rounded, color: AppColors.gray, size: 20),
+        ]),
+      ),
+    );
+  }
+}

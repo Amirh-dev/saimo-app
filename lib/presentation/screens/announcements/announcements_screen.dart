@@ -10,6 +10,7 @@ import 'package:simo_learn/features/announcements/announcements_repository.dart'
 import 'package:simo_learn/features/announcements/announcements_store.dart';
 import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
 import 'package:simo_learn/presentation/screens/consultants/list_screen.dart';
+import 'package:simo_learn/presentation/screens/goals/index.dart';
 import 'package:simo_learn/presentation/screens/profile/feedback_screen.dart';
 import 'package:simo_learn/presentation/widgets/_widgets.dart';
 import 'package:simo_learn/utils/_utils.dart';
@@ -32,7 +33,6 @@ Future<void> openAnnouncementButton(BuildContext context, Announcement item) asy
   final tab = switch (item.buttonPage) {
     AnnouncementPage.home => AppTabsShell.home,
     AnnouncementPage.tasks => AppTabsShell.tasks,
-    AnnouncementPage.goals => 2,
     AnnouncementPage.statistics => 3,
     AnnouncementPage.profile => AppTabsShell.profile,
     _ => null,
@@ -47,6 +47,10 @@ Future<void> openAnnouncementButton(BuildContext context, Announcement item) asy
       await context.to<void>(const ConsultantListScreen());
     case AnnouncementPage.feedback:
       await context.to<void>(const FeedbackScreen());
+    case AnnouncementPage.goals:
+      // Goals left the tab bar; they open as a page above home.
+      AppTabsShell.select(context, AppTabsShell.home);
+      if (context.mounted) await openGoals(context);
     default:
       AppTabsShell.select(context, AppTabsShell.home);
   }

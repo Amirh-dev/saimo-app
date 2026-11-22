@@ -12,7 +12,6 @@ import 'package:simo_learn/presentation/screens/goals/goal_widgets.dart';
 import 'package:simo_learn/presentation/screens/statistics/statistics_sections.dart';
 import 'package:simo_learn/presentation/screens/statistics/statistics_widgets.dart';
 import 'package:simo_learn/presentation/widgets/_widgets.dart';
-import 'package:simo_learn/presentation/widgets/app_exit_guard.dart';
 import 'package:simo_learn/presentation/widgets/app_page_transitions.dart';
 import 'package:simo_learn/utils/_utils.dart';
 
@@ -23,9 +22,17 @@ class GoalScreen extends StatefulWidget {
   State<GoalScreen> createState() => _GoalScreenState();
 }
 
+/// Opens the goals page above the current screen (goals left the tab bar
+/// for the notes tab in Nov 2026). [goalId] opens that goal's details.
+Future<void> openGoals(BuildContext context, {String? goalId}) {
+  if (goalId != null) GoalsView.pendingDetails.value = goalId;
+  return Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const GoalScreen()));
+}
+
 class _GoalScreenState extends State<GoalScreen> with AppTabRevisit {
+  /// No longer a tab; never matches the selected tab, so revisits don't run.
   @override
-  int get tabIndex => 2;
+  int get tabIndex => -1;
 
   /// Shown goals stay while they refresh; only an empty list shows loading.
   @override
@@ -50,15 +57,9 @@ class _GoalScreenState extends State<GoalScreen> with AppTabRevisit {
 
   @override
   Widget build(BuildContext context) {
-    return AppExitGuard(
-      child: Scaffold(
-        backgroundColor: AppColors.gray1,
-        bottomNavigationBar: AppBottomNavigationBar(
-          currentIndex: 2,
-          onTap: (index) => navigateToIndex(context, index, 2),
-        ),
-        body: const GoalsView(),
-      ),
+    return const Scaffold(
+      backgroundColor: AppColors.gray1,
+      body: GoalsView(),
     );
   }
 }
