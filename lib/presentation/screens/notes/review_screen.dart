@@ -126,7 +126,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
                     : items.isEmpty
                         ? NMessage(
                             title: 'فعلا کارتی برای مرور نیست',
-                            body: 'کنار جمله‌های مهم جزوه ★ بزن تا بیاد تو جعبه‌ت.',
+                            body: 'دکمه جعبه‌ی کنار جمله‌های مهم جزوه رو بزن تا بیاد تو جعبه‌ت.',
                             icon: SolarIconsOutline.layers,
                             action: 'باشه',
                             onAction: () => Navigator.of(context).pop(),

@@ -274,7 +274,7 @@ class ReviewBoxCard extends StatelessWidget {
                         const SizedBox(height: 2),
                         NText(
                           box.total == 0
-                              ? 'هنوز کارتی نداری؛ کنار جمله‌های مهم ★ بزن.'
+                              ? 'هنوز کارتی نداری؛ دکمه جعبه‌ی کنار جمله‌های مهم رو بزن.'
                               : box.dueToday == 0
                                   ? 'برای امروز همه رو مرور کردی.'
                                   : '${faNum(box.dueToday)} کارت امروز منتظرته',

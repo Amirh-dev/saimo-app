@@ -11,7 +11,7 @@ class LessonViewController {
 }
 
 /// A lesson page from the notes API, sandboxed: a WebView on phones, an
-/// iframe on the web. The page reports events (★ added, an answer, a report)
+/// iframe on the web. The page reports events (card added to the box, an answer, a report)
 /// as JSON maps through [onMessage].
 class LessonView extends StatelessWidget {
   const LessonView({super.key, required this.url, required this.onMessage, required this.controller, this.onLoaded});

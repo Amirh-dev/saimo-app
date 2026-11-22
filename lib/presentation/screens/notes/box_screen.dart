@@ -115,7 +115,7 @@ class _BoxScreenState extends State<BoxScreen> {
                       if (box.total == 0)
                         const NMessage(
                           title: 'جعبه‌ت خالیه',
-                          body: 'تو درسنامه‌ها کنار چیزهای مهم ★ بزن، یا سوال‌هایی که غلط زدی رو بنداز این‌جا.',
+                          body: 'تو درسنامه‌ها دکمه جعبه‌ی کنار چیزهای مهم رو بزن، یا سوال‌هایی که غلط زدی رو بنداز این‌جا.',
                           icon: SolarIconsOutline.layers,
                         ),
                     ],
