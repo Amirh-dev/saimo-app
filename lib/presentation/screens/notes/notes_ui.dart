@@ -112,14 +112,29 @@ class NoteCover extends StatelessWidget {
 
 /// A network image that may be an SVG (note diagrams usually are).
 class NoteImage extends StatelessWidget {
-  const NoteImage(this.url, {super.key, this.height});
+  const NoteImage(this.url, {super.key, this.height, this.fitWidth = false});
 
   final String url;
   final double? height;
 
+  /// Full width at the picture's own aspect ratio, with nothing around it, so
+  /// things laid over it (occlusion masks) line up with the picture.
+  final bool fitWidth;
+
   @override
   Widget build(BuildContext context) {
     final isSvg = Uri.tryParse(url)?.path.toLowerCase().endsWith('.svg') ?? false;
+    if (fitWidth) {
+      return LayoutBuilder(builder: (context, c) {
+        final w = c.maxWidth;
+        return isSvg
+            ? FutureBuilder<String>(
+                future: _svgText(url),
+                builder: (context, snap) => snap.hasData ? SvgPicture.string(snap.data!, width: w, fit: BoxFit.fitWidth) : SizedBox(width: w, height: w * 0.6),
+              )
+            : Image.network(url, width: w, fit: BoxFit.fitWidth, errorBuilder: (_, __, ___) => SizedBox(width: w, height: w * 0.6));
+      });
+    }
     final child = isSvg
         ? FutureBuilder<String>(
             future: _svgText(url),

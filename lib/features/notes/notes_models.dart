@@ -341,6 +341,36 @@ class NotePage {
 
 enum ReviewSource { card, question }
 
+/// How a review card is drawn, after Anki's note types.
+enum ReviewKind { basic, typed, cloze, occlusion, choice }
+
+ReviewKind _reviewKind(Object? v) => switch (v) {
+      'typed' => ReviewKind.typed,
+      'cloze' => ReviewKind.cloze,
+      'occlusion' => ReviewKind.occlusion,
+      'choice' => ReviewKind.choice,
+      _ => ReviewKind.basic,
+    };
+
+/// A piece of a cloze text; blank parts are what this card asks for.
+class ReviewClozePart {
+  const ReviewClozePart({required this.text, required this.blank, this.hint});
+  final String text;
+  final bool blank;
+  final String? hint;
+}
+
+/// A box over an occlusion picture, in percents from its top-left corner.
+class ReviewMask {
+  const ReviewMask({required this.x, required this.y, required this.w, required this.h, required this.target, this.label});
+  final double x;
+  final double y;
+  final double w;
+  final double h;
+  final bool target;
+  final String? label;
+}
+
 class ReviewItem {
   const ReviewItem({
     required this.id,
@@ -351,38 +381,121 @@ class ReviewItem {
     required this.back,
     required this.level,
     required this.intervals,
+    this.kind = ReviewKind.basic,
     this.frontImageUrl,
+    this.backImageUrl,
     this.backNote,
+    this.accepted = const [],
+    this.options = const [],
+    this.correctChoice,
+    this.cloze = const [],
+    this.masks = const [],
   });
 
   final String id;
   final String noteId;
   final String noteTitle;
   final ReviewSource source;
+  final ReviewKind kind;
   final String front;
   final String? frontImageUrl;
   final String back;
+  final String? backImageUrl;
   final String? backNote;
   final int level;
+
+  /// typed: answers that count as right.
+  final List<String> accepted;
+
+  /// choice: the question's options and the right one (0-based).
+  final List<NoteOption> options;
+  final int? correctChoice;
+
+  final List<ReviewClozePart> cloze;
+  final List<ReviewMask> masks;
 
   /// Seconds until the card returns, for ratings 1-4.
   final List<int> intervals;
 
+  static const fields = 'id noteID noteTitle source itemKey kind front frontImageURL back backImageURL backNote '
+      'accepted options { text imageURL } correctChoice cloze { text blank hint } masks { x y w h label target } '
+      'sectionKey level intervals { again hard good easy }';
+
   factory ReviewItem.fromJson(Map<String, dynamic> j) {
     final iv = j['intervals'] as Map<String, dynamic>? ?? const {};
+    double d(Object? v) => (v as num?)?.toDouble() ?? 0;
     return ReviewItem(
       id: j['id'] as String,
       noteId: j['noteID'] as String,
       noteTitle: j['noteTitle'] as String? ?? '',
       source: j['source'] == 'QUESTION' ? ReviewSource.question : ReviewSource.card,
+      kind: _reviewKind(j['kind']),
       front: j['front'] as String? ?? '',
       frontImageUrl: _text(j['frontImageURL']),
       back: j['back'] as String? ?? '',
+      backImageUrl: _text(j['backImageURL']),
       backNote: _text(j['backNote']),
+      accepted: [for (final a in (j['accepted'] as List? ?? const [])) if (a is String) a],
+      options: [
+        for (final o in (j['options'] as List? ?? const []))
+          if (o is Map<String, dynamic>) NoteOption(text: _text(o['text']), imageUrl: _text(o['imageURL'])),
+      ],
+      correctChoice: (j['correctChoice'] as num?)?.toInt(),
+      cloze: [
+        for (final p in (j['cloze'] as List? ?? const []))
+          if (p is Map<String, dynamic>) ReviewClozePart(text: p['text'] as String? ?? '', blank: p['blank'] == true, hint: _text(p['hint'])),
+      ],
+      masks: [
+        for (final m in (j['masks'] as List? ?? const []))
+          if (m is Map<String, dynamic>)
+            ReviewMask(x: d(m['x']), y: d(m['y']), w: d(m['w']), h: d(m['h']), target: m['target'] == true, label: _text(m['label'])),
+      ],
       level: _int(j['level']).clamp(1, 5),
       intervals: [_int(iv['again']), _int(iv['hard']), _int(iv['good']), _int(iv['easy'])],
     );
   }
+
+  /// Whether a typed answer matches one of [accepted], with the server's rules.
+  bool checkTyped(String answer) {
+    final n = normalizeAnswer(answer);
+    return n.isNotEmpty && accepted.any((a) => normalizeAnswer(a) == n);
+  }
+}
+
+/// Folds what students type the same way the server does: Persian and Arabic
+/// digits to ASCII, Arabic letter forms to Persian, the decimal mark and slash
+/// to ".", no diacritics, tatweel, ZWNJ or direction marks, single spaces,
+/// lower case.
+String normalizeAnswer(String s) {
+  final b = StringBuffer();
+  var space = false;
+  for (var r in s.runes) {
+    if (r >= 0x06F0 && r <= 0x06F9) {
+      r = 0x30 + (r - 0x06F0);
+    } else if (r >= 0x0660 && r <= 0x0669) {
+      r = 0x30 + (r - 0x0660);
+    } else if (r == 0x064A || r == 0x0649) {
+      r = 0x06CC; // ی
+    } else if (r == 0x0643) {
+      r = 0x06A9; // ک
+    } else if (r == 0x0629) {
+      r = 0x0647; // ه
+    } else if (r == 0x0623 || r == 0x0625 || r == 0x0622) {
+      r = 0x0627; // ا
+    } else if (r == 0x066B || r == 0x2F) {
+      r = 0x2E;
+    }
+    if ((r >= 0x064B && r <= 0x065F) || r == 0x0670 || r == 0x0640 || (r >= 0x200C && r <= 0x200F)) continue;
+    final ch = String.fromCharCode(r);
+    if (ch.trim().isEmpty) {
+      space = true;
+      continue;
+    }
+    if (space && b.isNotEmpty) b.write(' ');
+    space = false;
+    b.write(ch.toLowerCase());
+  }
+  return b.toString();
 }
 
 class ReviewBoxNote {

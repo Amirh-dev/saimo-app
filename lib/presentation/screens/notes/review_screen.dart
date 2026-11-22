@@ -5,18 +5,24 @@ import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/widgets/re_button.dart';
 import 'package:simo_learn/presentation/widgets/re_dots_loader.dart';
+import 'package:simo_learn/presentation/widgets/re_text.dart' show toPersianNumber;
 import 'package:simo_learn/presentation/widgets/re_toast.dart';
 import 'package:simo_learn/utils/_utils.dart';
 import 'package:solar_icons/solar_icons.dart';
 
 /// Today's review: one card at a time. The student tries to remember, reveals
 /// the answer, then says how well they knew it; FSRS on the server decides
-/// when the card comes back.
+/// when the card comes back. Cards come in Anki's types: basic, typed (type
+/// the answer), cloze (fill the blanks), occlusion (name the hidden part of a
+/// picture) and choice (a test question with its options).
 class ReviewScreen extends StatefulWidget {
-  const ReviewScreen({super.key, this.noteId});
+  const ReviewScreen({super.key, this.noteId, this.initialItems});
 
   /// Only this note's cards; all due cards when null.
   final String? noteId;
+
+  /// Cards to show instead of loading the queue (tests and previews).
+  final List<ReviewItem>? initialItems;
 
   @override
   State<ReviewScreen> createState() => _ReviewScreenState();
@@ -31,10 +37,23 @@ class _ReviewScreenState extends State<ReviewScreen> {
   bool _rating = false;
   bool _failed = false;
 
+  // typed cards
+  final _typed = TextEditingController();
+  bool? _typedRight;
+  // choice cards
+  int? _picked;
+
   @override
   void initState() {
     super.initState();
-    _load();
+    final given = widget.initialItems;
+    if (given != null) {
+      _items = [...given];
+      _total = given.length;
+    } else {
+      _load();
+    }
+    _typed.addListener(() => setState(() {}));
   }
 
   Future<void> _load() async {
@@ -48,32 +67,59 @@ class _ReviewScreenState extends State<ReviewScreen> {
         _items = items;
         _index = 0;
         _total = items.length;
-        _revealed = false;
+        _resetCard();
       });
     } catch (_) {
       if (mounted) setState(() => _failed = true);
     }
   }
 
+  void _resetCard() {
+    _revealed = false;
+    _typedRight = null;
+    _picked = null;
+    _typed.clear();
+  }
+
+  void _reveal() => setState(() => _revealed = true);
+
+  void _checkTyped(ReviewItem item) {
+    if (_typed.text.trim().isEmpty) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _typedRight = item.checkTyped(_typed.text);
+      _revealed = true;
+    });
+  }
+
+  void _pick(int i) {
+    if (_revealed) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _picked = i;
+      _revealed = true;
+    });
+  }
+
   Future<void> _rate(int rating) async {
     final items = _items;
-    final repo = NotesStore.instance.repository;
-    if (items == null || repo == null || _rating) return;
+    if (items == null || _rating) return;
     final item = items[_index];
+    final repo = NotesStore.instance.repository;
     setState(() => _rating = true);
     HapticFeedback.selectionClick();
     try {
-      await repo.rate(item.id, rating);
+      if (repo != null && widget.initialItems == null) await repo.rate(item.id, rating);
       if (!mounted) return;
       setState(() {
         _reviewed++;
         // A card forgotten comes back in this session after the others.
         if (rating == 1 && item.intervals[0] < 3600) items.add(item);
         _index++;
-        _revealed = false;
+        _resetCard();
         _rating = false;
       });
-      if (_index >= items.length) {
+      if (_index >= items.length && repo != null && widget.initialItems == null) {
         // Cards relearned minutes from now may already be due.
         final more = await repo.reviewQueue(noteId: widget.noteId).catchError((Object _) => <ReviewItem>[]);
         if (mounted && more.isNotEmpty && more.any((m) => m.intervals[0] > 0)) {
@@ -89,6 +135,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
 
   @override
   void dispose() {
+    _typed.dispose();
     NotesStore.instance.changed();
     super.dispose();
   }
@@ -141,6 +188,8 @@ class _ReviewScreenState extends State<ReviewScreen> {
   }
 
   Widget _card(ReviewItem item) {
+    // Tapping the card reveals only where there is nothing to answer first.
+    final tapToReveal = !_revealed && (item.kind == ReviewKind.basic || item.kind == ReviewKind.cloze || item.kind == ReviewKind.occlusion);
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
       child: AnimatedSwitcher(
@@ -150,7 +199,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
           child: SlideTransition(position: Tween(begin: const Offset(0, 0.04), end: Offset.zero).animate(a), child: child),
         ),
         child: Stack(
-          key: ValueKey('${item.id}-$_index-$_revealed'),
+          key: ValueKey('${item.id}-$_index-${_revealed && item.kind == ReviewKind.basic}'),
           children: [
             Positioned(
               left: 16,
@@ -162,7 +211,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
             Positioned.fill(
               bottom: 14,
               child: GestureDetector(
-                onTap: _revealed ? null : () => setState(() => _revealed = true),
+                onTap: tapToReveal ? _reveal : null,
                 child: Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
@@ -176,27 +225,29 @@ class _ReviewScreenState extends State<ReviewScreen> {
                       children: [
                         Row(children: [
                           Flexible(child: NPill(item.noteTitle)),
+                          const SizedBox(width: 6),
+                          NPill(_kindLabel(item.kind)),
                           const Spacer(),
                           NPill(item.level == 5 ? 'یاد گرفتم' : 'خونه ${faNum(item.level)}',
                               background: item.level == 5 ? kRightSoft : AppColors.black1, color: item.level == 5 ? kRightInk : Colors.white),
                         ]),
                         const SizedBox(height: 22),
-                        NText(item.front, size: _revealed ? 14 : 19, weight: _revealed ? 600 : 900, color: _revealed ? AppColors.gray : AppColors.black1, height: 1.8),
-                        if (item.frontImageUrl != null) ...[const SizedBox(height: 12), NoteImage(item.frontImageUrl!, height: 150)],
-                        if (_revealed) ...[
-                          const SizedBox(height: 14),
-                          const Divider(color: AppColors.gray2, height: 1),
-                          const SizedBox(height: 14),
-                          NText(item.back, size: 19, weight: 900, height: 1.8),
-                          if (item.backNote != null) ...[
-                            const SizedBox(height: 12),
-                            Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(16)),
-                              child: NText(item.backNote!, size: 13, weight: 500, color: AppColors.dark9Color, height: 1.9),
-                            ),
-                          ],
-                        ] else ...[
+                        ...switch (item.kind) {
+                          ReviewKind.typed => _typedBody(item),
+                          ReviewKind.cloze => _clozeBody(item),
+                          ReviewKind.occlusion => _occlusionBody(item),
+                          ReviewKind.choice => _choiceBody(item),
+                          ReviewKind.basic => _basicBody(item),
+                        },
+                        if (_revealed && item.backNote != null) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(16)),
+                            child: NText(item.backNote!, size: 13, weight: 500, color: AppColors.dark9Color, height: 1.9),
+                          ),
+                        ],
+                        if (tapToReveal) ...[
                           const SizedBox(height: 28),
                           const NText('یادت میاد؟ بعد بزن تا جواب رو ببینی.', size: 12, weight: 500, color: AppColors.gray, align: TextAlign.center),
                         ],
@@ -212,11 +263,191 @@ class _ReviewScreenState extends State<ReviewScreen> {
     );
   }
 
+  static String _kindLabel(ReviewKind k) => switch (k) {
+        ReviewKind.basic => 'کارت',
+        ReviewKind.typed => 'تایپ کن',
+        ReviewKind.cloze => 'جای خالی',
+        ReviewKind.occlusion => 'روی شکل',
+        ReviewKind.choice => 'تست',
+      };
+
+  List<Widget> _answer(ReviewItem item) => [
+        const SizedBox(height: 14),
+        const Divider(color: AppColors.gray2, height: 1),
+        const SizedBox(height: 14),
+        if (item.back.isNotEmpty) NText(item.back, size: 19, weight: 900, height: 1.8),
+        if (item.backImageUrl != null) ...[const SizedBox(height: 12), NoteImage(item.backImageUrl!, height: 150)],
+      ];
+
+  List<Widget> _basicBody(ReviewItem item) => [
+        if (item.front.isNotEmpty)
+          NText(item.front, size: _revealed ? 14 : 19, weight: _revealed ? 600 : 900, color: _revealed ? AppColors.gray : AppColors.black1, height: 1.8),
+        if (item.frontImageUrl != null) ...[const SizedBox(height: 12), NoteImage(item.frontImageUrl!, height: 150)],
+        if (_revealed) ..._answer(item),
+      ];
+
+  List<Widget> _typedBody(ReviewItem item) {
+    final right = _typedRight;
+    return [
+      NText(item.front, size: 19, weight: 900, height: 1.8),
+      if (item.frontImageUrl != null) ...[const SizedBox(height: 12), NoteImage(item.frontImageUrl!, height: 150)],
+      const SizedBox(height: 16),
+      Container(
+        height: 54,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        decoration: BoxDecoration(
+          color: right == null ? AppColors.gray1 : (right ? kRightSoft : kWrongSoft),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        alignment: Alignment.center,
+        child: Row(children: [
+          Expanded(
+            child: TextField(
+              controller: _typed,
+              enabled: !_revealed,
+              textAlign: TextAlign.right,
+              textDirection: TextDirection.rtl,
+              onSubmitted: (_) => _checkTyped(item),
+              style: TextStyle(fontFamily: AppFonts.iranSansVar, fontVariations: AppFonts.fontVariations(800), fontSize: 17, color: AppColors.black1),
+              decoration: InputDecoration(
+                isCollapsed: true,
+                border: InputBorder.none,
+                hintText: 'جوابت رو بنویس',
+                hintStyle: TextStyle(fontFamily: AppFonts.iranSansVar, fontVariations: AppFonts.fontVariations(500), fontSize: 15, color: AppColors.gray),
+              ),
+            ),
+          ),
+          if (right != null) Icon(right ? Icons.check_circle_rounded : Icons.cancel_rounded, color: right ? kRightInk : kWrongInk, size: 24),
+        ]),
+      ),
+      if (_revealed) ...[
+        const SizedBox(height: 10),
+        NText(right == true ? 'آفرین، درسته!' : (right == false ? 'نه، جواب درست:' : 'جواب درست:'),
+            size: 13, weight: 800, color: right == true ? kRightInk : kWrongInk),
+        if (right != true) ...[const SizedBox(height: 4), NText(item.back, size: 19, weight: 900, height: 1.8)],
+        if (item.backImageUrl != null) ...[const SizedBox(height: 12), NoteImage(item.backImageUrl!, height: 150)],
+      ],
+    ];
+  }
+
+  List<Widget> _clozeBody(ReviewItem item) {
+    TextStyle style(double weight, Color color, {Color? background}) => TextStyle(
+          fontFamily: AppFonts.iranSansVar,
+          fontVariations: AppFonts.fontVariations(weight),
+          fontSize: 18,
+          height: 2.1,
+          letterSpacing: -0.5,
+          color: color,
+          backgroundColor: background,
+        );
+    return [
+      Text.rich(
+        TextSpan(children: [
+          for (final p in item.cloze)
+            if (!p.blank)
+              TextSpan(text: toPersianNumber(p.text, separated: false), style: style(700, AppColors.black1))
+            else if (_revealed)
+              TextSpan(text: ' ${toPersianNumber(p.text, separated: false)} ', style: style(950, kRightInk, background: kRightSoft))
+            else
+              TextSpan(text: '  ـــــــــــ  ', style: style(900, AppColors.white, background: AppColors.black1)),
+        ]),
+        textDirection: TextDirection.rtl,
+        textAlign: TextAlign.right,
+      ),
+    ];
+  }
+
+  List<Widget> _occlusionBody(ReviewItem item) {
+    final url = item.frontImageUrl;
+    return [
+      NText(_revealed ? 'این بخش:' : item.front, size: 15, weight: 800, color: _revealed ? AppColors.gray : AppColors.black1),
+      const SizedBox(height: 12),
+      if (url != null)
+        ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: Stack(children: [
+            NoteImage(url, fitWidth: true),
+            Positioned.fill(
+              child: LayoutBuilder(builder: (context, c) {
+                return Stack(children: [
+                  for (final m in item.masks)
+                    if (!(m.target && _revealed))
+                      Positioned(
+                        left: c.maxWidth * m.x / 100,
+                        top: c.maxHeight * m.y / 100,
+                        width: c.maxWidth * m.w / 100,
+                        height: c.maxHeight * m.h / 100,
+                        child: Container(
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: m.target ? AppColors.primary : const Color(0xFFD9D9DF),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: m.target ? const Icon(Icons.question_mark_rounded, color: Colors.white, size: 18) : null,
+                        ),
+                      )
+                    else
+                      Positioned(
+                        left: c.maxWidth * m.x / 100,
+                        top: c.maxHeight * m.y / 100,
+                        width: c.maxWidth * m.w / 100,
+                        height: c.maxHeight * m.h / 100,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(border: Border.all(color: kRightInk, width: 2.5), borderRadius: BorderRadius.circular(8)),
+                        ),
+                      ),
+                ]);
+              }),
+            ),
+          ]),
+        ),
+      if (_revealed) ...[
+        const SizedBox(height: 12),
+        NText(item.back, size: 19, weight: 900, height: 1.8),
+      ],
+    ];
+  }
+
+  List<Widget> _choiceBody(ReviewItem item) {
+    return [
+      NText(item.front, size: 17, weight: 900, height: 1.85),
+      if (item.frontImageUrl != null) ...[const SizedBox(height: 12), NoteImage(item.frontImageUrl!, height: 150)],
+      const SizedBox(height: 14),
+      for (var i = 0; i < item.options.length; i++) ...[
+        if (i > 0) const SizedBox(height: 8),
+        _ChoiceOption(
+          index: i,
+          option: item.options[i],
+          state: !_revealed
+              ? _OptState.idle
+              : i == item.correctChoice
+                  ? _OptState.right
+                  : i == _picked
+                      ? _OptState.wrong
+                      : _OptState.dim,
+          onTap: () => _pick(i),
+        ),
+      ],
+    ];
+  }
+
   Widget _bottom(ReviewItem item) {
     if (!_revealed) {
+      final Widget main = switch (item.kind) {
+        ReviewKind.typed => ReButton(text: 'بررسی کن', background: AppColors.black1, onPressed: _typed.text.trim().isEmpty ? null : () => _checkTyped(item)),
+        ReviewKind.choice => ReButton(text: 'نمی‌دونم، نشونم بده', background: AppColors.black1, onPressed: _reveal),
+        _ => ReButton(text: 'نشونم بده', background: AppColors.black1, onPressed: _reveal),
+      };
       return Padding(
         padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-        child: ReButton(text: 'نشونم بده', background: AppColors.black1, onPressed: () => setState(() => _revealed = true)),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          main,
+          if (item.kind == ReviewKind.typed)
+            TextButton(
+              onPressed: _reveal,
+              child: const NText('نمی‌دونم، نشونم بده', size: 13, weight: 700, color: AppColors.gray, align: TextAlign.center),
+            ),
+        ]),
       );
     }
     final labels = ['یادم نبود', 'سخت بود', 'بلد بودم', 'خیلی راحت'];
@@ -256,6 +487,53 @@ class _ReviewScreenState extends State<ReviewScreen> {
             ],
           ]),
         ],
+      ),
+    );
+  }
+}
+
+enum _OptState { idle, right, wrong, dim }
+
+class _ChoiceOption extends StatelessWidget {
+  const _ChoiceOption({required this.index, required this.option, required this.state, required this.onTap});
+
+  final int index;
+  final NoteOption option;
+  final _OptState state;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final (bg, fg) = switch (state) {
+      _OptState.right => (kRightSoft, kRightInk),
+      _OptState.wrong => (kWrongSoft, kWrongInk),
+      _ => (AppColors.gray1, AppColors.black1),
+    };
+    return Opacity(
+      opacity: state == _OptState.dim ? 0.5 : 1,
+      child: GestureDetector(
+        onTap: state == _OptState.idle ? onTap : null,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(18)),
+          child: Row(children: [
+            Container(
+              width: 28,
+              height: 28,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: state == _OptState.right ? kRightInk : AppColors.whiteSec, shape: BoxShape.circle),
+              child: NText(faNum(index + 1), size: 12, weight: 900, color: state == _OptState.right ? Colors.white : fg, align: TextAlign.center, maxLines: 1),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                if (option.text != null) NText(option.text!, size: 14.5, weight: 700, color: fg, height: 1.7),
+                if (option.imageUrl != null) NoteImage(option.imageUrl!, height: 90),
+              ]),
+            ),
+          ]),
+        ),
       ),
     );
   }

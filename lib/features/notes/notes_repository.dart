@@ -107,11 +107,11 @@ mutation SetNoteReviewItem($noteID: ID!, $source: ReviewSource!, $key: String!, 
 }''', {'noteID': noteId, 'source': source == ReviewSource.card ? 'CARD' : 'QUESTION', 'key': key, 'inBox': inBox});
 
   Future<List<ReviewItem>> reviewQueue({String? noteId, int limit = 50}) async {
-    final data = await _q(r'''
-query ReviewQueue($noteID: ID, $limit: Int) {
-  reviewQueue(noteID: $noteID, limit: $limit) {
+    final data = await _q('''
+query ReviewQueue(\$noteID: ID, \$limit: Int) {
+  reviewQueue(noteID: \$noteID, limit: \$limit) {
     dueCount
-    items { id noteID noteTitle source itemKey front frontImageURL back backNote sectionKey level intervals { again hard good easy } }
+    items { ${ReviewItem.fields} }
   }
 }''', {'noteID': noteId, 'limit': limit});
     final q = data['reviewQueue'] as Map<String, dynamic>? ?? const {};
