@@ -11,11 +11,11 @@ class NotesRepository {
   Future<Map<String, dynamic>> _q(String query, [Map<String, dynamic> variables = const {}]) =>
       _graphql.rawRequest(query: query, variables: variables);
 
-  Future<List<StoreNote>> store({String? subject, String? search}) async {
+  Future<List<StoreNote>> store({String? subject, String? search, bool exams = false}) async {
     final data = await _q('''
-query NoteStore(\$subject: String, \$search: String) {
-  noteStore(subject: \$subject, search: \$search, limit: 60) { ${StoreNote.fields} }
-}''', {'subject': subject, 'search': search});
+query NoteStore(\$subject: String, \$search: String, \$kind: NoteKind) {
+  noteStore(subject: \$subject, search: \$search, kind: \$kind, limit: 60) { ${StoreNote.fields} }
+}''', {'subject': subject, 'search': search, 'kind': exams ? 'EXAM' : 'NOTE'});
     return [
       for (final n in (data['noteStore'] as List? ?? const []))
         if (n is Map<String, dynamic>) StoreNote.fromJson(n),
@@ -27,8 +27,10 @@ query NoteStore(\$subject: String, \$search: String) {
     return [for (final s in (data['noteStoreSubjects'] as List? ?? const [])) s as String];
   }
 
-  Future<List<StoreNote>> myNotes() async {
-    final data = await _q('query MyNotes { myNotes { ${StoreNote.fields} } }');
+  /// Bought notes, or with [exams] the exam sets the student has (bought, or
+  /// included with a bought note).
+  Future<List<StoreNote>> myNotes({bool exams = false}) async {
+    final data = await _q('query MyNotes { myNotes(kind: ${exams ? 'EXAM' : 'NOTE'}) { ${StoreNote.fields} } }');
     return [
       for (final n in (data['myNotes'] as List? ?? const []))
         if (n is Map<String, dynamic>) StoreNote.fromJson(n),
@@ -129,7 +131,7 @@ query ReviewQueue(\$noteID: ID, \$limit: Int) {
   }
 
   Future<ReviewBox> box() async {
-    final data = await _q('query ReviewBox { reviewBox { dueToday total levels streakDays reviewedToday notes { noteID title total due } } }');
+    final data = await _q('query ReviewBox { reviewBox { dueToday total levels streakDays reviewedToday forecast spread spreadDays notes { noteID title total due } } }');
     return ReviewBox.fromJson(data['reviewBox'] as Map<String, dynamic>? ?? const {});
   }
 

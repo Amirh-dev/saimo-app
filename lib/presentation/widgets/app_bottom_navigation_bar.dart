@@ -101,7 +101,7 @@ final List<_NavItemSpec> _items = [
   ),
   const _NavItemSpec(
     index: 2,
-    label: 'جزوه‌ها',
+    label: 'منابع',
     activeIcon: SolarIconsBold.notebook,
     inactiveIcon: SolarIconsOutline.notebook,
   ),

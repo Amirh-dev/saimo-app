@@ -656,7 +656,8 @@ class _AnswerCard extends StatelessWidget {
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, textDirection: TextDirection.rtl, children: [
             _SmallAction(
-              icon: inBox ? Icons.check_rounded : SolarIconsOutline.layers,
+              icon: inBox ? Icons.check_rounded : null,
+              box: !inBox,
               label: inBox ? 'تو جعبه‌ست' : 'افزودن به جعبه',
               on: inBox,
               onTap: onToggleBox,
@@ -670,9 +671,10 @@ class _AnswerCard extends StatelessWidget {
 }
 
 class _SmallAction extends StatelessWidget {
-  const _SmallAction({required this.icon, required this.label, required this.onTap, this.on = false});
+  const _SmallAction({required this.icon, required this.label, required this.onTap, this.on = false, this.box = false});
 
-  final IconData icon;
+  final IconData? icon;
+  final bool box;
   final String label;
   final VoidCallback onTap;
   final bool on;
@@ -686,7 +688,7 @@ class _SmallAction extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(color: on ? kRightSoft : AppColors.gray1, borderRadius: BorderRadius.circular(100)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 16, color: on ? kRightInk : AppColors.black1),
+          box ? const BoxIcon(size: 16, color: AppColors.black1) : Icon(icon, size: 16, color: on ? kRightInk : AppColors.black1),
           const SizedBox(width: 6),
           NText(label, size: 12, weight: 700, color: on ? kRightInk : AppColors.black1, maxLines: 1),
         ]),

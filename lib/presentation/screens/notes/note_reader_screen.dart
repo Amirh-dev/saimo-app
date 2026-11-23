@@ -6,6 +6,7 @@ import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/presentation/screens/notes/lesson/lesson_view.dart';
 import 'package:simo_learn/presentation/screens/notes/note_test_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
+import 'package:simo_learn/presentation/screens/notes/own/own_sheets.dart';
 import 'package:simo_learn/presentation/screens/notes/report_sheet.dart';
 import 'package:simo_learn/presentation/widgets/re_button.dart';
 import 'package:simo_learn/presentation/widgets/re_dots_loader.dart';
@@ -98,6 +99,11 @@ class _NoteReaderScreenState extends State<NoteReaderScreen> {
           _lesson.setAdded(kind, key, !on);
           if (mounted) showReToast(context, 'کار ناموفق بود. دوباره امتحان کن.', ReToastType.error);
         }
+      case 'copy':
+        final key = m['key'] as String?;
+        if (key == null || !_owned || !mounted) return;
+        final note = await showCopyToOwnSheet(context, noteId: d.note.id, cardKey: key);
+        if (note != null && mounted) showReToast(context, 'رفت ته «${note.title}».', ReToastType.success);
       case 'answer':
         if (!_owned) return;
         unawaited(repo.practiceAnswer(d.note.id, m['key'] as String? ?? '', m['answer']).catchError((Object _) => false));

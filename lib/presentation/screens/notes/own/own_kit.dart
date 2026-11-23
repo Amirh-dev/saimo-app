@@ -1,0 +1,364 @@
+import 'package:flutter/material.dart';
+import 'package:simo_learn/features/notes/own_notes.dart';
+import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
+import 'package:simo_learn/utils/_utils.dart';
+
+/// The published-note look (simo-backend internal/noteskit/assets/kit.css,
+/// «pastel layer») drawn natively, so a student's own note looks exactly like
+/// the notes in the store: grid paper, brush-stroke headings, sticky-note
+/// boxes. Colours and shapes come from the block type only; nothing here can
+/// be styled by the student.
+class Kit {
+  static const paper = Color(0xFFFFFDF8);
+  static const grid = Color(0xFFE9EDF5);
+  static const ink = Color(0xFF2B2A33);
+  static const muted = Color(0xFF5D5B66);
+  static const ghost = Color(0xFFA9A7B3);
+
+  static const pink = Color(0xFFFFD9E3), pinkInk = Color(0xFFD6457A), pinkBrush = Color(0xFFFFC7D6);
+  static const blue = Color(0xFFD6E6FF), blueInk = Color(0xFF3F6FD8), blueBrush = Color(0xFFC6DBFF);
+  static const yellow = Color(0xFFFFF1B8), yellowInk = Color(0xFFB07F00), yellowBrush = Color(0xFFFFE98F);
+  static const mint = Color(0xFFD2F3E3), mintInk = Color(0xFF1C9A62), mintBrush = Color(0xFFBDEED5);
+  static const lilac = Color(0xFFE6DCFF), lilacInk = Color(0xFF7A55D6), lilacBrush = Color(0xFFDCCFFF);
+  static const peach = Color(0xFFFFE0CC);
+
+  static const shadow = [
+    BoxShadow(color: Color(0x0A000000), offset: Offset(0, 1)),
+    BoxShadow(color: Color(0x262B2A33), blurRadius: 14, offset: Offset(0, 6), spreadRadius: -6),
+  ];
+
+  static TextStyle style({double size = 15.5, Object weight = 500, Color color = ink, double height = 2}) => TextStyle(
+        fontFamily: AppFonts.iranSansVar,
+        fontVariations: AppFonts.fontVariations(weight),
+        fontSize: size,
+        height: height,
+        color: color,
+        letterSpacing: -0.3,
+      );
+
+  /// Heading brush colours, in turn: pink, blue, yellow, mint, lilac.
+  static const brushes = [pinkBrush, blueBrush, yellowBrush, mintBrush, lilacBrush];
+
+  /// Default labels on boxes.
+  static String defaultLabel(OwnBlockType t) => switch (t) {
+        OwnBlockType.def => 'تعریف',
+        OwnBlockType.tip => 'نکته',
+        OwnBlockType.warn => 'دام تستی',
+        OwnBlockType.summary => 'خلاصه',
+        _ => '',
+      };
+}
+
+/// Grid paper behind the note.
+class KitPaper extends StatelessWidget {
+  const KitPaper({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(painter: _GridPainter(), child: child);
+  }
+}
+
+class _GridPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = Kit.paper);
+    final p = Paint()
+      ..color = Kit.grid
+      ..strokeWidth = 1;
+    for (var y = 0.0; y < size.height; y += 22) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), p);
+    }
+    for (var x = 0.0; x < size.width; x += 22) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_GridPainter old) => false;
+}
+
+/// Inline marks: **bold** and ==highlight==.
+List<InlineSpan> kitSpans(String text, TextStyle base) {
+  final out = <InlineSpan>[];
+  final re = RegExp(r'\*\*(.+?)\*\*|==(.+?)==');
+  var at = 0;
+  for (final m in re.allMatches(text)) {
+    if (m.start > at) out.add(TextSpan(text: text.substring(at, m.start), style: base));
+    if (m.group(1) != null) {
+      out.add(TextSpan(text: m.group(1), style: base.copyWith(fontVariations: AppFonts.fontVariations(900))));
+    } else {
+      out.add(TextSpan(text: m.group(2), style: base.copyWith(fontVariations: AppFonts.fontVariations(800), background: Paint()..color = const Color(0xFFFFEFA8))));
+    }
+    at = m.end;
+  }
+  if (at < text.length) out.add(TextSpan(text: text.substring(at), style: base));
+  return out;
+}
+
+/// A controller that shows **bold** and ==highlight== while typing, with the
+/// marks themselves faint.
+class KitTextController extends TextEditingController {
+  KitTextController({super.text});
+
+  @override
+  TextSpan buildTextSpan({required BuildContext context, TextStyle? style, required bool withComposing}) {
+    final base = style ?? Kit.style();
+    final faint = base.copyWith(color: base.color?.withValues(alpha: 0.25), fontSize: (base.fontSize ?? 15) * 0.8);
+    final children = <InlineSpan>[];
+    final re = RegExp(r'(\*\*)(.+?)(\*\*)|(==)(.+?)(==)');
+    var at = 0;
+    for (final m in re.allMatches(text)) {
+      if (m.start > at) children.add(TextSpan(text: text.substring(at, m.start), style: base));
+      if (m.group(1) != null) {
+        children
+          ..add(TextSpan(text: m.group(1), style: faint))
+          ..add(TextSpan(text: m.group(2), style: base.copyWith(fontVariations: AppFonts.fontVariations(900))))
+          ..add(TextSpan(text: m.group(3), style: faint));
+      } else {
+        children
+          ..add(TextSpan(text: m.group(4), style: faint))
+          ..add(TextSpan(text: m.group(5), style: base.copyWith(background: Paint()..color = const Color(0xFFFFEFA8))))
+          ..add(TextSpan(text: m.group(6), style: faint));
+      }
+      at = m.end;
+    }
+    if (at < text.length) children.add(TextSpan(text: text.substring(at), style: base));
+    return TextSpan(style: base, children: children);
+  }
+
+  /// Wraps the selection in [mark] (or removes it when already wrapped).
+  void toggle(String mark) {
+    final s = selection;
+    if (!s.isValid || s.isCollapsed) return;
+    final picked = s.textInside(text);
+    final before = s.textBefore(text), after = s.textAfter(text);
+    if (before.endsWith(mark) && after.startsWith(mark)) {
+      value = TextEditingValue(
+        text: before.substring(0, before.length - mark.length) + picked + after.substring(mark.length),
+        selection: TextSelection(baseOffset: s.start - mark.length, extentOffset: s.end - mark.length),
+      );
+    } else {
+      value = TextEditingValue(
+        text: '$before$mark$picked$mark$after',
+        selection: TextSelection(baseOffset: s.start + mark.length, extentOffset: s.end + mark.length),
+      );
+    }
+  }
+}
+
+/// The small rounded label on boxes («تعریف», «نکته» …).
+class KitLabel extends StatelessWidget {
+  const KitLabel(this.text, {super.key, this.fill = Colors.white, this.icon});
+
+  final String text;
+  final Color fill;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 1),
+      decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(100), border: Border.all(color: Kit.ink, width: 1.5)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (icon != null) ...[Icon(icon, size: 15, color: Kit.ink), const SizedBox(width: 4)],
+        Text(text, style: Kit.style(size: 13, weight: 900, height: 1.7)),
+      ]),
+    );
+  }
+}
+
+/// The «نمونه» tag on example content.
+class SampleTag extends StatelessWidget {
+  const SampleTag({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 22,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(100),
+        border: Border.all(color: const Color(0xFFC9C9D0), width: 1.2),
+      ),
+      child: const NText('نمونه', size: 10.5, weight: 800, color: AppColors.gray, maxLines: 1),
+    );
+  }
+}
+
+/// A heading with its pastel brush stroke behind it.
+class KitHeading extends StatelessWidget {
+  const KitHeading({super.key, required this.child, required this.index});
+
+  final Widget child;
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: CustomPaint(
+        painter: _BrushPainter(Kit.brushes[index % Kit.brushes.length]),
+        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2), child: child),
+      ),
+    );
+  }
+}
+
+class _BrushPainter extends CustomPainter {
+  _BrushPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final top = h * 0.3, bottom = h * 0.92;
+    final path = Path()
+      ..moveTo(w * 0.02, top + 2)
+      ..cubicTo(w * 0.2, top - 3, w * 0.46, top + 1, w * 0.66, top - 2)
+      ..cubicTo(w * 0.86, top - 3, w * 0.95, top - 1, w * 0.985, top + 3)
+      ..lineTo(w * 0.97, bottom)
+      ..cubicTo(w * 0.76, bottom + 4, w * 0.52, bottom, w * 0.3, bottom + 3)
+      ..cubicTo(w * 0.12, bottom + 2, w * 0.05, bottom + 2, w * 0.03, bottom - 1)
+      ..close();
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_BrushPainter old) => old.color != color;
+}
+
+/// The title with the pink squiggle and sparkle under it.
+class KitTitle extends StatelessWidget {
+  const KitTitle({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        Expanded(child: child),
+        const SizedBox(width: 8),
+        const Icon(Icons.auto_awesome_outlined, size: 26, color: Kit.ink),
+      ]),
+      const SizedBox(height: 4),
+      Align(alignment: AlignmentDirectional.centerStart, child: CustomPaint(size: const Size(120, 12), painter: _SquigglePainter())),
+    ]);
+  }
+}
+
+class _SquigglePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = Kit.pinkInk
+      ..strokeWidth = 2.4
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    final path = Path()..moveTo(2, 7);
+    for (var x = 2.0; x < size.width - 8; x += 16) {
+      path.quadraticBezierTo(x + 4, 1, x + 8, 7);
+      path.quadraticBezierTo(x + 12, 13, x + 16, 7);
+    }
+    canvas.drawPath(path, p);
+  }
+
+  @override
+  bool shouldRepaint(_SquigglePainter old) => false;
+}
+
+/// A sticky-note box: the frame for definition, tip, trap, formula, summary.
+class KitBox extends StatelessWidget {
+  const KitBox({super.key, required this.child, this.color = Colors.white, this.label, this.labelFill = Colors.white, this.labelIcon, this.stripe = false});
+
+  final Widget child;
+  final Color color;
+  final String? label;
+  final Color labelFill;
+  final IconData? labelIcon;
+
+  /// The formula box's pink margin line.
+  final bool stripe;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(16), boxShadow: Kit.shadow),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(children: [
+        if (stripe)
+          const PositionedDirectional(top: 0, bottom: 0, end: 22, child: SizedBox(width: 2, child: ColoredBox(color: Color(0xFFF0B3C4)))),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (label != null && label!.isNotEmpty) ...[
+              Align(alignment: AlignmentDirectional.centerStart, child: KitLabel(label!, fill: labelFill, icon: labelIcon)),
+              const SizedBox(height: 6),
+            ],
+            child,
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+/// The numbered circle of a step.
+class KitStepDot extends StatelessWidget {
+  const KitStepDot(this.n, {super.key});
+
+  final int n;
+
+  static const fills = [Kit.peach, Kit.blue, Kit.mint, Kit.lilac];
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 32,
+      height: 32,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: fills[(n - 1) % 4], shape: BoxShape.circle, border: Border.all(color: Kit.ink, width: 1.5)),
+      child: NText(faNum(n), size: 13, weight: 900, color: Kit.ink, align: TextAlign.center, maxLines: 1),
+    );
+  }
+}
+
+/// The coloured bullet of a list item.
+class KitBullet extends StatelessWidget {
+  const KitBullet(this.i, {super.key});
+
+  final int i;
+
+  @override
+  Widget build(BuildContext context) {
+    const fills = [Kit.pink, Kit.blue, Kit.mint];
+    return Container(
+      width: 12,
+      height: 12,
+      margin: const EdgeInsets.only(top: 11),
+      decoration: BoxDecoration(color: fills[i % 3], shape: BoxShape.circle, border: Border.all(color: Kit.ink, width: 1.3)),
+    );
+  }
+}
+
+/// The ticked box of a summary line.
+class KitTick extends StatelessWidget {
+  const KitTick({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 20,
+      height: 20,
+      margin: const EdgeInsets.only(top: 7),
+      decoration: BoxDecoration(color: Kit.mint, borderRadius: BorderRadius.circular(5), border: Border.all(color: Kit.ink, width: 1.3)),
+      child: const Icon(Icons.check_rounded, size: 15, color: Kit.mintInk),
+    );
+  }
+}

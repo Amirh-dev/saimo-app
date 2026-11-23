@@ -1,0 +1,492 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:simo_learn/features/notes/own_notes.dart';
+import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
+import 'package:simo_learn/presentation/screens/notes/own/own_kit.dart';
+import 'package:simo_learn/utils/_utils.dart';
+
+/// Example text an empty block shows, saying what the block is for. It fades
+/// out as soon as the student types.
+class OwnExamples {
+  static const lead = 'یه جمله بنویس که این جزوه درباره چیه؛ مثلا «خلاصه فصل ۵ برای امتحان».';
+  static String text(OwnBlockType t) => switch (t) {
+        OwnBlockType.h2 => 'تیتر یه بخش؛ مثلا «سه مرحله اصلی»',
+        OwnBlockType.p => 'از اینجا هر چی خواستی بنویس. کلمه‌ی مهم رو هایلایت کن یا جای خالیش کن تا کارت بشه.',
+        OwnBlockType.def => 'یعنی پروتئینی که سرعت واکنش رو بالا می‌بره. یه واژه و معنیش رو بنویس؛ بعداً تو جعبه ازت می‌پرسیم.',
+        OwnBlockType.key => 'آب + دی‌اکسید کربن ← گلوکز + اکسیژن',
+        OwnBlockType.tip => 'یه نکته که نباید یادت بره؛ مثلا «کربس دو دور می‌چرخه».',
+        OwnBlockType.warn => 'جایی که تو تست گول می‌خوری؛ مثلا «ATP خالص ۲ تاست، نه ۴».',
+        _ => '',
+      };
+  static const term = 'آنزیم';
+  static const keySub = 'زیرش بنویس این فرمول مال چیه';
+  static String item(OwnBlockType t, int i) => switch (t) {
+        OwnBlockType.steps => i == 0 ? 'قدم اول؛ مثلا گلیکولیز' : 'قدم بعد؛ مثلا کربس',
+        OwnBlockType.summary => i == 0 ? 'آخر درس، مهم‌ترین‌ها رو خط به خط بنویس' : 'هر خط یه کارت میشه',
+        _ => i == 0 ? 'مورد اول' : 'مورد بعدی',
+      };
+  static const colTitles = ['هوازی', 'بی‌هوازی'];
+  static const colTexts = ['۳۰ ATP، با اکسیژن', '۲ ATP، بدون اکسیژن'];
+  static const tableHead = ['این', 'اون'];
+}
+
+/// One block of an own note, in the published-note look. In edit mode the
+/// text is typed right where it shows.
+class OwnBlockView extends StatefulWidget {
+  const OwnBlockView({
+    super.key,
+    required this.block,
+    required this.editing,
+    this.headingIndex = 0,
+    this.isLead = false,
+    this.onChanged,
+    this.onFieldFocus,
+    this.onPaste,
+    this.onShortcut,
+    this.onPickImage,
+    this.picking = false,
+    this.picked = const {},
+    this.onPickWord,
+  });
+
+  final OwnBlock block;
+  final bool editing;
+  final int headingIndex;
+
+  /// The first text block, drawn as the note's lead line.
+  final bool isLead;
+  final VoidCallback? onChanged;
+
+  /// A field got focus (or lost it, with null): the screen shows the text
+  /// tools for it and marks the block selected.
+  final void Function(KitTextController? controller)? onFieldFocus;
+
+  /// Text with several lines was pasted into this block.
+  final void Function(String text)? onPaste;
+
+  /// «- » or «۱. » typed at the start of a text block.
+  final void Function(OwnBlockType type)? onShortcut;
+  final VoidCallback? onPickImage;
+
+  /// Choosing words to hide: words show as chips to tap.
+  final bool picking;
+  final Set<String> picked;
+  final void Function(String word)? onPickWord;
+
+  @override
+  State<OwnBlockView> createState() => _OwnBlockViewState();
+}
+
+class _OwnBlockViewState extends State<OwnBlockView> {
+  final Map<String, KitTextController> _controllers = {};
+  final Map<String, FocusNode> _nodes = {};
+
+  OwnBlock get b => widget.block;
+
+  @override
+  void dispose() {
+    for (final c in _controllers.values) {
+      c.dispose();
+    }
+    for (final n in _nodes.values) {
+      n.dispose();
+    }
+    super.dispose();
+  }
+
+  KitTextController _c(String key, String value) {
+    final c = _controllers.putIfAbsent(key, () => KitTextController(text: value));
+    if (c.text != value && !(_nodes[key]?.hasFocus ?? false)) c.text = value;
+    return c;
+  }
+
+  FocusNode _n(String key) => _nodes.putIfAbsent(key, () {
+        final node = FocusNode();
+        node.addListener(() {
+          if (node.hasFocus) {
+            widget.onFieldFocus?.call(_controllers[key]);
+          } else {
+            widget.onFieldFocus?.call(null);
+          }
+        });
+        return node;
+      });
+
+  /// Focuses a field (used after a new list item is added).
+  void _focus(String key) => WidgetsBinding.instance.addPostFrameCallback((_) => _nodes[key]?.requestFocus());
+
+  Widget _field(
+    String key,
+    String value,
+    ValueChanged<String> set, {
+    required TextStyle style,
+    String hint = '',
+    bool multi = true,
+    TextAlign align = TextAlign.right,
+    TextInputAction? action,
+    VoidCallback? onSubmit,
+    bool shortcuts = false,
+  }) {
+    final controller = _c(key, value);
+    return TextField(
+      controller: controller,
+      focusNode: _n(key),
+      style: style,
+      textAlign: align,
+      textDirection: TextDirection.rtl,
+      // Everything wraps; single-line fields just end on «next».
+      maxLines: null,
+      minLines: 1,
+      keyboardType: multi ? TextInputType.multiline : TextInputType.text,
+      textInputAction: action ?? (multi ? TextInputAction.newline : TextInputAction.next),
+      onSubmitted: onSubmit == null ? null : (_) => onSubmit(),
+      cursorColor: AppColors.secondary,
+      inputFormatters: [
+        _PasteSplitter((text) => widget.onPaste?.call(text)),
+      ],
+      decoration: InputDecoration(
+        isDense: true,
+        isCollapsed: true,
+        border: InputBorder.none,
+        // Only while empty: a hint keeps its height even under typed text.
+        hintText: controller.text.isEmpty ? hint : null,
+        hintMaxLines: 6,
+        hintStyle: style.copyWith(color: Kit.ghost),
+      ),
+      onChanged: (v) {
+        if (shortcuts && widget.onShortcut != null) {
+          if (v == '- ' || v == '-‌ ' || v == '• ') {
+            widget.onShortcut!(OwnBlockType.ul);
+            return;
+          }
+          if (RegExp(r'^[1۱][.)] $').hasMatch(v)) {
+            widget.onShortcut!(OwnBlockType.steps);
+            return;
+          }
+        }
+        set(v);
+        widget.onChanged?.call();
+      },
+    );
+  }
+
+  /// Read mode, or a field while editing.
+  Widget _text(String key, String value, ValueChanged<String> set, {required TextStyle style, String hint = '', TextAlign align = TextAlign.right, bool shortcuts = false}) {
+    if (widget.picking) return _pickable(value, style);
+    if (!widget.editing) {
+      return Text.rich(TextSpan(children: kitSpans(value, style)), textAlign: align, textDirection: TextDirection.rtl);
+    }
+    return _field(key, value, set, style: style, hint: hint, align: align, shortcuts: shortcuts);
+  }
+
+  /// Words as chips to tap, for choosing blanks.
+  Widget _pickable(String value, TextStyle style) {
+    final words = value.replaceAll('**', '').replaceAll('==', '').split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    return Wrap(spacing: 4, runSpacing: 6, children: [
+      for (final w in words)
+        GestureDetector(
+          onTap: () => widget.onPickWord?.call(w),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            decoration: BoxDecoration(
+              color: widget.picked.contains(w) ? const Color(0xFFCFD8FF) : Colors.transparent,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: widget.picked.contains(w) ? AppColors.secondary : Colors.transparent, width: 2),
+            ),
+            child: Text(w, style: style.copyWith(height: 1.7)),
+          ),
+        ),
+    ]);
+  }
+
+  Widget _items({required Widget Function(int i) marker, TextStyle? style}) {
+    final st = style ?? Kit.style();
+    final items = b.items.isEmpty ? [''] : b.items;
+    if (b.items.isEmpty) b.items = [''];
+    final shown = widget.editing ? items : items.where((s) => s.trim().isNotEmpty).toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (var i = 0; i < shown.length; i++)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            marker(i),
+            const SizedBox(width: 10),
+            Expanded(
+              child: widget.editing && !widget.picking
+                  ? _field(
+                      'item$i',
+                      shown[i],
+                      (v) => b.items[i] = v,
+                      style: st,
+                      hint: OwnExamples.item(b.type, i),
+                      multi: false,
+                      action: TextInputAction.next,
+                      onSubmit: () {
+                        setState(() => b.items.insert(i + 1, ''));
+                        widget.onChanged?.call();
+                        _focus('item${i + 1}');
+                      },
+                    )
+                  : Text.rich(TextSpan(children: kitSpans(shown[i], st)), textDirection: TextDirection.rtl),
+            ),
+            if (widget.editing && !widget.picking && b.items.length > 1)
+              GestureDetector(
+                onTap: () {
+                  setState(() => b.items.removeAt(i));
+                  _controllers.clear();
+                  widget.onChanged?.call();
+                },
+                child: const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.close_rounded, size: 16, color: Kit.ghost)),
+              ),
+          ]),
+        ),
+      if (widget.editing && !widget.picking)
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            onPressed: () {
+              setState(() => b.items.add(''));
+              widget.onChanged?.call();
+              _focus('item${b.items.length - 1}');
+            },
+            icon: const Icon(Icons.add_rounded, size: 16, color: AppColors.gray),
+            label: const NText('یکی دیگه', size: 12, weight: 700, color: AppColors.gray),
+          ),
+        ),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final body = _body();
+    if (!widget.editing || !b.isEmpty || widget.picking) return body;
+    // An empty block: its example shows, tagged «نمونه».
+    return Stack(clipBehavior: Clip.none, children: [
+      body,
+      const PositionedDirectional(top: -10, end: 4, child: IgnorePointer(child: SampleTag())),
+    ]);
+  }
+
+  Widget _body() {
+    final edit = widget.editing;
+    switch (b.type) {
+      case OwnBlockType.h2:
+        return KitHeading(
+          index: widget.headingIndex,
+          child: _text('text', b.text, (v) => b.text = v, style: Kit.style(size: 20, weight: 1000, height: 1.6), hint: OwnExamples.text(b.type)),
+        );
+      case OwnBlockType.p:
+        return _text('text', b.text, (v) => b.text = v,
+            style: widget.isLead ? Kit.style(size: 15.5, weight: 500, color: Kit.muted) : Kit.style(),
+            hint: widget.isLead ? OwnExamples.lead : OwnExamples.text(b.type),
+            shortcuts: true);
+      case OwnBlockType.def:
+        final termStyle = Kit.style(weight: 900);
+        return KitBox(
+          label: b.label.isEmpty ? Kit.defaultLabel(b.type) : b.label,
+          labelFill: Kit.lilac,
+          child: widget.picking
+              ? _pickable('${b.term} یعنی ${b.text}', Kit.style())
+              : edit
+                  ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      _field('term', b.term, (v) => b.term = v, style: termStyle, hint: OwnExamples.term, multi: false),
+                      _field('text', b.text, (v) => b.text = v, style: Kit.style(), hint: OwnExamples.text(b.type)),
+                    ])
+                  : Text.rich(
+                      TextSpan(children: [TextSpan(text: '${b.term} ', style: termStyle), ...kitSpans(b.text, Kit.style())]),
+                      textDirection: TextDirection.rtl,
+                    ),
+        );
+      case OwnBlockType.key:
+        return KitBox(
+          stripe: true,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _text('text', b.text, (v) => b.text = v, style: Kit.style(size: 19, weight: 1000, height: 1.8), hint: OwnExamples.text(b.type), align: TextAlign.center),
+            if (edit || b.sub.trim().isNotEmpty) ...[
+              const Padding(padding: EdgeInsets.symmetric(vertical: 6), child: _Dashed()),
+              _text('sub', b.sub, (v) => b.sub = v, style: Kit.style(size: 13, color: Kit.muted, height: 1.7), hint: OwnExamples.keySub, align: TextAlign.center),
+            ],
+          ]),
+        );
+      case OwnBlockType.tip:
+        return KitBox(
+          color: Kit.blue,
+          label: b.label.isEmpty ? Kit.defaultLabel(b.type) : b.label,
+          child: _text('text', b.text, (v) => b.text = v, style: Kit.style(), hint: OwnExamples.text(b.type)),
+        );
+      case OwnBlockType.warn:
+        return KitBox(
+          color: Kit.pink,
+          label: b.label.isEmpty ? Kit.defaultLabel(b.type) : b.label,
+          labelIcon: Icons.warning_amber_rounded,
+          child: _text('text', b.text, (v) => b.text = v, style: Kit.style(), hint: OwnExamples.text(b.type)),
+        );
+      case OwnBlockType.steps:
+        return _items(marker: (i) => KitStepDot(i + 1));
+      case OwnBlockType.ul:
+        return _items(marker: (i) => KitBullet(i));
+      case OwnBlockType.summary:
+        return KitBox(label: b.label.isEmpty ? Kit.defaultLabel(b.type) : b.label, labelIcon: Icons.check_rounded, labelFill: Kit.mint, child: _items(marker: (_) => const KitTick()));
+      case OwnBlockType.figure:
+        return _figure();
+      case OwnBlockType.table:
+        return _table();
+      case OwnBlockType.compare:
+        return _compare();
+    }
+  }
+
+  Widget _figure() {
+    final url = b.imageUrl;
+    final Widget picture = b.image.isEmpty
+        ? GestureDetector(
+            onTap: widget.editing ? widget.onPickImage : null,
+            child: Container(
+              height: 150,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(colors: [Kit.blue, Kit.lilac]),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.add_photo_alternate_outlined, size: 30, color: Kit.ink),
+                const SizedBox(height: 6),
+                Text('عکس جزوه کلاس یا کتاب رو بذار', style: Kit.style(size: 13, weight: 800, height: 1.5)),
+              ]),
+            ),
+          )
+        : ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: url == null ? const SizedBox(height: 150, child: ColoredBox(color: Kit.blue)) : Image.network(url, fit: BoxFit.fitWidth),
+          );
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: Kit.shadow),
+        child: picture,
+      ),
+      if (widget.editing || b.sub.trim().isNotEmpty) ...[
+        const SizedBox(height: 6),
+        _text('sub', b.sub, (v) => b.sub = v, style: Kit.style(size: 13, color: Kit.muted, height: 1.7), hint: 'زیرنویس عکس', align: TextAlign.center),
+      ],
+    ]);
+  }
+
+  Widget _table() {
+    if (b.rows.isEmpty) b.rows = [['', ''], ['', '']];
+    final cols = b.rows.fold<int>(0, (m, r) => r.length > m ? r.length : m);
+    return Container(
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: Kit.shadow),
+      clipBehavior: Clip.antiAlias,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Table(
+          border: const TableBorder(verticalInside: BorderSide(color: Color(0xFFDEDEE4)), horizontalInside: BorderSide(color: Color(0xFFDEDEE4))),
+          children: [
+            for (var r = 0; r < b.rows.length; r++)
+              TableRow(
+                decoration: BoxDecoration(color: r == 0 ? Kit.blue : (r.isEven ? const Color(0xFFF8F8FC) : Colors.white)),
+                children: [
+                  for (var c = 0; c < cols; c++)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      child: _text(
+                        'r$r:$c',
+                        c < b.rows[r].length ? b.rows[r][c] : '',
+                        (v) {
+                          while (b.rows[r].length <= c) {
+                            b.rows[r].add('');
+                          }
+                          b.rows[r][c] = v;
+                        },
+                        style: Kit.style(size: 14, weight: r == 0 || c == 0 ? 900 : 500, height: 1.7),
+                        hint: r == 0 ? (c < 2 ? OwnExamples.tableHead[c] : 'ستون') : '…',
+                      ),
+                    ),
+                ],
+              ),
+          ],
+        ),
+        if (widget.editing)
+          Row(children: [
+            TextButton.icon(
+              onPressed: () {
+                setState(() => b.rows.add(List.filled(cols, '', growable: true)));
+                widget.onChanged?.call();
+              },
+              icon: const Icon(Icons.add_rounded, size: 16, color: AppColors.gray),
+              label: const NText('سطر', size: 12, weight: 700, color: AppColors.gray),
+            ),
+            if (cols < 4)
+              TextButton.icon(
+                onPressed: () {
+                  setState(() {
+                    for (final r in b.rows) {
+                      r.add('');
+                    }
+                  });
+                  widget.onChanged?.call();
+                },
+                icon: const Icon(Icons.add_rounded, size: 16, color: AppColors.gray),
+                label: const NText('ستون', size: 12, weight: 700, color: AppColors.gray),
+              ),
+          ]),
+      ]),
+    );
+  }
+
+  Widget _compare() {
+    if (b.cols.length < 2) b.cols = [OwnCol(), OwnCol()];
+    const fills = [Kit.mint, Kit.lilac];
+    const inks = [Kit.mintInk, Kit.lilacInk];
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      for (var i = 0; i < 2; i++) ...[
+        if (i > 0) const SizedBox(width: 10),
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            decoration: BoxDecoration(color: fills[i], borderRadius: BorderRadius.circular(16), boxShadow: Kit.shadow),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              _text('t$i', b.cols[i].title, (v) => b.cols[i].title = v, style: Kit.style(size: 15, weight: 1000, color: inks[i], height: 1.7), hint: OwnExamples.colTitles[i]),
+              _text('x$i', b.cols[i].text, (v) => b.cols[i].text = v, style: Kit.style(size: 14, height: 1.8), hint: OwnExamples.colTexts[i]),
+            ]),
+          ),
+        ),
+      ],
+    ]);
+  }
+}
+
+class _Dashed extends StatelessWidget {
+  const _Dashed();
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, c) {
+      final n = (c.maxWidth / 8).floor();
+      return Row(children: [
+        for (var i = 0; i < n; i++) Expanded(child: Container(height: 1.2, margin: const EdgeInsets.symmetric(horizontal: 2), color: const Color(0xFFC9C9D0))),
+      ]);
+    });
+  }
+}
+
+/// Catches text with several lines pasted into a field and hands it to the
+/// screen, which splits it into blocks.
+class _PasteSplitter extends TextInputFormatter {
+  _PasteSplitter(this.onPaste);
+
+  final void Function(String text) onPaste;
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final added = newValue.text.length - oldValue.text.length;
+    if (added < 2) return newValue;
+    final start = oldValue.selection.start < 0 ? oldValue.text.length : oldValue.selection.start;
+    final end = start + added + (oldValue.selection.end - oldValue.selection.start);
+    if (end > newValue.text.length || start > end) return newValue;
+    final inserted = newValue.text.substring(start, end);
+    if ('\n'.allMatches(inserted).length < 2) return newValue;
+    WidgetsBinding.instance.addPostFrameCallback((_) => onPaste(inserted));
+    return oldValue;
+  }
+}

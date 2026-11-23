@@ -63,10 +63,18 @@ class StoreNote {
     this.coverUrl,
     this.author,
     this.progress,
+    this.isExam = false,
+    this.comesWithNote = false,
   });
 
   final String id;
   final String code;
+
+  /// An exam set rather than a lesson note.
+  final bool isExam;
+
+  /// An exam that only comes with buying its note.
+  final bool comesWithNote;
   final String title;
   final String? subtitle;
   final String subject;
@@ -83,7 +91,7 @@ class StoreNote {
 
   bool get isFree => priceToman == 0;
 
-  static const fields = 'id code title subtitle subject grade major coverURL priceToman '
+  static const fields = 'id code kind comesWithNote title subtitle subject grade major coverURL priceToman '
       'author { id displayName bio } sectionCount questionCount cardCount owned '
       'progress { pretestDone sectionsRead sectionCount percent lastSectionKey bestExamPercent boxCount }';
 
@@ -106,6 +114,8 @@ class StoreNote {
       cardCount: _int(j['cardCount']),
       owned: j['owned'] as bool? ?? false,
       progress: progress is Map<String, dynamic> ? NoteProgress.fromJson(progress) : null,
+      isExam: j['kind'] == 'EXAM',
+      comesWithNote: j['comesWithNote'] as bool? ?? false,
     );
   }
 }
@@ -514,7 +524,14 @@ class ReviewBox {
     required this.streakDays,
     required this.reviewedToday,
     required this.notes,
+    this.forecast = const [0, 0, 0, 0, 0, 0, 0],
+    this.spread = 0,
+    this.spreadDays = 0,
   });
+
+  /// Leftover cards spread today, and over how many days (today included).
+  final int spread;
+  final int spreadDays;
 
   final int dueToday;
   final int total;
@@ -522,6 +539,18 @@ class ReviewBox {
   final int streakDays;
   final int reviewedToday;
   final List<ReviewBoxNote> notes;
+
+  /// Cards due on each of the next 7 days, today first.
+  final List<int> forecast;
+
+  /// Compartment 5 («یاد گرفتم»).
+  int get learned => levels.length >= 5 ? levels[4] : 0;
+
+  /// What the student will see tomorrow.
+  int get tomorrow => forecast.length > 1 ? forecast[1] : 0;
+
+  /// A rough time for today's review, 15 seconds a card.
+  int get minutesToday => (dueToday * 15 / 60).ceil().clamp(1, 999);
 
   static const empty = ReviewBox(dueToday: 0, total: 0, levels: [0, 0, 0, 0, 0], streakDays: 0, reviewedToday: 0, notes: []);
 
@@ -536,6 +565,11 @@ class ReviewBox {
       levels: levels,
       streakDays: _int(j['streakDays']),
       reviewedToday: _int(j['reviewedToday']),
+      forecast: [
+        for (final f in (j['forecast'] as List? ?? const [0, 0, 0, 0, 0, 0, 0])) _int(f),
+      ],
+      spread: _int(j['spread']),
+      spreadDays: _int(j['spreadDays']),
       notes: [
         for (final n in (j['notes'] as List? ?? const []))
           if (n is Map<String, dynamic>)

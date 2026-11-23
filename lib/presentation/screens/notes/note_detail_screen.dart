@@ -276,7 +276,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
           NCard(
             onTap: () => openReview(context, noteId: note.id),
             child: Row(children: [
-              const Icon(SolarIconsOutline.layers, size: 22, color: AppColors.black1),
+              const BoxIcon(size: 22, color: AppColors.black1),
               const SizedBox(width: 10),
               Expanded(child: NText('مرور کارت‌های این جزوه (${faNum(note.progress!.boxCount)})', size: 14, weight: 700)),
               const Icon(Icons.chevron_left_rounded, color: AppColors.gray),

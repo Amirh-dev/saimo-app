@@ -63,6 +63,32 @@ String faNum(num n) => toPersianNumber(n.toString(), separated: true);
 String priceLabel(int toman) => toman == 0 ? 'رایگان' : '${faNum(toman)} تومان';
 
 /// "۳ دقیقه", "۲ روز"… for the review buttons.
+/// When a card comes back, said the way a student says it: «فردا», «۴ روز دیگه».
+String dueLabel(int seconds) {
+  final days = (seconds / 86400).ceil();
+  if (days <= 1) return 'فردا';
+  if (days == 2) return 'پس‌فردا';
+  return '${waitLabel(seconds)} دیگه';
+}
+
+/// The Leitner box icon: a plain box with a lid, used wherever the box is.
+class BoxIcon extends StatelessWidget {
+  const BoxIcon({super.key, this.size = 24, this.color});
+
+  final double size;
+  final Color? color;
+
+  static const _svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.9" '
+      'stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1.6"/>'
+      '<path d="M5 9v9.5A2.5 2.5 0 007.5 21h9a2.5 2.5 0 002.5-2.5V9"/><path d="M10 13h4"/></svg>';
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? IconTheme.of(context).color ?? AppColors.black1;
+    return SvgPicture.string(_svg, width: size, height: size, colorFilter: ColorFilter.mode(c, BlendMode.srcIn));
+  }
+}
+
 String waitLabel(int seconds) {
   if (seconds < 60) return 'الان';
   if (seconds < 3600) return '${faNum((seconds / 60).round())} دقیقه';
@@ -278,13 +304,14 @@ class NSegment extends StatelessWidget {
 
 /// A centred message with an optional action: empty and error states.
 class NMessage extends StatelessWidget {
-  const NMessage({super.key, required this.title, this.body, this.action, this.onAction, this.icon = SolarIconsOutline.notebook});
+  const NMessage({super.key, required this.title, this.body, this.action, this.onAction, this.icon = SolarIconsOutline.notebook, this.iconWidget});
 
   final String title;
   final String? body;
   final String? action;
   final VoidCallback? onAction;
   final IconData icon;
+  final Widget? iconWidget;
 
   @override
   Widget build(BuildContext context) {
@@ -297,7 +324,7 @@ class NMessage extends StatelessWidget {
             width: 64,
             height: 64,
             decoration: const BoxDecoration(color: AppColors.whiteSec, shape: BoxShape.circle, boxShadow: notesSoftShadow),
-            child: Icon(icon, color: AppColors.black1, size: 28),
+            child: Center(child: iconWidget ?? Icon(icon, color: AppColors.black1, size: 28)),
           ),
           const SizedBox(height: 16),
           NText(title, size: 16, weight: 900, align: TextAlign.center),

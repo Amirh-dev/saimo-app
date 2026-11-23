@@ -132,8 +132,33 @@ void main() {
     await shoot(tester, 'choice-front');
     await tester.tap(find.text('۹'));
     await tester.pumpAndSettle();
-    expect(find.text('یادم نبود'), findsOneWidget);
+    // Choice cards grade themselves: a wrong pick is «یادم نبود».
+    expect(find.text('یادم نبود'), findsNothing);
+    expect(find.text('اشکال نداره؛ آخر مرور دوباره می‌پرسیم.'), findsOneWidget);
     await shoot(tester, 'choice-back');
+  });
+
+  testWidgets('forgotten card comes back once at the end, as practice', (tester) async {
+    final a = item(ReviewKind.basic, front: 'اولی', back: 'جواب اولی');
+    await tester.pumpWidget(MaterialApp(home: RepaintBoundary(child: ReviewScreen(initialItems: [a]))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('نشونم بده'));
+    await tester.pumpAndSettle();
+    expect(find.text('آخر همین مرور دوباره میاد'), findsOneWidget);
+    await shoot(tester, 'two-buttons');
+    await tester.tap(find.text('یادم نبود'));
+    await tester.pumpAndSettle();
+    // The same card again, marked as practice.
+    expect(find.text('اولی'), findsOneWidget);
+    expect(find.text('یه بار دیگه، برای تمرین'), findsOneWidget);
+    await tester.tap(find.text('نشونم بده'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('یادم نبود'));
+    await tester.pumpAndSettle();
+    // Not a third time: the session is over.
+    expect(find.text('مرور امروز تموم شد'), findsOneWidget);
+    expect(find.text('دوباره دیدی'), findsOneWidget);
+    await shoot(tester, 'done');
   });
 
   testWidgets('occlusion: masks over the picture', (tester) async {
