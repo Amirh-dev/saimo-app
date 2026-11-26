@@ -19,7 +19,6 @@ import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
 import 'package:simo_learn/presentation/screens/profile/index.dart';
 import 'package:simo_learn/presentation/screens/profile/friendship_models.dart';
 import 'package:simo_learn/presentation/widgets/app_bottom_navigation_bar.dart';
-import 'package:solar_icons/solar_icons.dart';
 // url_launcher's platform interface, so launches can be recorded.
 // ignore: depend_on_referenced_packages
 import 'package:url_launcher_platform_interface/link.dart';
@@ -407,7 +406,7 @@ void main() {
     repository.profileFullName = 'اطلاعات جدید';
     final profileTab = find.descendant(
       of: find.byType(AppBottomNavigationBar),
-      matching: find.byIcon(SolarIconsBold.user),
+      matching: find.byKey(const ValueKey('nav-item-4')),
     );
     expect(profileTab, findsOneWidget);
     await tester.tap(

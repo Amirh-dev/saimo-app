@@ -1,3 +1,4 @@
+import 'package:simo_learn/presentation/widgets/net_image.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -10,6 +11,7 @@ import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_block_view.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_kit.dart';
 import 'package:simo_learn/presentation/screens/notes/pastel_cover.dart';
+import 'package:simo_learn/presentation/widgets/notice_card.dart';
 import 'package:simo_learn/presentation/widgets/re_button.dart';
 import 'package:simo_learn/presentation/widgets/re_toast.dart';
 import 'package:simo_learn/utils/_utils.dart';
@@ -31,7 +33,11 @@ class _Grab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Container(width: 40, height: 5, margin: const EdgeInsets.only(bottom: 14), decoration: BoxDecoration(color: AppColors.gray2, borderRadius: BorderRadius.circular(9))),
+        child: Container(
+            width: 40,
+            height: 5,
+            margin: const EdgeInsets.only(bottom: 14),
+            decoration: BoxDecoration(color: AppColors.gray2, borderRadius: BorderRadius.circular(9))),
       );
 }
 
@@ -173,7 +179,12 @@ class _CardFormatSheetState extends State<_CardFormatSheet> {
         final w = words.reduce((a, c) => c.word.length > a.word.length ? c : a).word;
         return makeCards(b, f, picks: [w]).firstOrNull;
       case FormatInput.question:
-        return OwnCard(id: 'p', format: f.key, kind: ReviewKind.basic, front: _question.text.trim().isEmpty ? 'سوالی که خودت می‌نویسی' : _question.text.trim(), back: plainText(b.text));
+        return OwnCard(
+            id: 'p',
+            format: f.key,
+            kind: ReviewKind.basic,
+            front: _question.text.trim().isEmpty ? 'سوالی که خودت می‌نویسی' : _question.text.trim(),
+            back: plainText(b.text));
       case FormatInput.boxes:
         return OwnCard(id: 'p', format: f.key, kind: ReviewKind.basic, front: 'یه جای عکس پوشیده‌ست', back: 'همون چیزی که زیرش بود');
       case FormatInput.none:
@@ -228,7 +239,7 @@ class _CardFormatSheetState extends State<_CardFormatSheet> {
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(color: i == _index ? AppColors.black1 : AppColors.gray2, width: i == _index ? 2 : 1.5),
                     ),
-                    child: NText(_formats[i].label, size: 12, weight: 800, align: TextAlign.center, maxLines: 2, height: 1.4),
+                    child: FormatName(_formats[i].label, center: true),
                   ),
                 ),
               ),
@@ -248,7 +259,8 @@ class _CardFormatSheetState extends State<_CardFormatSheet> {
                 autofocus: true,
                 textDirection: TextDirection.rtl,
                 style: Kit.style(size: 14.5, weight: 700, height: 1.7),
-                decoration: InputDecoration(border: InputBorder.none, hintText: 'سوالت رو بنویس؛ جوابش همین بلاکه', hintStyle: Kit.style(size: 14, color: Kit.ghost, height: 1.7)),
+                decoration: InputDecoration(
+                    border: InputBorder.none, hintText: 'سوالت رو بنویس؛ جوابش همین بلاکه', hintStyle: Kit.style(size: 14, color: Kit.ghost, height: 1.7)),
                 onChanged: (_) => setState(() {}),
               ),
             ),
@@ -359,7 +371,8 @@ Future<bool> askStartOver(BuildContext context, {required String before, require
         ),
         const SizedBox(height: 10),
         const NText('جواب کارتش عوض شد', size: 18, weight: 1000, align: TextAlign.center),
-        const NText('غلط تایپی رو خودم می‌فهمم و چیزی نمی‌پرسم؛ این بار خود جواب فرق کرده.', size: 12.5, weight: 600, color: AppColors.gray, align: TextAlign.center, height: 1.8),
+        const NText('غلط تایپی رو خودم می‌فهمم و چیزی نمی‌پرسم؛ این بار خود جواب فرق کرده.',
+            size: 12.5, weight: 600, color: AppColors.gray, align: TextAlign.center, height: 1.8),
         const SizedBox(height: 12),
         Row(children: [
           Expanded(child: _DiffBox(label: 'الان', text: after, now: true)),
@@ -392,8 +405,12 @@ class _DiffBox extends StatelessWidget {
       decoration: BoxDecoration(color: now ? kRightSoft : AppColors.gray1, borderRadius: BorderRadius.circular(14)),
       child: Column(children: [
         NText(label, size: 10.5, weight: 700, color: AppColors.gray, align: TextAlign.center),
-        Text(text, textAlign: TextAlign.center, maxLines: 3, overflow: TextOverflow.ellipsis,
-            style: Kit.style(size: 13, weight: 800, height: 1.6, color: now ? kRightInk : AppColors.gray).copyWith(decoration: now ? null : TextDecoration.lineThrough)),
+        Text(text,
+            textAlign: TextAlign.center,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: Kit.style(size: 13, weight: 800, height: 1.6, color: now ? kRightInk : AppColors.gray)
+                .copyWith(decoration: now ? null : TextDecoration.lineThrough)),
       ]),
     );
   }
@@ -426,7 +443,8 @@ List<OwnSection> sectionsOf(List<OwnBlock> blocks) {
 }
 
 /// «بخش‌های جزوه»: jump to a section, or drag it with all its blocks.
-Future<void> showSectionsSheet(BuildContext context, {required List<OwnBlock> blocks, required void Function(int blockIndex) onJump, required void Function(int from, int to) onMove}) {
+Future<void> showSectionsSheet(BuildContext context,
+    {required List<OwnBlock> blocks, required void Function(int blockIndex) onJump, required void Function(int from, int to) onMove}) {
   return _sheet<void>(context, (context) {
     return StatefulBuilder(builder: (context, setState) {
       final sections = sectionsOf(blocks);
@@ -468,10 +486,13 @@ Future<void> showSectionsSheet(BuildContext context, {required List<OwnBlock> bl
                             Expanded(
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                 NText(sections[i].title, size: 14, weight: 900, maxLines: 1),
-                                NText('${faNum(sections[i].end - sections[i].start)} بلاک، ${faNum(sections[i].cards)} کارت', size: 11.5, weight: 700, color: AppColors.gray, maxLines: 1),
+                                NText('${faNum(sections[i].end - sections[i].start)} بلاک، ${faNum(sections[i].cards)} کارت',
+                                    size: 11.5, weight: 700, color: AppColors.gray, maxLines: 1),
                               ]),
                             ),
-                            ReorderableDragStartListener(index: i, child: const Padding(padding: EdgeInsets.all(6), child: Icon(Icons.drag_indicator_rounded, color: Color(0xFFB5B5BD)))),
+                            ReorderableDragStartListener(
+                                index: i,
+                                child: const Padding(padding: EdgeInsets.all(6), child: Icon(Icons.drag_indicator_rounded, color: Color(0xFFB5B5BD)))),
                           ]),
                         ),
                       ),
@@ -488,25 +509,48 @@ Future<void> showSectionsSheet(BuildContext context, {required List<OwnBlock> bl
 
 const kOwnSubjects = ['زیست', 'شیمی', 'فیزیک', 'ریاضی', 'ادبیات', 'عربی', 'دینی', 'زبان'];
 
-/// «جزوه تازه»: a name, a subject and a cover; the note opens ready to write.
+/// «جزوه جدید»: a name, a subject and a cover; the note opens ready to write.
 Future<OwnNote?> showNewOwnNoteSheet(BuildContext context, {required List<OwnBlock> Function() starter}) =>
     _sheet<OwnNote>(context, (context) => _NewNoteSheet(starter: starter));
 
+/// The same sheet, filled in, to change a note's name, subject and cover.
+/// Returns the note as saved.
+Future<OwnNote?> showEditOwnNoteSheet(BuildContext context, OwnNote note) =>
+    _sheet<OwnNote>(context, (context) => _NewNoteSheet(starter: () => const [], editing: note));
+
 class _NewNoteSheet extends StatefulWidget {
-  const _NewNoteSheet({required this.starter});
+  const _NewNoteSheet({required this.starter, this.editing});
 
   final List<OwnBlock> Function() starter;
+  final OwnNote? editing;
 
   @override
   State<_NewNoteSheet> createState() => _NewNoteSheetState();
 }
 
 class _NewNoteSheetState extends State<_NewNoteSheet> {
-  final _name = TextEditingController();
-  String _subject = kOwnSubjects.first;
-  String _cover = PastelDesign.stars.preset;
-  String? _coverUrl;
+  late final _name = TextEditingController(text: widget.editing?.title ?? '');
+  late String _subject = (widget.editing?.subject ?? '').isNotEmpty ? widget.editing!.subject : kOwnSubjects.first;
+  late String _cover = (widget.editing?.cover ?? '').isNotEmpty ? widget.editing!.cover : PastelDesign.stars.preset;
+  late String? _coverUrl = widget.editing?.coverUrl;
   bool _busy = false;
+  final _selectedCover = GlobalKey();
+
+  /// The subjects to offer; a note's own odd subject stays choosable.
+  late final List<String> _subjects = [
+    ...kOwnSubjects,
+    if (widget.editing != null && widget.editing!.subject.isNotEmpty && !kOwnSubjects.contains(widget.editing!.subject)) widget.editing!.subject,
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    // The chosen cover starts in view, not cut off at the end of the row.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = _selectedCover.currentContext;
+      if (c != null) Scrollable.ensureVisible(c, alignment: 0.5, duration: Duration.zero);
+    });
+  }
 
   @override
   void dispose() {
@@ -539,6 +583,26 @@ class _NewNoteSheetState extends State<_NewNoteSheet> {
     final name = _name.text.trim();
     if (repo == null || name.isEmpty) return;
     setState(() => _busy = true);
+    final editing = widget.editing;
+    if (editing != null) {
+      try {
+        // Saving sends the whole note, so take its blocks fresh from the server.
+        final note = await repo.open(editing.id);
+        note
+          ..title = name
+          ..subject = _subject
+          ..cover = _cover
+          ..coverUrl = _coverUrl;
+        await repo.save(note);
+        if (mounted) Navigator.of(context).pop(note);
+      } catch (_) {
+        if (mounted) {
+          setState(() => _busy = false);
+          showReToast(context, 'ذخیره ناموفق بود. دوباره امتحان کن.', ReToastType.error);
+        }
+      }
+      return;
+    }
     try {
       final note = await repo.create(title: name, subject: _subject, cover: _cover, blocks: widget.starter());
       if (mounted) Navigator.of(context).pop(note);
@@ -558,7 +622,7 @@ class _NewNoteSheetState extends State<_NewNoteSheet> {
       child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const _Grab(),
-          const NText('جزوه تازه', size: 20, weight: 1000, align: TextAlign.center),
+          NText(widget.editing == null ? 'جزوه جدید' : 'اسم و جلد', size: 20, weight: 1000, align: TextAlign.center),
           const SizedBox(height: 12),
           Center(child: BookCover(cover: _coverUrl ?? _cover, title: title, subject: _subject, width: 110)),
           const SizedBox(height: 16),
@@ -569,11 +633,12 @@ class _NewNoteSheetState extends State<_NewNoteSheet> {
             decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(20)),
             child: TextField(
               controller: _name,
-              autofocus: true,
+              autofocus: widget.editing == null,
               maxLength: 80,
               textDirection: TextDirection.rtl,
               style: Kit.style(size: 16, weight: 800, height: 1.6),
-              decoration: InputDecoration(border: InputBorder.none, counterText: '', hintText: 'مثلا تنفس یاخته‌ای', hintStyle: Kit.style(size: 15, color: Kit.ghost, height: 1.6)),
+              decoration: InputDecoration(
+                  border: InputBorder.none, counterText: '', hintText: 'مثلا تنفس یاخته‌ای', hintStyle: Kit.style(size: 15, color: Kit.ghost, height: 1.6)),
               onChanged: (_) => setState(() {}),
             ),
           ),
@@ -581,7 +646,7 @@ class _NewNoteSheetState extends State<_NewNoteSheet> {
           const NText('درس', size: 14, weight: 900),
           const SizedBox(height: 6),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final s in kOwnSubjects)
+            for (final s in _subjects)
               GestureDetector(
                 onTap: () => setState(() => _subject = s),
                 child: Container(
@@ -608,31 +673,125 @@ class _NewNoteSheetState extends State<_NewNoteSheet> {
           SizedBox(
             height: 92,
             child: ListView(scrollDirection: Axis.horizontal, children: [
-              for (final d in PastelDesign.values)
-                GestureDetector(
-                  onTap: () => setState(() {
-                    _cover = d.preset;
-                    _coverUrl = null;
-                  }),
-                  child: Container(
-                    margin: const EdgeInsetsDirectional.only(end: 10),
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: _cover == d.preset ? AppColors.black1 : Colors.transparent, width: 2),
+              for (final (i, d) in PastelDesign.values.indexed)
+                Semantics(
+                  key: _cover == d.preset ? _selectedCover : null,
+                  button: true,
+                  selected: _cover == d.preset,
+                  label: 'جلد ${faNum(i + 1)}',
+                  child: GestureDetector(
+                    onTap: () => setState(() {
+                      _cover = d.preset;
+                      _coverUrl = null;
+                    }),
+                    child: Container(
+                      margin: const EdgeInsetsDirectional.only(end: 10),
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: _cover == d.preset ? AppColors.black1 : Colors.transparent, width: 2),
+                      ),
+                      child: BookCover(cover: d.preset, title: '', width: 60, showLabel: false),
                     ),
-                    child: BookCover(cover: d.preset, title: '', width: 60, showLabel: false),
                   ),
                 ),
             ]),
           ),
           const SizedBox(height: 16),
-          ReButton(text: 'بسازش', onPressed: _busy || _name.text.trim().isEmpty ? null : _create),
+          ReButton(text: widget.editing == null ? 'بسازش' : 'ذخیره', onPressed: _busy || _name.text.trim().isEmpty ? null : _create),
         ]),
       ),
     );
   }
 }
+
+/// What a long press on an own note on the shelf can do.
+enum OwnNoteAction { edit, details, delete }
+
+Future<OwnNoteAction?> showOwnNoteActionsSheet(BuildContext context, OwnNote note) => _sheet<OwnNoteAction>(
+      context,
+      (context) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const _Grab(),
+          Row(children: [
+            BookCover(cover: note.coverForView, title: note.title, subject: note.subject, width: 44, showLabel: false),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                NText(note.title, size: 16, weight: 900, maxLines: 2, height: 1.5),
+                NText(note.cardCount > 0 ? 'نوشته خودت، ${faNum(note.cardCount)} کارت' : 'نوشته خودت',
+                    size: 12, weight: 600, color: AppColors.gray, maxLines: 1),
+              ]),
+            ),
+          ]),
+          const SizedBox(height: 14),
+          _ActionRow(icon: Icons.edit_outlined, label: 'ویرایش جزوه', onTap: () => Navigator.of(context).pop(OwnNoteAction.edit)),
+          _ActionRow(icon: Icons.palette_outlined, label: 'اسم و جلد', onTap: () => Navigator.of(context).pop(OwnNoteAction.details)),
+          _ActionRow(
+              icon: Icons.delete_outline_rounded, label: 'پاک کردن', color: AppColors.errorColor, onTap: () => Navigator.of(context).pop(OwnNoteAction.delete)),
+        ]),
+      ),
+    );
+
+class _ActionRow extends StatelessWidget {
+  const _ActionRow({required this.icon, required this.label, required this.onTap, this.color = AppColors.black1});
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: label,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(color: color.withValues(alpha: 0.08), shape: BoxShape.circle),
+              child: Icon(icon, color: color, size: 22),
+            ),
+            const SizedBox(width: 12),
+            NText(label, size: 15, weight: 800, color: color),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// The undo card at the bottom, instead of «مطمئنی؟».
+/// [onClosed] runs once it goes away without the action pressed.
+void showUndoBar(
+  BuildContext context, {
+  required String title,
+  String? sub,
+  Widget? leading,
+  required String action,
+  required VoidCallback onAction,
+  VoidCallback? onClosed,
+  double bottom = 24,
+}) =>
+    showNoticeBar(
+      context,
+      title: title,
+      sub: sub,
+      leading: leading,
+      action: action,
+      actionIcon: Icons.undo_rounded,
+      onAction: onAction,
+      onClosed: onClosed,
+      bottom: bottom,
+      titleLines: 2,
+    );
 
 /// Drawing boxes on a picture: each box becomes a card that hides it.
 class BoxDrawScreen extends StatefulWidget {
@@ -667,10 +826,11 @@ class _BoxDrawScreenState extends State<BoxDrawScreen> {
             padding: const EdgeInsets.all(16),
             child: Center(
               child: Stack(children: [
-                Image.network(widget.imageUrl, fit: BoxFit.contain),
+                NetImage(widget.imageUrl, fit: BoxFit.contain),
                 Positioned.fill(
                   child: LayoutBuilder(builder: (context, c) {
-                    Rect pct(Rect r) => Rect.fromLTWH(r.left / c.maxWidth * 100, r.top / c.maxHeight * 100, r.width / c.maxWidth * 100, r.height / c.maxHeight * 100);
+                    Rect pct(Rect r) =>
+                        Rect.fromLTWH(r.left / c.maxWidth * 100, r.top / c.maxHeight * 100, r.width / c.maxWidth * 100, r.height / c.maxHeight * 100);
                     return GestureDetector(
                       onPanStart: (d) => setState(() => _start = d.localPosition),
                       onPanUpdate: (d) => setState(() => _drawing = Rect.fromPoints(_start!, d.localPosition)),
@@ -702,7 +862,11 @@ class _BoxDrawScreenState extends State<BoxDrawScreen> {
                         if (_drawing != null)
                           Positioned.fromRect(
                             rect: _drawing!,
-                            child: Container(decoration: BoxDecoration(color: AppColors.primary.withValues(alpha: 0.35), border: Border.all(color: AppColors.primary, width: 2), borderRadius: BorderRadius.circular(8))),
+                            child: Container(
+                                decoration: BoxDecoration(
+                                    color: AppColors.primary.withValues(alpha: 0.35),
+                                    border: Border.all(color: AppColors.primary, width: 2),
+                                    borderRadius: BorderRadius.circular(8))),
                           ),
                       ]),
                     );
@@ -840,7 +1004,7 @@ class _CopySheetState extends State<_CopySheet> {
                     decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(8)),
                     child: const Icon(Icons.add_rounded, size: 18, color: AppColors.gray),
                   ),
-                  title: 'جزوه تازه',
+                  title: 'جزوه جدید',
                   on: _into == null,
                   onTap: () => setState(() => _into = null),
                 ),
@@ -860,6 +1024,46 @@ class _CopySheetState extends State<_CopySheet> {
         const SizedBox(height: 12),
         ReButton(text: 'بذار', onPressed: _busy || notes == null ? null : _copy),
       ]),
+    );
+  }
+}
+
+/// A card format's name («واژه ← معنی»). The app font has no arrow, so the
+/// «←» is drawn as an icon (pointing left: from the first part to the next,
+/// the way Persian reads).
+class FormatName extends StatelessWidget {
+  const FormatName(this.label, {super.key, this.size = 12, this.weight = 800, this.color = AppColors.black1, this.center = false});
+
+  final String label;
+  final double size;
+  final Object weight;
+  final Color color;
+  final bool center;
+
+  @override
+  Widget build(BuildContext context) {
+    final parts = label.split('←').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+    if (parts.length < 2) {
+      return NText(label, size: size, weight: weight, color: color, align: center ? TextAlign.center : TextAlign.right, maxLines: 2, height: 1.4);
+    }
+    return Semantics(
+      label: parts.join(' بعد '),
+      excludeSemantics: true,
+      child: Wrap(
+        alignment: center ? WrapAlignment.center : WrapAlignment.start,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 4,
+        children: [
+          for (var i = 0; i < parts.length; i++) ...[
+            if (i > 0)
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: Icon(Icons.arrow_back_rounded, size: size + 1, color: color.withValues(alpha: 0.6)),
+              ),
+            NText(parts[i], size: size, weight: weight, color: color, maxLines: 1),
+          ],
+        ],
+      ),
     );
   }
 }

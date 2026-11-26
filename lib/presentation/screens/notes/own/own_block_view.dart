@@ -1,3 +1,4 @@
+import 'package:simo_learn/presentation/widgets/net_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
@@ -5,29 +6,27 @@ import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_kit.dart';
 import 'package:simo_learn/utils/_utils.dart';
 
-/// Example text an empty block shows, saying what the block is for. It fades
-/// out as soon as the student types.
+/// The hint an empty block shows: one or two words, nothing more.
 class OwnExamples {
-  static const lead = 'یه جمله بنویس که این جزوه درباره چیه؛ مثلا «خلاصه فصل ۵ برای امتحان».';
+  static const lead = 'متن';
   static String text(OwnBlockType t) => switch (t) {
-        OwnBlockType.h2 => 'تیتر یه بخش؛ مثلا «سه مرحله اصلی»',
-        OwnBlockType.p => 'از اینجا هر چی خواستی بنویس. کلمه‌ی مهم رو هایلایت کن یا جای خالیش کن تا کارت بشه.',
-        OwnBlockType.def => 'یعنی پروتئینی که سرعت واکنش رو بالا می‌بره. یه واژه و معنیش رو بنویس؛ بعداً تو جعبه ازت می‌پرسیم.',
-        OwnBlockType.key => 'آب + دی‌اکسید کربن ← گلوکز + اکسیژن',
-        OwnBlockType.tip => 'یه نکته که نباید یادت بره؛ مثلا «کربس دو دور می‌چرخه».',
-        OwnBlockType.warn => 'جایی که تو تست گول می‌خوری؛ مثلا «ATP خالص ۲ تاست، نه ۴».',
+        OwnBlockType.h2 => 'تیتر',
+        OwnBlockType.p => 'متن',
+        OwnBlockType.def => 'معنی',
+        OwnBlockType.key => 'فرمول',
+        OwnBlockType.tip => 'نکته',
+        OwnBlockType.warn => 'دام تستی',
         _ => '',
       };
-  static const term = 'آنزیم';
-  static const keySub = 'زیرش بنویس این فرمول مال چیه';
+  static const term = 'واژه';
+  static const keySub = 'توضیح کوتاه';
   static String item(OwnBlockType t, int i) => switch (t) {
-        OwnBlockType.steps => i == 0 ? 'قدم اول؛ مثلا گلیکولیز' : 'قدم بعد؛ مثلا کربس',
-        OwnBlockType.summary => i == 0 ? 'آخر درس، مهم‌ترین‌ها رو خط به خط بنویس' : 'هر خط یه کارت میشه',
-        _ => i == 0 ? 'مورد اول' : 'مورد بعدی',
+        OwnBlockType.steps => 'قدم',
+        _ => 'مورد',
       };
-  static const colTitles = ['هوازی', 'بی‌هوازی'];
-  static const colTexts = ['۳۰ ATP، با اکسیژن', '۲ ATP، بدون اکسیژن'];
-  static const tableHead = ['این', 'اون'];
+  static const colTitles = ['این', 'اون'];
+  static const colTexts = ['توضیح', 'توضیح'];
+  static const tableHead = ['ستون', 'ستون'];
 }
 
 /// One block of an own note, in the published-note look. In edit mode the
@@ -47,6 +46,7 @@ class OwnBlockView extends StatefulWidget {
     this.picking = false,
     this.picked = const {},
     this.onPickWord,
+    this.autofocus = false,
   });
 
   final OwnBlock block;
@@ -73,6 +73,9 @@ class OwnBlockView extends StatefulWidget {
   final Set<String> picked;
   final void Function(String word)? onPickWord;
 
+  /// A block just added: its first field opens with the keyboard.
+  final bool autofocus;
+
   @override
   State<OwnBlockView> createState() => _OwnBlockViewState();
 }
@@ -82,6 +85,14 @@ class _OwnBlockViewState extends State<OwnBlockView> {
   final Map<String, FocusNode> _nodes = {};
 
   OwnBlock get b => widget.block;
+
+  bool _autofocusUsed = false;
+
+  /// True for the first field built, once, when [OwnBlockView.autofocus] is set.
+  bool _claimAutofocus() {
+    if (!widget.autofocus || _autofocusUsed) return false;
+    return _autofocusUsed = true;
+  }
 
   @override
   void dispose() {
@@ -131,6 +142,7 @@ class _OwnBlockViewState extends State<OwnBlockView> {
     return TextField(
       controller: controller,
       focusNode: _n(key),
+      autofocus: _claimAutofocus(),
       style: style,
       textAlign: align,
       textDirection: TextDirection.rtl,
@@ -171,7 +183,8 @@ class _OwnBlockViewState extends State<OwnBlockView> {
   }
 
   /// Read mode, or a field while editing.
-  Widget _text(String key, String value, ValueChanged<String> set, {required TextStyle style, String hint = '', TextAlign align = TextAlign.right, bool shortcuts = false}) {
+  Widget _text(String key, String value, ValueChanged<String> set,
+      {required TextStyle style, String hint = '', TextAlign align = TextAlign.right, bool shortcuts = false}) {
     if (widget.picking) return _pickable(value, style);
     if (!widget.editing) {
       return Text.rich(TextSpan(children: kitSpans(value, style)), textAlign: align, textDirection: TextDirection.rtl);
@@ -230,13 +243,20 @@ class _OwnBlockViewState extends State<OwnBlockView> {
                   : Text.rich(TextSpan(children: kitSpans(shown[i], st)), textDirection: TextDirection.rtl),
             ),
             if (widget.editing && !widget.picking && b.items.length > 1)
-              GestureDetector(
-                onTap: () {
-                  setState(() => b.items.removeAt(i));
-                  _controllers.clear();
-                  widget.onChanged?.call();
-                },
-                child: const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.close_rounded, size: 16, color: Kit.ghost)),
+              Semantics(
+                button: true,
+                label: 'پاک کردن این مورد',
+                excludeSemantics: true,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    setState(() => b.items.removeAt(i));
+                    _controllers.clear();
+                    widget.onChanged?.call();
+                  },
+                  // A 44 point target around a small, quiet glyph.
+                  child: const SizedBox(width: 40, height: 44, child: Icon(Icons.close_rounded, size: 17, color: Color(0xFF9A9AA3))),
+                ),
               ),
           ]),
         ),
@@ -257,15 +277,7 @@ class _OwnBlockViewState extends State<OwnBlockView> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final body = _body();
-    if (!widget.editing || !b.isEmpty || widget.picking) return body;
-    // An empty block: its example shows, tagged «نمونه».
-    return Stack(clipBehavior: Clip.none, children: [
-      body,
-      const PositionedDirectional(top: -10, end: 4, child: IgnorePointer(child: SampleTag())),
-    ]);
-  }
+  Widget build(BuildContext context) => _body();
 
   Widget _body() {
     final edit = widget.editing;
@@ -301,10 +313,12 @@ class _OwnBlockViewState extends State<OwnBlockView> {
         return KitBox(
           stripe: true,
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            _text('text', b.text, (v) => b.text = v, style: Kit.style(size: 19, weight: 1000, height: 1.8), hint: OwnExamples.text(b.type), align: TextAlign.center),
+            _text('text', b.text, (v) => b.text = v,
+                style: Kit.style(size: 19, weight: 1000, height: 1.8), hint: OwnExamples.text(b.type), align: TextAlign.center),
             if (edit || b.sub.trim().isNotEmpty) ...[
               const Padding(padding: EdgeInsets.symmetric(vertical: 6), child: _Dashed()),
-              _text('sub', b.sub, (v) => b.sub = v, style: Kit.style(size: 13, color: Kit.muted, height: 1.7), hint: OwnExamples.keySub, align: TextAlign.center),
+              _text('sub', b.sub, (v) => b.sub = v,
+                  style: Kit.style(size: 13, color: Kit.muted, height: 1.7), hint: OwnExamples.keySub, align: TextAlign.center),
             ],
           ]),
         );
@@ -326,7 +340,11 @@ class _OwnBlockViewState extends State<OwnBlockView> {
       case OwnBlockType.ul:
         return _items(marker: (i) => KitBullet(i));
       case OwnBlockType.summary:
-        return KitBox(label: b.label.isEmpty ? Kit.defaultLabel(b.type) : b.label, labelIcon: Icons.check_rounded, labelFill: Kit.mint, child: _items(marker: (_) => const KitTick()));
+        return KitBox(
+            label: b.label.isEmpty ? Kit.defaultLabel(b.type) : b.label,
+            labelIcon: Icons.check_rounded,
+            labelFill: Kit.mint,
+            child: _items(marker: (_) => const KitTick()));
       case OwnBlockType.figure:
         return _figure();
       case OwnBlockType.table:
@@ -357,7 +375,7 @@ class _OwnBlockViewState extends State<OwnBlockView> {
           )
         : ClipRRect(
             borderRadius: BorderRadius.circular(12),
-            child: url == null ? const SizedBox(height: 150, child: ColoredBox(color: Kit.blue)) : Image.network(url, fit: BoxFit.fitWidth),
+            child: url == null ? const SizedBox(height: 150, child: ColoredBox(color: Kit.blue)) : NetImage(url, fit: BoxFit.fitWidth),
           );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Container(
@@ -373,7 +391,11 @@ class _OwnBlockViewState extends State<OwnBlockView> {
   }
 
   Widget _table() {
-    if (b.rows.isEmpty) b.rows = [['', ''], ['', '']];
+    if (b.rows.isEmpty)
+      b.rows = [
+        ['', ''],
+        ['', '']
+      ];
     final cols = b.rows.fold<int>(0, (m, r) => r.length > m ? r.length : m);
     return Container(
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: Kit.shadow),
@@ -446,7 +468,8 @@ class _OwnBlockViewState extends State<OwnBlockView> {
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
             decoration: BoxDecoration(color: fills[i], borderRadius: BorderRadius.circular(16), boxShadow: Kit.shadow),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              _text('t$i', b.cols[i].title, (v) => b.cols[i].title = v, style: Kit.style(size: 15, weight: 1000, color: inks[i], height: 1.7), hint: OwnExamples.colTitles[i]),
+              _text('t$i', b.cols[i].title, (v) => b.cols[i].title = v,
+                  style: Kit.style(size: 15, weight: 1000, color: inks[i], height: 1.7), hint: OwnExamples.colTitles[i]),
               _text('x$i', b.cols[i].text, (v) => b.cols[i].text = v, style: Kit.style(size: 14, height: 1.8), hint: OwnExamples.colTexts[i]),
             ]),
           ),

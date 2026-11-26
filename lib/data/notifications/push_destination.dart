@@ -15,6 +15,10 @@ const String kReminderTasksLeft = 'TASKS_LEFT';
 const String kReminderCounselingEnding = 'COUNSELING_ENDING';
 const String kReminderCounselingEnded = 'COUNSELING_ENDED';
 
+/// Leitner cards are due today and none were reviewed yet. Builds before it
+/// open home.
+const String kReminderReviewDue = 'REVIEW_DUE';
+
 /// A message from the team (admin panel). Sent with the reminders' type so
 /// builds before it open home; it carries announcementID.
 const String kPushKindAnnouncement = 'ANNOUNCEMENT';
@@ -29,6 +33,7 @@ enum PushDestination {
   counselors,
   announcements,
   taskAlarm,
+  review,
 }
 
 /// The destination for a tapped push's data.
@@ -57,6 +62,7 @@ PushDestination pushDestination(Map<String, String> data) {
         // running there is nothing to buy yet.
         kReminderCounselingEnded => PushDestination.counselors,
         kPushKindAnnouncement => PushDestination.announcements,
+        kReminderReviewDue => PushDestination.review,
         _ => PushDestination.home,
       };
     default:

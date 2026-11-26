@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:simo_learn/features/notes/notes_cache.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/notes_repository.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
@@ -32,9 +33,33 @@ class NotesStore extends ChangeNotifier {
   /// False until the first answer; the home card stays hidden meanwhile.
   bool get loaded => _loaded;
 
+  bool _offline = false;
+
+  /// The last notes request couldn't reach the server: screens show what was
+  /// kept on the phone, read-only.
+  bool get offline => _offline;
+
+  /// A notes request finished; [error] null means the server answered.
+  void reportResult(Object? error) {
+    if (error != null && !isOfflineError(error)) return;
+    final offline = error != null;
+    if (offline == _offline) return;
+    _offline = offline;
+    notifyListeners();
+  }
+
   void attach(NotesRepository repository, {OwnNotesRepository? own}) {
     _repository = repository;
     _own = own;
+    unawaited(NotesCache.instance.open().then((_) {
+      // The box as last seen, until the server answers.
+      final kept = NotesRepository.cachedBox();
+      if (kept != null && !_loaded && identical(_repository, repository)) {
+        _box = kept;
+        _loaded = true;
+        notifyListeners();
+      }
+    }));
   }
 
   Future<void> refresh({bool force = false}) {
@@ -55,10 +80,12 @@ class NotesStore extends ChangeNotifier {
       _checkedAt = DateTime.now();
       _box = box;
       _loaded = true;
+      _offline = false;
       notifyListeners();
     } catch (error) {
       // An older backend, or offline: keep what is shown.
       debugPrint('Review box lookup failed: $error');
+      reportResult(error);
     }
   }
 
@@ -82,6 +109,8 @@ class NotesStore extends ChangeNotifier {
     _box = ReviewBox.empty;
     _loaded = false;
     _checkedAt = null;
+    _offline = false;
+    unawaited(NotesCache.instance.clear());
     notifyListeners();
   }
 }

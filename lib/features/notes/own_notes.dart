@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:simo_learn/data/graphql/graphql_endpoints.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
+import 'package:simo_learn/features/notes/notes_cache.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
 
 /// A note the student writes in «منابع»: blocks in the published-note look.
@@ -100,7 +101,10 @@ class OwnCard {
         'kind': kind.name,
         if (front.isNotEmpty) 'front': front,
         if (back.isNotEmpty) 'back': back,
-        if (cloze.isNotEmpty) 'cloze': [for (final p in cloze) {'text': p.text, 'blank': p.blank}],
+        if (cloze.isNotEmpty)
+          'cloze': [
+            for (final p in cloze) {'text': p.text, 'blank': p.blank}
+          ],
         if (masks.isNotEmpty)
           'masks': [
             for (final m in masks) {'x': m.x, 'y': m.y, 'w': m.w, 'h': m.h, if (m.label != null) 'label': m.label, 'target': m.target},
@@ -245,8 +249,13 @@ class OwnNote {
     this.coverUrl,
     this.blockCount = 0,
     this.cardCount = 0,
+    this.updatedAt = '',
     List<OwnBlock>? blocks,
   }) : blocks = blocks ?? [];
+
+  /// The server's last-saved time, as sent; tells whether a kept copy is
+  /// still current.
+  String updatedAt;
 
   final String id;
   String title;
@@ -283,11 +292,25 @@ class OwnNote {
       coverUrl: j['coverURL'] as String?,
       blockCount: (j['blockCount'] as num? ?? 0).toInt(),
       cardCount: (j['cardCount'] as num? ?? 0).toInt(),
+      updatedAt: j['updatedAt'] as String? ?? '',
       blocks: blocks,
     );
   }
 
   String blocksJson() => jsonEncode([for (final b in blocks) b.toJson()]);
+
+  /// The API's shape, with the blocks: what the cache keeps.
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'subject': subject,
+        'cover': cover,
+        'coverURL': coverUrl,
+        'blockCount': blocks.length,
+        'cardCount': cards,
+        'updatedAt': updatedAt,
+        'blocksJSON': blocksJson(),
+      };
 }
 
 /// The own-notes API.
@@ -297,11 +320,34 @@ class OwnNotesRepository {
   final GraphQLRepository _graphql;
   final http.Client _client;
 
-  Future<Map<String, dynamic>> _q(String query, [Map<String, dynamic> variables = const {}]) =>
-      _graphql.rawRequest(query: query, variables: variables);
+  Future<Map<String, dynamic>> _q(String query, [Map<String, dynamic> variables = const {}]) => _graphql.rawRequest(query: query, variables: variables);
+
+  static NotesCache get _cache => NotesCache.instance;
+  static const _listKey = 'ownNotes';
+
+  /// The shelf's list as last fetched.
+  static List<OwnNote>? cachedList() {
+    final data = _cache.get(_listKey);
+    if (data == null) return null;
+    return [
+      for (final n in (data['ownNotes'] as List? ?? const []))
+        if (n is Map<String, dynamic>) OwnNote.fromJson(n),
+    ];
+  }
+
+  static bool listFresh(Duration maxAge) => _cache.isFresh(_listKey, maxAge);
+
+  /// The note with its blocks as last fetched or saved here.
+  static OwnNote? cached(String id) {
+    final data = _cache.get('own:$id');
+    return data == null ? null : OwnNote.fromJson(data);
+  }
+
+  static void _keep(OwnNote note) => _cache.put('own:${note.id}', note.toJson());
 
   Future<List<OwnNote>> list() async {
     final data = await _q('query OwnNotes { ownNotes { ${OwnNote.fields} } }');
+    _cache.put(_listKey, data);
     return [
       for (final n in (data['ownNotes'] as List? ?? const []))
         if (n is Map<String, dynamic>) OwnNote.fromJson(n),
@@ -310,7 +356,9 @@ class OwnNotesRepository {
 
   Future<OwnNote> open(String id) async {
     final data = await _q(r'query OwnNote($id: ID!) { ownNote(id: $id) { ' + OwnNote.fields + r' blocksJSON } }', {'id': id});
-    return OwnNote.fromJson(data['ownNote'] as Map<String, dynamic>);
+    final note = OwnNote.fromJson(data['ownNote'] as Map<String, dynamic>);
+    _keep(note);
+    return note;
   }
 
   Future<OwnNote> create({required String title, String subject = '', String cover = '', List<OwnBlock> blocks = const []}) async {
@@ -318,17 +366,32 @@ class OwnNotesRepository {
       r'mutation CreateOwnNote($title: String!, $subject: String, $cover: String, $blocks: String) { createOwnNote(title: $title, subject: $subject, cover: $cover, blocksJSON: $blocks) { ' +
           OwnNote.fields +
           r' blocksJSON } }',
-      {'title': title, 'subject': subject, 'cover': cover, 'blocks': jsonEncode([for (final b in blocks) b.toJson()])},
+      {
+        'title': title,
+        'subject': subject,
+        'cover': cover,
+        'blocks': jsonEncode([for (final b in blocks) b.toJson()])
+      },
     );
-    return OwnNote.fromJson(data['createOwnNote'] as Map<String, dynamic>);
+    final note = OwnNote.fromJson(data['createOwnNote'] as Map<String, dynamic>);
+    _keep(note);
+    _cache.stale(_listKey);
+    return note;
   }
 
   /// Saves the whole note. [reset] are cards whose answer changed and should
   /// start over in the box.
-  Future<void> save(OwnNote note, {List<String> reset = const []}) => _q(
-        r'mutation SaveOwnNote($id: ID!, $title: String!, $subject: String, $cover: String, $blocks: String!, $reset: [String!]) { saveOwnNote(id: $id, title: $title, subject: $subject, cover: $cover, blocksJSON: $blocks, resetCards: $reset) { id } }',
-        {'id': note.id, 'title': note.title, 'subject': note.subject, 'cover': note.cover, 'blocks': note.blocksJson(), 'reset': reset},
-      );
+  Future<void> save(OwnNote note, {List<String> reset = const []}) async {
+    final data = await _q(
+      r'mutation SaveOwnNote($id: ID!, $title: String!, $subject: String, $cover: String, $blocks: String!, $reset: [String!]) { saveOwnNote(id: $id, title: $title, subject: $subject, cover: $cover, blocksJSON: $blocks, resetCards: $reset) { id updatedAt } }',
+      {'id': note.id, 'title': note.title, 'subject': note.subject, 'cover': note.cover, 'blocks': note.blocksJson(), 'reset': reset},
+    );
+    final updated = (data['saveOwnNote'] as Map<String, dynamic>?)?['updatedAt'] as String?;
+    if (updated != null) note.updatedAt = updated;
+    _keep(note);
+    _cache.stale(_listKey);
+    _cache.stale('box');
+  }
 
   /// «بذار تو جزوه خودم»: copies a bought note's block (the one carrying
   /// card [cardKey]) to the end of own note [into], or a new one.
@@ -339,10 +402,20 @@ class OwnNotesRepository {
           r' } }',
       {'note': noteId, 'card': cardKey, 'into': into, 'withCard': withCard},
     );
-    return OwnNote.fromJson(data['copyToOwnNote'] as Map<String, dynamic>);
+    final note = OwnNote.fromJson(data['copyToOwnNote'] as Map<String, dynamic>);
+    // Its blocks aren't in this answer: open it fresh next time.
+    _cache.remove('own:${note.id}');
+    _cache.stale(_listKey);
+    _cache.stale('box');
+    return note;
   }
 
-  Future<void> delete(String id) => _q(r'mutation DeleteOwnNote($id: ID!) { deleteOwnNote(id: $id) }', {'id': id});
+  Future<void> delete(String id) async {
+    await _q(r'mutation DeleteOwnNote($id: ID!) { deleteOwnNote(id: $id) }', {'id': id});
+    _cache.remove('own:$id');
+    _cache.stale(_listKey);
+    _cache.stale('box');
+  }
 
   /// Uploads a picture (a picture block, a picture card or a cover) and
   /// returns its key and address.

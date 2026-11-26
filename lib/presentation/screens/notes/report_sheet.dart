@@ -70,7 +70,8 @@ class _ReportSheetState extends State<_ReportSheet> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Center(child: Container(width: 44, height: 5, decoration: BoxDecoration(color: AppColors.dark4Color, borderRadius: BorderRadius.circular(100)))),
+                Center(
+                    child: Container(width: 44, height: 5, decoration: BoxDecoration(color: AppColors.dark4Color, borderRadius: BorderRadius.circular(100)))),
                 const SizedBox(height: 14),
                 Row(children: [
                   const Expanded(child: NText('گزارش اشکال سوال', size: 18, weight: 900)),
@@ -118,14 +119,17 @@ class _ReportSheetState extends State<_ReportSheet> {
                     fillColor: AppColors.whiteSec,
                     contentPadding: const EdgeInsets.all(14),
                     enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: const BorderSide(color: AppColors.gray2)),
-                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: const BorderSide(color: AppColors.primary, width: 1.4)),
+                    focusedBorder:
+                        OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: const BorderSide(color: AppColors.primary, width: 1.4)),
                   ),
                 ),
                 const SizedBox(height: 16),
                 Row(children: [
                   Expanded(child: ReButton(text: 'فرستادن', isLoading: _sending, onPressed: _reason == null ? null : _send)),
                   const SizedBox(width: 10),
-                  SizedBox(width: 110, child: ReButton(text: 'لغو', background: AppColors.gray2, textColor: AppColors.black1, onPressed: () => Navigator.of(context).pop())),
+                  SizedBox(
+                      width: 110,
+                      child: ReButton(text: 'لغو', background: AppColors.gray2, textColor: AppColors.black1, onPressed: () => Navigator.of(context).pop())),
                 ]),
               ],
             ),

@@ -117,13 +117,25 @@ List<String> _multiParams(OwnBlock b, String format) {
   switch (format) {
     case 'next':
       final steps = b.items.map(plainText).toList();
-      return [for (var i = 0; i + 1 < steps.length; i++) if (steps[i].isNotEmpty && steps[i + 1].isNotEmpty) '$i'];
+      return [
+        for (var i = 0; i + 1 < steps.length; i++)
+          if (steps[i].isNotEmpty && steps[i + 1].isNotEmpty) '$i'
+      ];
     case 'each':
-      return [for (var i = 0; i < b.items.length; i++) if (_split(b.items[i]) != null) '$i'];
+      return [
+        for (var i = 0; i < b.items.length; i++)
+          if (_split(b.items[i]) != null) '$i'
+      ];
     case 'lines':
-      return [for (var i = 0; i < b.items.length; i++) if (plainText(b.items[i]).isNotEmpty) '$i'];
+      return [
+        for (var i = 0; i < b.items.length; i++)
+          if (plainText(b.items[i]).isNotEmpty) '$i'
+      ];
     case 'rows':
-      return [for (var r = 1; r < b.rows.length; r++) if (b.rows[r].isNotEmpty && plainText(b.rows[r][0]).isNotEmpty) '$r'];
+      return [
+        for (var r = 1; r < b.rows.length; r++)
+          if (b.rows[r].isNotEmpty && plainText(b.rows[r][0]).isNotEmpty) '$r'
+      ];
     case 'cells':
       return [
         for (var r = 1; r < b.rows.length; r++)
@@ -131,7 +143,10 @@ List<String> _multiParams(OwnBlock b, String format) {
             if (plainText(b.rows[r][c]).isNotEmpty && plainText(b.rows[r][0]).isNotEmpty) '$r:$c',
       ];
     case 'side':
-      return [for (var i = 0; i < b.cols.length; i++) if (plainText(b.cols[i].text).isNotEmpty && plainText(b.cols[i].title).isNotEmpty) '$i'];
+      return [
+        for (var i = 0; i < b.cols.length; i++)
+          if (plainText(b.cols[i].text).isNotEmpty && plainText(b.cols[i].title).isNotEmpty) '$i'
+      ];
     default:
       return const [];
   }
@@ -226,8 +241,7 @@ OwnCard? buildCard(OwnBlock b, String format, String param, String id, {String h
 }
 
 extension on OwnCard {
-  OwnCard copyWithParam(String p) =>
-      OwnCard(id: id, format: format, param: p, kind: kind, front: front, back: back, cloze: cloze, masks: masks, image: image);
+  OwnCard copyWithParam(String p) => OwnCard(id: id, format: format, param: p, kind: kind, front: front, back: back, cloze: cloze, masks: masks, image: image);
 }
 
 /// The cards [format] makes from [b] now. [picks] are the hidden words (pick),

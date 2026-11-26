@@ -214,6 +214,10 @@ class _NoteTestScreenState extends State<NoteTestScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (q.sourceLabel != null) ...[
+                      Align(alignment: AlignmentDirectional.centerStart, child: _MetaPills(question: q, difficulty: false)),
+                      const SizedBox(height: 8),
+                    ],
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -285,7 +289,8 @@ class _Clock extends StatelessWidget {
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(SolarIconsOutline.stopwatch, size: 16, color: low ? kWrongInk : AppColors.black1),
         const SizedBox(width: 6),
-        NText('${faNum(m)}:${toPersianNumber(s.toString().padLeft(2, '0'), separated: false)}', size: 14, weight: 900, color: low ? kWrongInk : AppColors.black1, maxLines: 1),
+        NText('${faNum(m)}:${toPersianNumber(s.toString().padLeft(2, '0'), separated: false)}',
+            size: 14, weight: 900, color: low ? kWrongInk : AppColors.black1, maxLines: 1),
       ]),
     );
   }
@@ -635,6 +640,10 @@ class _AnswerCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (item.question.sourceLabel != null || item.question.difficulty != null) ...[
+            _MetaPills(question: item.question),
+            const SizedBox(height: 8),
+          ],
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(child: NText(item.question.text, size: 14, weight: 800, height: 1.8)),
             const SizedBox(width: 8),
@@ -667,6 +676,24 @@ class _AnswerCard extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Small grey labels above a question: where it comes from and, after the
+/// test, how hard it is (not shown while answering, so it doesn't bias).
+class _MetaPills extends StatelessWidget {
+  const _MetaPills({required this.question, this.difficulty = true});
+
+  final NoteQuestion question;
+  final bool difficulty;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = difficulty ? question.difficulty : null;
+    return Wrap(spacing: 6, runSpacing: 6, textDirection: TextDirection.rtl, children: [
+      if (question.sourceLabel != null) NPill(question.sourceLabel!, background: AppColors.gray1, color: AppColors.dark9Color),
+      if (d != null) NPill(d.label, background: AppColors.gray1, color: AppColors.dark9Color),
+    ]);
   }
 }
 

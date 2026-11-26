@@ -9,6 +9,7 @@ import 'package:simo_learn/features/notes/notes_repository.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/features/notes/own_card_formats.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
+import 'package:simo_learn/presentation/screens/notes/own/own_block_view.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_note_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_sheets.dart';
 
@@ -83,16 +84,30 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('a new note shows examples and templates', (tester) async {
-    await show(tester, OwnNote(id: 'n0', title: 'تنفس یاخته‌ای', blocks: starterBlocks()), editing: true);
-    expect(find.text('نمونه'), findsWidgets);
-    expect(find.text('لغت و معنی'), findsOneWidget);
+  testWidgets('a new note is only a title and one text block', (tester) async {
+    await show(tester, OwnNote(id: 'n0', title: '', blocks: starterBlocks()), editing: true);
+    expect(find.byType(OwnBlockView), findsOneWidget);
+    expect(find.text('نمونه'), findsNothing);
+    expect(find.text('عنوان'), findsOneWidget);
+    expect(find.text('متن'), findsOneWidget);
     await shoot(tester, 'new');
-    await tester.tap(find.text('لغت و معنی'));
+  });
+
+  testWidgets('a block can be deleted from the keyboard bar, and brought back', (tester) async {
+    final note = _filled();
+    await show(tester, note, editing: true);
+    final before = note.blocks.length;
+    // Tap straight into the text, like anyone would.
+    await tester.tap(find.byType(TextField).at(1));
     await tester.pumpAndSettle();
-    // Every block of the template shows its example.
-    expect(find.text('نمونه'), findsWidgets);
-    await shoot(tester, 'template');
+    await shoot(tester, 'typing');
+    await tester.tap(find.bySemanticsLabel('پاک کردن این بلاک'));
+    await tester.pumpAndSettle();
+    expect(note.blocks.length, before - 1);
+    expect(find.text('برگردون'), findsOneWidget);
+    await tester.tap(find.text('برگردون'));
+    await tester.pumpAndSettle();
+    expect(note.blocks.length, before);
   });
 
   testWidgets('reading a note', (tester) async {
@@ -113,19 +128,52 @@ void main() {
     await shoot(tester, 'selected');
     await tester.tap(find.text('کارت').last);
     await tester.pumpAndSettle();
-    expect(find.text('واژه ← معنی'), findsOneWidget);
+    expect(find.bySemanticsLabel('واژه بعد معنی'), findsOneWidget);
     await shoot(tester, 'formats');
     await tester.tap(find.text('بزن تا برگرده'));
     await tester.pumpAndSettle();
     await shoot(tester, 'formats-flipped');
   });
 
-  testWidgets('the «بلاک تازه» sheet', (tester) async {
+  testWidgets('no floating button; «بیشتر…» after the last block opens every type', (tester) async {
     await show(tester, _filled(), editing: true);
-    await tester.tap(find.text('بلاک تازه'));
+    expect(find.text('بلاک تازه'), findsNothing);
+    await tester.scrollUntilVisible(find.text('بنویس…'), 300, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    await shoot(tester, 'end-row');
+    await tester.tap(find.text('بیشتر…'));
     await tester.pumpAndSettle();
     expect(find.text('چی اضافه کنم؟'), findsOneWidget);
     await shoot(tester, 'add');
+  });
+
+  testWidgets('«بنویس…» adds a text block at the end, ready to type', (tester) async {
+    final note = _filled();
+    await show(tester, note, editing: true);
+    final before = note.blocks.length;
+    await tester.scrollUntilVisible(find.text('بنویس…'), 300, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('بنویس…'));
+    await tester.pumpAndSettle();
+    expect(note.blocks.length, before + 1);
+    expect(note.blocks.last.type, OwnBlockType.p);
+    final focused = tester.widgetList<TextField>(find.byType(TextField)).where((t) => t.focusNode?.hasFocus ?? false);
+    expect(focused, hasLength(1));
+    await shoot(tester, 'write');
+  });
+
+  testWidgets('the «+» between two blocks adds right there', (tester) async {
+    final note = _filled();
+    await show(tester, note, editing: true);
+    // The gap under the first block (the lead line).
+    await tester.tap(find.bySemanticsLabel('اینجا بلاک اضافه کن').first);
+    await tester.pumpAndSettle();
+    expect(find.text('اینجا اضافه کن:'), findsOneWidget);
+    await shoot(tester, 'gap');
+    await tester.tap(find.descendant(of: find.ancestor(of: find.text('اینجا اضافه کن:'), matching: find.byType(Column)).first, matching: find.text('نکته')));
+    await tester.pumpAndSettle();
+    expect(note.blocks[1].type, OwnBlockType.tip);
+    expect(note.blocks[2].type, OwnBlockType.def);
+    expect(find.text('اینجا اضافه کن:'), findsNothing);
   });
 
   testWidgets('choosing words to hide', (tester) async {
@@ -136,7 +184,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('ATP «خالص»'));
     await tester.pumpAndSettle();
+    // «کارتش کن» on the keyboard bar, then the «جای خالی» card type.
+    await tester.tap(find.text('کارتش کن'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('جای خالی'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('کلمه‌ها رو انتخاب کن'));
     await tester.pumpAndSettle();
     expect(find.text('روی کلمه‌ها بزن'), findsOneWidget);
     await tester.tap(find.text('«خالص»'));

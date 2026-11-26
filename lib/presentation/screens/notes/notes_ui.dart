@@ -1,3 +1,4 @@
+import 'package:simo_learn/presentation/widgets/net_image.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -128,9 +129,7 @@ class NoteCover extends StatelessWidget {
       child: SizedBox(
         width: width,
         height: height,
-        child: url == null
-            ? placeholder
-            : Image.network(url!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => placeholder),
+        child: url == null ? placeholder : NetImage(url!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => placeholder),
       ),
     );
   }
@@ -158,17 +157,15 @@ class NoteImage extends StatelessWidget {
                 future: _svgText(url),
                 builder: (context, snap) => snap.hasData ? SvgPicture.string(snap.data!, width: w, fit: BoxFit.fitWidth) : SizedBox(width: w, height: w * 0.6),
               )
-            : Image.network(url, width: w, fit: BoxFit.fitWidth, errorBuilder: (_, __, ___) => SizedBox(width: w, height: w * 0.6));
+            : NetImage(url, width: w, fit: BoxFit.fitWidth, errorBuilder: (_, __, ___) => SizedBox(width: w, height: w * 0.6));
       });
     }
     final child = isSvg
         ? FutureBuilder<String>(
             future: _svgText(url),
-            builder: (context, snap) => snap.hasData
-                ? SvgPicture.string(snap.data!, height: height, fit: BoxFit.contain)
-                : SizedBox(height: height ?? 120),
+            builder: (context, snap) => snap.hasData ? SvgPicture.string(snap.data!, height: height, fit: BoxFit.contain) : SizedBox(height: height ?? 120),
           )
-        : Image.network(url, height: height, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink());
+        : NetImage(url, height: height, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink());
     return ClipRRect(
       borderRadius: BorderRadius.circular(16),
       child: ColoredBox(color: AppColors.gray1, child: Center(child: child)),
@@ -292,7 +289,8 @@ class NSegment extends StatelessWidget {
                     color: i == index ? AppColors.black1 : Colors.transparent,
                     borderRadius: BorderRadius.circular(100),
                   ),
-                  child: NText(labels[i], size: 14, weight: i == index ? 800 : 600, color: i == index ? Colors.white : AppColors.black1, align: TextAlign.center, maxLines: 1),
+                  child: NText(labels[i],
+                      size: 14, weight: i == index ? 800 : 600, color: i == index ? Colors.white : AppColors.black1, align: TextAlign.center, maxLines: 1),
                 ),
               ),
             ),
@@ -365,9 +363,7 @@ class NotesPage extends StatelessWidget {
         textDirection: TextDirection.rtl,
         child: SafeArea(bottom: bottom == null, child: child),
       ),
-      bottomNavigationBar: bottom == null
-          ? null
-          : Directionality(textDirection: TextDirection.rtl, child: SafeArea(top: false, child: bottom!)),
+      bottomNavigationBar: bottom == null ? null : Directionality(textDirection: TextDirection.rtl, child: SafeArea(top: false, child: bottom!)),
     );
   }
 }

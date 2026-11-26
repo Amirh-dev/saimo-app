@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simo_learn/presentation/widgets/app_bottom_navigation_bar.dart';
 import 'package:simo_learn/presentation/widgets/app_page_transitions.dart';
@@ -46,8 +47,10 @@ Future<void> _pumpApp(WidgetTester tester, {bool reduceMotion = false}) async {
   );
 }
 
-double _indicatorX(WidgetTester tester) =>
-    tester.getCenter(_key('nav-indicator').last).dx;
+/// Whether the tab shows its solid (active) icon and nothing else.
+bool _activeIn(WidgetTester tester, String item) =>
+    find.descendant(of: _key(item).last, matching: _key('nav-icon-on')).evaluate().isNotEmpty &&
+    find.descendant(of: _key(item).last, matching: find.byType(SvgPicture)).evaluate().length == 1;
 
 /// Opacity of the background layer the outgoing page fades under.
 double _coverOpacity(WidgetTester tester) {
@@ -68,25 +71,30 @@ double _opacityOf(WidgetTester tester, Finder target) {
 }
 
 void main() {
-  testWidgets('switching tabs glides the active circle to the new tab',
+  testWidgets('switching tabs moves the orange to the new tab',
       (tester) async {
     await _pumpApp(tester);
-    final home = _indicatorX(tester);
-    final tasksTab = tester.getCenter(_key('nav-item-1')).dx;
-    expect(home, isNot(closeTo(tasksTab, 1)));
+    expect(_activeIn(tester, 'nav-item-0'), isTrue);
 
     await tester.tap(_key('nav-item-1'));
     await tester.pump();
     await tester.pump(AppMotion.tab ~/ 2);
-
-    final midway = _indicatorX(tester);
-    expect(midway, lessThan(home));
-    expect(midway, greaterThan(tasksTab));
+    // Midway both tabs are crossfading.
+    expect(_activeIn(tester, 'nav-item-0'), isFalse);
+    expect(_activeIn(tester, 'nav-item-1'), isFalse);
 
     await tester.pumpAndSettle();
-    expect(_indicatorX(tester), closeTo(tasksTab, 1));
+    expect(_activeIn(tester, 'nav-item-1'), isTrue);
+    expect(_activeIn(tester, 'nav-item-0'), isFalse);
     expect(find.text('page 1'), findsOneWidget);
     expect(find.text('page 0'), findsNothing);
+  });
+
+  testWidgets('every tab has a label', (tester) async {
+    await _pumpApp(tester);
+    for (final label in ['خانه', 'تسک‌ها', 'کوله‌پشتی', 'آمار', 'پروفایل']) {
+      expect(find.text(label), findsOneWidget);
+    }
   });
 
   testWidgets('the old tab fades out before the new one fades in',
@@ -113,7 +121,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.descendant(of: _key('nav-item-4'), matching: find.byType(Icon)),
+      find.descendant(of: _key('nav-item-4'), matching: find.byType(SvgPicture)),
       findsOneWidget,
     );
   });

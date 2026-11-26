@@ -23,6 +23,7 @@ import 'package:simo_learn/features/announcements/announcements_store.dart';
 import 'package:simo_learn/features/notes/notes_repository.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
+import 'package:simo_learn/presentation/screens/notes/review_screen.dart';
 import 'package:simo_learn/features/auth/cubit/auth_cubit.dart';
 import 'package:simo_learn/presentation/screens/announcements/announcements_screen.dart';
 import 'package:simo_learn/features/onboarding/onboarding_store.dart';
@@ -447,6 +448,12 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
           );
         case PushDestination.home:
           AppTabsShell.select(navigator.context, AppTabsShell.home);
+        case PushDestination.review:
+          // Today's cards, on top of the backpack tab.
+          AppTabsShell.select(navigator.context, AppTabsShell.notes);
+          navigator.push<void>(
+            MaterialPageRoute<void>(builder: (_) => const ReviewScreen()),
+          );
         case PushDestination.tasks:
           AppTabsShell.select(navigator.context, AppTabsShell.tasks);
         case PushDestination.taskAlarm:

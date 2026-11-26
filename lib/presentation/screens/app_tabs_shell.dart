@@ -39,7 +39,7 @@ class AppTabsShell extends StatefulWidget {
   static const List<String> _defaultTitles = [
     'خوش اومدی',
     'تسک‌ها',
-    'مــنابع',
+    'کوله‌پشتی',
     'آمــــار',
     'پروفایل',
   ];

@@ -63,6 +63,16 @@ void main() {
       );
     });
 
+    test('the review reminder opens today\'s Leitner cards', () {
+      expect(
+        pushDestination({
+          'type': kPushTypeConsistencyAtRisk,
+          'kind': kReminderReviewDue
+        }),
+        PushDestination.review,
+      );
+    });
+
     test('an unknown type opens home, not the chat', () {
       expect(pushDestination({'type': 'SOMETHING_NEW'}), PushDestination.home);
     });

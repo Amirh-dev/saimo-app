@@ -1,3 +1,4 @@
+import 'package:simo_learn/presentation/widgets/net_image.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -67,7 +68,7 @@ class BookCover extends StatelessWidget {
     );
     final design = PastelDesign.of(cover, seed: title);
     Widget face = _isImage
-        ? Image.network(cover!, fit: BoxFit.cover, width: width, height: height, errorBuilder: (_, __, ___) => _pastel(design, height))
+        ? NetImage(cover!, fit: BoxFit.cover, width: width, height: height, errorBuilder: (_, __, ___) => _pastel(design, height))
         : _pastel(design, height);
     return Container(
       width: width,
@@ -90,7 +91,9 @@ class BookCover extends StatelessWidget {
             top: 0,
             bottom: 0,
             width: width * 0.05,
-            child: const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.centerRight, end: Alignment.centerLeft, colors: [Color(0x242B2A33), Color(0x002B2A33)]))),
+            child: const DecoratedBox(
+                decoration: BoxDecoration(
+                    gradient: LinearGradient(begin: Alignment.centerRight, end: Alignment.centerLeft, colors: [Color(0x242B2A33), Color(0x002B2A33)]))),
           ),
         ]),
       ),
@@ -201,9 +204,12 @@ class _PatternPainter extends CustomPainter {
         for (var y = unit * 0.8; y < h; y += unit * 0.75) {
           canvas.drawLine(Offset(0, y), Offset(w, y), line);
         }
-        canvas.drawLine(Offset(w * 0.18, 0), Offset(w * 0.18, h), Paint()
-          ..color = d.ink.withValues(alpha: 0.3)
-          ..strokeWidth = math.max(1.2, w / 70));
+        canvas.drawLine(
+            Offset(w * 0.18, 0),
+            Offset(w * 0.18, h),
+            Paint()
+              ..color = d.ink.withValues(alpha: 0.3)
+              ..strokeWidth = math.max(1.2, w / 70));
       case PastelDesign.check:
         final p = Paint()..color = d.ink.withValues(alpha: 0.1);
         final s = unit * 0.7;

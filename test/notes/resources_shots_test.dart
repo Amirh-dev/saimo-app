@@ -9,13 +9,16 @@ import 'package:simo_learn/features/notes/notes_repository.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
 import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
+import 'package:simo_learn/presentation/screens/notes/box_art.dart';
 import 'package:simo_learn/presentation/screens/notes/box_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_tab.dart';
 import 'package:simo_learn/presentation/screens/notes/store_screen.dart';
 
 import '../tasks/support/app_fonts.dart';
 
-StoreNote _note(String id, String title, String subject, {bool exam = false, bool withNote = false, int price = 89000, bool owned = true, int percent = 0, bool started = false}) => StoreNote(
+StoreNote _note(String id, String title, String subject,
+        {bool exam = false, bool withNote = false, int price = 89000, bool owned = true, int percent = 0, bool started = false}) =>
+    StoreNote(
       id: id,
       code: id,
       title: title,
@@ -84,12 +87,12 @@ class _FakeOwn implements OwnNotesRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-ReviewBox _box({int due = 12, int reviewed = 0, int total = 100, int spread = 0}) => ReviewBox(
+ReviewBox _box({int due = 12, int reviewed = 0, int total = 100, int spread = 0, List<int>? levels}) => ReviewBox(
       spread: spread,
       spreadDays: spread > 0 ? 3 : 0,
       dueToday: due,
       total: total,
-      levels: total == 0 ? const [0, 0, 0, 0, 0] : const [22, 18, 12, 10, 38],
+      levels: levels ?? (total == 0 ? const [0, 0, 0, 0, 0] : const [22, 18, 12, 10, 38]),
       streakDays: 4,
       reviewedToday: reviewed,
       forecast: const [12, 9, 14, 6, 11, 8, 4],
@@ -104,10 +107,18 @@ ReviewBox _box({int due = 12, int reviewed = 0, int total = 100, int spread = 0}
 
 void main() {
   setUpAll(loadAppFonts);
+  setUpAll(() => BoxArt.skipRise = true);
 
   Future<void> shoot(WidgetTester tester, String name) async {
     const dir = String.fromEnvironment('SHOT_DIR');
     if (dir.isEmpty) return;
+    // Asset images decode off the fake clock; wait for them before the shot.
+    await tester.runAsync(() async {
+      for (final e in find.byType(Image).evaluate()) {
+        await precacheImage((e.widget as Image).image, e);
+      }
+    });
+    await tester.pump();
     final boundary = tester.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
     final bytes = await tester.runAsync(() async {
       final image = await boundary.toImage(pixelRatio: 2);
@@ -134,13 +145,14 @@ void main() {
     ('home-done', _box(due: 0, reviewed: 12), false),
     ('home-many', _box(due: 84), false),
     ('home-spread', _box(due: 16, spread: 18), false),
+    ('home-rest', _box(due: 0, reviewed: 0), false),
     ('home-empty', _box(due: 0, total: 0), true),
   ]) {
     testWidgets('resources: $name', (tester) async {
       NotesStore.instance.attach(_FakeRepo(empty: empty), own: _FakeOwn(empty: empty));
       NotesStore.instance.set(box);
       await show(tester, const AppTabsShell(tabs: [NotesScreen()], titles: null), height: 1100);
-      expect(find.text('فروشگاه'), findsWidgets);
+      expect(find.text('جزوه و آزمون'), findsWidgets);
       await shoot(tester, name);
     });
   }
@@ -160,11 +172,20 @@ void main() {
     await shoot(tester, 'box');
   });
 
+  testWidgets('box page with a lot of cards', (tester) async {
+    NotesStore.instance.attach(_FakeRepo());
+    NotesStore.instance.set(_box(levels: const [1240, 386, 97, 0, 15320]));
+    await show(tester, const BoxScreen(), height: 1250);
+    expect(find.text('۱٫۲ هزار'), findsOneWidget);
+    expect(find.text('۱۵ هزار'), findsOneWidget);
+    await shoot(tester, 'box-big');
+  });
+
   testWidgets('help sheet', (tester) async {
     NotesStore.instance.attach(_FakeRepo());
     NotesStore.instance.set(_box());
     await show(tester, const AppTabsShell(tabs: [NotesScreen()], titles: null));
-    await tester.tap(find.text('این بخش چیه؟'));
+    await tester.tap(find.text('؟'));
     await tester.pumpAndSettle();
     expect(find.text('فهمیدم'), findsOneWidget);
     await shoot(tester, 'help');

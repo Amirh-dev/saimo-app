@@ -1,4 +1,5 @@
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
+import 'package:simo_learn/features/notes/notes_cache.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
 
 /// The notes API. Uses rawRequest because lib/graphql/schema.graphql is
@@ -8,8 +9,44 @@ class NotesRepository {
 
   final GraphQLRepository _graphql;
 
-  Future<Map<String, dynamic>> _q(String query, [Map<String, dynamic> variables = const {}]) =>
-      _graphql.rawRequest(query: query, variables: variables);
+  Future<Map<String, dynamic>> _q(String query, [Map<String, dynamic> variables = const {}]) => _graphql.rawRequest(query: query, variables: variables);
+
+  static NotesCache get _cache => NotesCache.instance;
+
+  // ---- what was fetched last time (see NotesCache)
+
+  static List<StoreNote>? cachedMyNotes({bool exams = false}) {
+    final data = _cache.get(_myKey(exams));
+    if (data == null) return null;
+    return [
+      for (final n in (data['myNotes'] as List? ?? const []))
+        if (n is Map<String, dynamic>) StoreNote.fromJson(n),
+    ];
+  }
+
+  static NoteDetail? cachedDetail(String id) {
+    final data = _cache.get('detail:$id')?['noteDetail'];
+    return data is Map<String, dynamic> ? NoteDetail.fromJson(data) : null;
+  }
+
+  static ReviewBox? cachedBox() {
+    final data = _cache.get('box')?['reviewBox'];
+    return data is Map<String, dynamic> ? ReviewBox.fromJson(data) : null;
+  }
+
+  static String _myKey(bool exams) => exams ? 'myNotes:EXAM' : 'myNotes:NOTE';
+
+  /// Both bought lists were fetched within [maxAge] and nothing changed since.
+  static bool myNotesFresh(Duration maxAge) => _cache.isFresh(_myKey(false), maxAge) && _cache.isFresh(_myKey(true), maxAge);
+
+  static bool detailFresh(String id, Duration maxAge) => _cache.isFresh('detail:$id', maxAge);
+
+  /// Something about note [noteId] changed here (progress, box, owning it).
+  static void _noteChanged(String noteId) {
+    _cache.stale('detail:$noteId');
+    _cache.stale(_myKey(false));
+    _cache.stale(_myKey(true));
+  }
 
   Future<List<StoreNote>> store({String? subject, String? search, bool exams = false}) async {
     final data = await _q('''
@@ -31,6 +68,7 @@ query NoteStore(\$subject: String, \$search: String, \$kind: NoteKind) {
   /// included with a bought note).
   Future<List<StoreNote>> myNotes({bool exams = false}) async {
     final data = await _q('query MyNotes { myNotes(kind: ${exams ? 'EXAM' : 'NOTE'}) { ${StoreNote.fields} } }');
+    _cache.put(_myKey(exams), data);
     return [
       for (final n in (data['myNotes'] as List? ?? const []))
         if (n is Map<String, dynamic>) StoreNote.fromJson(n),
@@ -39,6 +77,7 @@ query NoteStore(\$subject: String, \$search: String, \$kind: NoteKind) {
 
   Future<NoteDetail> detail(String id) async {
     final data = await _q(NoteDetail.query, {'id': id});
+    _cache.put('detail:$id', data);
     return NoteDetail.fromJson(data['noteDetail'] as Map<String, dynamic>);
   }
 
@@ -74,11 +113,15 @@ mutation SubmitNoteTest(\$noteID: ID!, \$kind: NoteRunKind!, \$answers: [NoteAns
           if (!e.value.empty) {'key': e.key, 'choice': e.value.choice, 'text': e.value.text},
       ],
     });
+    _noteChanged(noteId);
+    _cache.stale('box');
     return NoteRunResult.fromJson(data['submitNoteTest'] as Map<String, dynamic>);
   }
 
-  Future<void> skipPretest(String noteId) =>
-      _q(r'mutation SkipNotePretest($id: ID!) { skipNotePretest(noteID: $id) }', {'id': noteId});
+  Future<void> skipPretest(String noteId) async {
+    await _q(r'mutation SkipNotePretest($id: ID!) { skipNotePretest(noteID: $id) }', {'id': noteId});
+    _noteChanged(noteId);
+  }
 
   Future<NotePage> page(String noteId, {String? sectionKey, String? path}) async {
     final data = await _q(r'''
@@ -99,14 +142,20 @@ mutation RecordNotePracticeAnswer($noteID: ID!, $answer: NoteAnswerInput!) {
     return data['recordNotePracticeAnswer'] as bool? ?? false;
   }
 
-  Future<void> markRead(String noteId, String sectionKey) => _q(
-      r'mutation MarkNoteSectionRead($noteID: ID!, $key: String!) { markNoteSectionRead(noteID: $noteID, sectionKey: $key) }',
-      {'noteID': noteId, 'key': sectionKey});
+  Future<void> markRead(String noteId, String sectionKey) async {
+    await _q(r'mutation MarkNoteSectionRead($noteID: ID!, $key: String!) { markNoteSectionRead(noteID: $noteID, sectionKey: $key) }',
+        {'noteID': noteId, 'key': sectionKey});
+    _noteChanged(noteId);
+  }
 
-  Future<void> setInBox(String noteId, ReviewSource source, String key, bool inBox) => _q(r'''
+  Future<void> setInBox(String noteId, ReviewSource source, String key, bool inBox) async {
+    await _q(r'''
 mutation SetNoteReviewItem($noteID: ID!, $source: ReviewSource!, $key: String!, $inBox: Boolean!) {
   setNoteReviewItem(noteID: $noteID, source: $source, key: $key, inBox: $inBox)
 }''', {'noteID': noteId, 'source': source == ReviewSource.card ? 'CARD' : 'QUESTION', 'key': key, 'inBox': inBox});
+    _noteChanged(noteId);
+    _cache.stale('box');
+  }
 
   Future<List<ReviewItem>> reviewQueue({String? noteId, int limit = 50}) async {
     final data = await _q('''
@@ -125,13 +174,16 @@ query ReviewQueue(\$noteID: ID, \$limit: Int) {
 
   /// Returns the card's new compartment (1-5).
   Future<int> rate(String id, int rating) async {
-    final data = await _q(r'mutation RateReviewItem($id: ID!, $rating: Int!) { rateReviewItem(id: $id, rating: $rating) { level dueCount } }',
-        {'id': id, 'rating': rating});
+    final data = await _q(
+        r'mutation RateReviewItem($id: ID!, $rating: Int!) { rateReviewItem(id: $id, rating: $rating) { level dueCount } }', {'id': id, 'rating': rating});
+    _cache.stale('box');
     return ((data['rateReviewItem'] as Map<String, dynamic>?)?['level'] as num?)?.toInt() ?? 1;
   }
 
   Future<ReviewBox> box() async {
-    final data = await _q('query ReviewBox { reviewBox { dueToday total levels streakDays reviewedToday forecast spread spreadDays notes { noteID title total due } } }');
+    final data = await _q(
+        'query ReviewBox { reviewBox { dueToday total levels streakDays reviewedToday forecast spread spreadDays notes { noteID title total due } } }');
+    if (data['reviewBox'] is Map<String, dynamic>) _cache.put('box', data);
     return ReviewBox.fromJson(data['reviewBox'] as Map<String, dynamic>? ?? const {});
   }
 
@@ -145,11 +197,19 @@ mutation ReportNoteQuestion($noteID: ID!, $key: String!, $reason: NoteReportReas
 mutation PurchaseNote($noteID: ID!, $key: String!) {
   purchaseNote(noteID: $noteID, idempotencyKey: $key) { purchaseID status redirectURL owned }
 }''', {'noteID': noteId, 'key': idempotencyKey});
-    return NotePurchaseResult.fromJson(data['purchaseNote'] as Map<String, dynamic>);
+    final result = NotePurchaseResult.fromJson(data['purchaseNote'] as Map<String, dynamic>);
+    if (result.owned) _noteChanged(noteId);
+    return result;
   }
 
   Future<NotePurchaseResult> purchaseStatus(String purchaseId) async {
     final data = await _q(r'query NotePurchase($id: ID!) { notePurchase(id: $id) { purchaseID status redirectURL owned } }', {'id': purchaseId});
-    return NotePurchaseResult.fromJson(data['notePurchase'] as Map<String, dynamic>);
+    final result = NotePurchaseResult.fromJson(data['notePurchase'] as Map<String, dynamic>);
+    // The note isn't named here: both bought lists are refetched.
+    if (result.owned) {
+      _cache.stale(_myKey(false));
+      _cache.stale(_myKey(true));
+    }
+    return result;
   }
 }

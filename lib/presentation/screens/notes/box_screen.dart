@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
+import 'package:simo_learn/presentation/screens/notes/box_art.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_tab.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/pastel_cover.dart';
@@ -62,7 +63,9 @@ class _BoxScreenState extends State<BoxScreen> {
                         NCard(
                           radius: 28,
                           child: NText(
-                            box.reviewedToday > 0 ? 'امروز همه رو مرور کردی. فردا ${faNum(box.tomorrow)} کارت داری.' : 'امروز کارتی نداری. فردا ${faNum(box.tomorrow)} کارت داری.',
+                            box.reviewedToday > 0
+                                ? 'امروز همه رو مرور کردی. فردا ${faNum(box.tomorrow)} کارت داری.'
+                                : 'امروز کارتی نداری. فردا ${faNum(box.tomorrow)} کارت داری.',
                             size: 13.5,
                             weight: 600,
                             color: AppColors.gray,
@@ -87,15 +90,7 @@ class _BoxScreenState extends State<BoxScreen> {
                       const SizedBox(height: 26),
                       const _Heading('خونه‌های جعبه', null),
                       const SizedBox(height: 12),
-                      NCard(
-                        radius: 28,
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                          BoxLevelsBar(levels: box.levels, height: 56),
-                          const SizedBox(height: 12),
-                          const NText('یادت بود؟ کارت می‌ره خونه بعد و دیرتر برمی‌گرده. یادت نبود؟ آخر همون مرور یه بار دیگه میاد، بعد فردا.',
-                              size: 12, weight: 500, color: AppColors.gray, height: 1.9),
-                        ]),
-                      ),
+                      _Compartments(levels: box.levels),
                     ],
                   ]),
                 ),
@@ -163,7 +158,15 @@ class _Forecast extends StatelessWidget {
 
   final List<int> forecast;
 
-  static const _weekday = {DateTime.saturday: 'ش', DateTime.sunday: 'ی', DateTime.monday: 'د', DateTime.tuesday: 'س', DateTime.wednesday: 'چ', DateTime.thursday: 'پ', DateTime.friday: 'ج'};
+  static const _weekday = {
+    DateTime.saturday: 'ش',
+    DateTime.sunday: 'ی',
+    DateTime.monday: 'د',
+    DateTime.tuesday: 'س',
+    DateTime.wednesday: 'چ',
+    DateTime.thursday: 'پ',
+    DateTime.friday: 'ج'
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -227,6 +230,62 @@ class _Forecast extends StatelessWidget {
             ),
           ),
       ]),
+    );
+  }
+}
+
+/// The box itself, on notebook paper: a stack per compartment as big as
+/// the count in it, the exact numbers underneath.
+class _Compartments extends StatelessWidget {
+  const _Compartments({required this.levels});
+
+  final List<int> levels;
+
+  @override
+  Widget build(BuildContext context) {
+    final counts = [for (var i = 0; i < 5; i++) i < levels.length ? levels[i] : 0];
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFDF8),
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: const Color(0xFFECEBE4)),
+        boxShadow: const [BoxShadow(color: Color(0x12191932), blurRadius: 26, offset: Offset(0, 10))],
+      ),
+      child: CustomPaint(
+        painter: const NotebookPaper(),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 14, 10, 18),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            BoxCompartments(levels: counts),
+            const SizedBox(height: 10),
+            // Under each compartment its count; compartment I is on the right.
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(children: [
+                for (var i = 0; i < 5; i++)
+                  Expanded(
+                    child: Column(children: [
+                      // A big count is shortened («۱٫۲ هزار») and still shrinks to fit.
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: NText(shortCount(counts[i]),
+                            size: 19, weight: 1000, color: i == 4 ? kRightInk : AppColors.black1, align: TextAlign.center, maxLines: 1),
+                      ),
+                      NText(i == 4 ? 'یاد گرفتم' : 'کارت', size: 10.5, weight: 700, color: AppColors.gray, align: TextAlign.center, maxLines: 1),
+                    ]),
+                  ),
+              ]),
+            ),
+            const SizedBox(height: 12),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 12),
+              child: NText('یادت بود؟ کارت می‌ره خونه بعد و دیرتر برمی‌گرده. یادت نبود؟ آخر همون مرور یه بار دیگه میاد، بعد فردا.',
+                  size: 12, weight: 500, color: AppColors.gray, height: 1.9),
+            ),
+          ]),
+        ),
+      ),
     );
   }
 }

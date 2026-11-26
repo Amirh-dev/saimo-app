@@ -1,11 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
+import 'package:simo_learn/features/notes/notes_cache.dart';
 import 'package:simo_learn/features/notes/notes_repository.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
 import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
+import 'package:simo_learn/presentation/screens/notes/box_art.dart';
 import 'package:simo_learn/presentation/screens/notes/box_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/note_detail_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
@@ -18,6 +21,8 @@ import 'package:simo_learn/presentation/widgets/app_bottom_navigation_bar.dart';
 import 'package:simo_learn/presentation/widgets/app_exit_guard.dart';
 import 'package:simo_learn/presentation/widgets/re_button.dart';
 import 'package:simo_learn/presentation/widgets/re_dots_loader.dart';
+import 'package:simo_learn/presentation/widgets/re_text.dart';
+import 'package:simo_learn/presentation/widgets/re_toast.dart';
 import 'package:simo_learn/utils/_utils.dart';
 import 'package:solar_icons/solar_icons.dart';
 
@@ -66,19 +71,12 @@ class _NotesScreenState extends State<NotesScreen> with AppTabRevisit {
                 color: AppColors.white,
                 borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
               ),
-              child: SafeArea(
+              child: const SafeArea(
                 bottom: false,
                 child: Column(
                   children: [
-                    const Directionality(textDirection: TextDirection.ltr, child: AppTabHeader('مــنابع')),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-                      child: Row(children: [
-                        _HelpButton(onTap: () => showResourcesHelp(context)),
-                        const Spacer(),
-                        _StoreButton(onTap: _openStore),
-                      ]),
-                    ),
+                    Directionality(textDirection: TextDirection.ltr, child: AppTabHeader('کوله‌پشتی')),
+                    SizedBox(height: 14),
                   ],
                 ),
               ),
@@ -97,37 +95,6 @@ Future<void> openNote(BuildContext context, StoreNote note) async {
   await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NoteDetailScreen(noteId: note.id, preview: note)));
 }
 
-/// The one loud button on the page: the store.
-class _StoreButton extends StatelessWidget {
-  const _StoreButton({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          height: 48,
-          padding: const EdgeInsetsDirectional.fromSTEB(18, 0, 22, 0),
-          decoration: BoxDecoration(
-            color: AppColors.primary,
-            borderRadius: BorderRadius.circular(100),
-            boxShadow: const [BoxShadow(color: Color(0x47F14922), blurRadius: 18, offset: Offset(0, 8))],
-          ),
-          child: const Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(SolarIconsOutline.bag3, color: Colors.white, size: 21),
-            SizedBox(width: 8),
-            NText('فروشگاه', size: 15, weight: 900, color: Colors.white, maxLines: 1),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
 class _HelpButton extends StatelessWidget {
   const _HelpButton({required this.onTap});
 
@@ -137,25 +104,20 @@ class _HelpButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: 'منابع چیه؟',
+      label: 'کوله‌پشتی چیه؟',
       child: GestureDetector(
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
-        child: Container(
-          height: 44,
-          padding: const EdgeInsetsDirectional.fromSTEB(6, 0, 14, 0),
-          decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(100)),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Container(
-              width: 32,
-              height: 32,
-              alignment: Alignment.center,
-              decoration: const BoxDecoration(color: AppColors.white, shape: BoxShape.circle),
-              child: const NText('؟', size: 16, weight: 1000, align: TextAlign.center, maxLines: 1),
-            ),
-            const SizedBox(width: 8),
-            const NText('این بخش چیه؟', size: 12.5, weight: 800, color: AppColors.gray, maxLines: 1),
-          ]),
+        // A bigger tap area than the circle shows.
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Container(
+            width: 26,
+            height: 26,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: AppColors.white, shape: BoxShape.circle, border: Border.all(color: AppColors.gray2, width: 1.5)),
+            child: const NText('؟', size: 13.5, weight: 1000, color: AppColors.gray, align: TextAlign.center, maxLines: 1),
+          ),
         ),
       ),
     );
@@ -167,7 +129,8 @@ Future<void> showResourcesHelp(BuildContext context) {
   Widget row(Widget icon, Color bg, String title, String body) => Padding(
         padding: const EdgeInsets.only(bottom: 14),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Container(width: 44, height: 44, alignment: Alignment.center, decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16)), child: icon),
+          Container(
+              width: 44, height: 44, alignment: Alignment.center, decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16)), child: icon),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -190,13 +153,13 @@ Future<void> showResourcesHelp(BuildContext context) {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Center(child: Container(width: 40, height: 5, decoration: BoxDecoration(color: AppColors.gray2, borderRadius: BorderRadius.circular(9)))),
             const SizedBox(height: 16),
-            const NText('منابع چیه؟', size: 20, weight: 1000, align: TextAlign.center),
+            const NText('کوله‌پشتی چیه؟', size: 20, weight: 1000, align: TextAlign.center),
             const NText('هر چی برای خوندن و مرور لازم داری، یه جا.', size: 13, weight: 500, color: AppColors.gray, align: TextAlign.center),
             const SizedBox(height: 20),
             row(const Icon(SolarIconsOutline.pen2, color: Color(0xFF7A55D6), size: 22), const Color(0xFFE6DCFF), 'جزوه خودت رو بنویس',
                 'بلاک به بلاک؛ تعریف، فرمول، نکته، عکس. هر بلاک رو می‌تونی کارت کنی.'),
-            row(const Icon(SolarIconsOutline.bag3, color: Color(0xFFD0662A), size: 22), const Color(0xFFFFE0CC), 'جزوه آماده بردار',
-                'از فروشگاه؛ با درسنامه، تست و کارت. آزمون‌هاش هم باهاش میان.'),
+            row(const Icon(SolarIconsOutline.notebookBookmark, color: Color(0xFFD0662A), size: 22), const Color(0xFFFFE0CC), 'جزوه آماده بردار',
+                'از بخش «جزوه و آزمون»؛ با درسنامه، تست و کارت. آزمون‌هاش هم باهاش میان.'),
             row(const Icon(SolarIconsOutline.stopwatch, color: Color(0xFF3F6FD8), size: 22), const Color(0xFFD6E6FF), 'آزمون بده',
                 'زمان‌دار، با جواب و پاسخ تشریحی بعدش.'),
             row(const BoxIcon(size: 22, color: Color(0xFF1C9A62)), const Color(0xFFD2F3E3), 'با جعبه لایتنر یادت بمونه',
@@ -230,51 +193,165 @@ class _ShelfViewState extends State<_ShelfView> {
   @override
   void initState() {
     super.initState();
+    NotesStore.instance.addListener(_storeChanged);
     load();
     unawaited(NotesStore.instance.refresh());
   }
 
-  Future<void> load({bool quiet = false}) async {
+  bool _wasOffline = NotesStore.instance.offline;
+
+  void _storeChanged() {
+    final offline = NotesStore.instance.offline;
+    if (offline == _wasOffline || !mounted) return;
+    setState(() => _wasOffline = offline);
+    // Back online: catch up with what changed meanwhile.
+    if (!offline) load(quiet: true);
+  }
+
+  /// Offline, only reading works; says so and returns true.
+  bool _offlineStop() {
+    if (!NotesStore.instance.offline) return false;
+    showReToast(context, 'آفلاینی؛ فعلاً فقط می‌تونی جزوه‌هات رو بخونی.', ReToastType.info);
+    return true;
+  }
+
+  /// How long a fetched shelf is trusted without asking again. Anything done
+  /// here (buying, writing, deleting) marks it for refetching sooner.
+  static const _shelfFresh = Duration(minutes: 10);
+
+  /// The shelf: the kept copy shows at once; the server is asked only for the
+  /// parts that are old or changed ([force]: pull to refresh).
+  Future<void> load({bool quiet = false, bool force = false}) async {
     final repo = _repo();
     if (repo == null) return;
     if (!quiet) setState(() => _failed = false);
+    await NotesCache.instance.open();
+    final own = NotesStore.instance.own;
+    final keptBought = NotesRepository.cachedMyNotes(), keptExams = NotesRepository.cachedMyNotes(exams: true);
+    final keptOwn = OwnNotesRepository.cachedList();
+    if (mounted && _items == null && keptBought != null && keptExams != null) {
+      setState(() {
+        _items = [...keptBought, ...keptExams];
+        _own = keptOwn ?? const [];
+      });
+    }
+    final needBought = force || keptBought == null || keptExams == null || !NotesRepository.myNotesFresh(_shelfFresh);
+    final needOwn = own != null && (force || keptOwn == null || !OwnNotesRepository.listFresh(_shelfFresh));
+    if (!needBought && !needOwn) return;
     try {
-      final own = NotesStore.instance.own;
-      final results = await Future.wait([repo.myNotes(), repo.myNotes(exams: true)]);
-      // Own notes are optional: an older server simply has none.
-      final mine = own == null ? <OwnNote>[] : await own.list().catchError((Object _) => <OwnNote>[]);
+      final bought = needBought ? await Future.wait([repo.myNotes(), repo.myNotes(exams: true)]) : [keptBought, keptExams];
+      var mine = keptOwn ?? <OwnNote>[];
+      if (needOwn) {
+        try {
+          mine = await own.list();
+        } catch (error) {
+          // Own notes are optional (an older server has none), unless offline.
+          if (isOfflineError(error)) rethrow;
+        }
+      }
+      NotesStore.instance.reportResult(null);
       if (mounted) {
         setState(() {
-          _items = [...results[0], ...results[1]];
+          _items = [...bought[0], ...bought[1]];
           _own = mine;
         });
       }
-    } catch (_) {
+    } catch (error) {
+      NotesStore.instance.reportResult(error);
       if (mounted && _items == null) setState(() => _failed = true);
     }
   }
 
   Future<void> _write() async {
+    if (_offlineStop()) return;
     final note = await showNewOwnNoteSheet(context, starter: starterBlocks);
     if (note == null || !mounted) return;
-    await _openOwn(note, editing: true);
+    await _openOwn(note, editing: true, fresh: true);
   }
 
-  Future<void> _openOwn(OwnNote note, {bool editing = false}) async {
+  /// [fresh] is a note just made, which already holds its blocks; shelf
+  /// entries don't, so the screen loads them.
+  Future<void> _openOwn(OwnNote note, {bool editing = false, bool fresh = false}) async {
     await Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => OwnNoteScreen(noteId: note.id, startEditing: editing, initial: editing ? note : null),
+      builder: (_) => OwnNoteScreen(noteId: note.id, startEditing: editing, initial: fresh ? note : null, listed: fresh ? null : note),
     ));
     await load(quiet: true);
+  }
+
+  /// Notes deleted but still undoable: their place on the shelf shows
+  /// «برگردون» until the timer runs out and the server deletes them.
+  final Map<String, Timer> _deleting = {};
+  static const _undoTime = Duration(seconds: 5);
+
+  @override
+  void dispose() {
+    // Leaving the shelf ends the wait: what was deleted stays deleted.
+    final repo = NotesStore.instance.own;
+    for (final e in _deleting.entries) {
+      e.value.cancel();
+      if (repo != null) unawaited(repo.delete(e.key).then((_) => NotesStore.instance.changed()).catchError((Object _) {}));
+    }
+    _deleting.clear();
+    NotesStore.instance.removeListener(_storeChanged);
+    super.dispose();
+  }
+
+  Future<void> _noteActions(OwnNote note) async {
+    if (_offlineStop()) return;
+    HapticFeedback.mediumImpact();
+    final action = await showOwnNoteActionsSheet(context, note);
+    if (action == null || !mounted) return;
+    switch (action) {
+      case OwnNoteAction.edit:
+        await _openOwn(note, editing: true);
+      case OwnNoteAction.details:
+        final saved = await showEditOwnNoteSheet(context, note);
+        if (saved != null && mounted) await load(quiet: true);
+      case OwnNoteAction.delete:
+        _delete(note);
+    }
+  }
+
+  void _delete(OwnNote note) {
+    setState(() => _deleting[note.id] = Timer(_undoTime, () => _commitDelete(note)));
+  }
+
+  void _undoDelete(OwnNote note) {
+    HapticFeedback.selectionClick();
+    setState(() => _deleting.remove(note.id)?.cancel());
+  }
+
+  Future<void> _commitDelete(OwnNote note) async {
+    final repo = NotesStore.instance.own;
+    try {
+      if (repo == null) throw const OwnNoteException('');
+      await repo.delete(note.id);
+      NotesStore.instance.changed();
+      if (mounted) {
+        setState(() {
+          _deleting.remove(note.id);
+          _own = [
+            for (final n in _own)
+              if (n.id != note.id) n
+          ];
+        });
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _deleting.remove(note.id));
+      showReToast(context, 'پاک کردن جزوه ناموفق بود. دوباره امتحان کن.', ReToastType.error);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final items = _items;
-    final count = (items?.length ?? 0) + _own.length;
+    final own = _own;
+    final count = (items?.length ?? 0) + own.where((n) => !_deleting.containsKey(n.id)).length;
     return RefreshIndicator(
       color: AppColors.black1,
       onRefresh: () async {
-        await Future.wait([load(quiet: true), NotesStore.instance.refresh(force: true)]);
+        await Future.wait([load(quiet: true, force: true), NotesStore.instance.refresh(force: true)]);
       },
       child: ListView(
         padding: const EdgeInsets.fromLTRB(24, 20, 24, 120),
@@ -282,21 +359,32 @@ class _ShelfViewState extends State<_ShelfView> {
           const ReviewBoxCard(),
           const SizedBox(height: 28),
           Row(children: [
-            const Expanded(child: NText('قفسه‌ی من', size: 18, weight: 900)),
-            if (count > 0) NText('${faNum(count)} تا', size: 12.5, weight: 700, color: AppColors.gray),
+            const NText('قفسه‌ی من', size: 18, weight: 900, maxLines: 1),
+            const SizedBox(width: 8),
+            _HelpButton(onTap: () => showResourcesHelp(context)),
+            const Spacer(),
+            if (_wasOffline)
+              const NPill('آفلاین؛ فقط خوندن', icon: Icons.cloud_off_rounded, background: Color(0xFFF1F1F5), color: Color(0xFF4A4A52))
+            else if (count > 0)
+              NText('${faNum(count)} تا', size: 12.5, weight: 700, color: AppColors.gray),
           ]),
           const SizedBox(height: 14),
           if (_failed)
             NMessage(title: 'قفسه‌ت باز نشد', body: 'اینترنتت رو چک کن.', action: 'دوباره امتحان کن', onAction: load)
           else if (items == null)
             const Padding(padding: EdgeInsets.all(40), child: Center(child: ReDotsLoader(color: AppColors.black1)))
-          else if (items.isEmpty && _own.isEmpty)
-            _EmptyShelf(onWrite: _write)
+          else if (items.isEmpty && own.isEmpty)
+            _EmptyShelf(onWrite: _write, onStore: widget.onStore)
           else
             _ShelfGrid(
               children: [
                 _NewBookTile(onTap: _write),
-                for (final n in _own) _OwnBook(note: n, onTap: () => _openOwn(n)),
+                _StoreTile(onTap: () => _offlineStop() ? null : widget.onStore()),
+                for (final n in own)
+                  if (_deleting.containsKey(n.id))
+                    _DeletedBook(key: ValueKey('deleted-${n.id}'), note: n, time: _undoTime, onUndo: () => _undoDelete(n))
+                  else
+                    _OwnBook(key: ValueKey(n.id), note: n, onTap: () => _openOwn(n), onLongPress: () => _noteActions(n)),
                 for (final n in items)
                   _ShelfBook(
                     note: n,
@@ -359,7 +447,7 @@ class _ShelfBook extends StatelessWidget {
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
         child: LayoutBuilder(builder: (context, c) {
-          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Stack(clipBehavior: Clip.none, children: [
               BookCover(cover: note.coverUrl, title: note.title, subject: note.subject, width: c.maxWidth),
               if (note.isExam)
@@ -376,8 +464,8 @@ class _ShelfBook extends StatelessWidget {
                 ),
             ]),
             const SizedBox(height: 8),
-            NText(note.title, size: 12.5, weight: 800, maxLines: 2, height: 1.5),
-            NText(sub, size: 11, weight: 600, color: AppColors.gray, maxLines: 1),
+            NText(note.title, size: 12.5, weight: 800, align: TextAlign.center, maxLines: 2, height: 1.5),
+            NText(sub, size: 11, weight: 600, color: AppColors.gray, align: TextAlign.center, maxLines: 1),
           ]);
         }),
       ),
@@ -395,12 +483,12 @@ class _NewBookTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: 'جزوه تازه',
+      label: 'جزوه جدید',
       child: GestureDetector(
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
         child: LayoutBuilder(builder: (context, c) {
-          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Container(
               height: c.maxWidth * 4 / 3,
               alignment: Alignment.center,
@@ -419,8 +507,8 @@ class _NewBookTile extends StatelessWidget {
               ]),
             ),
             const SizedBox(height: 8),
-            const NText('جزوه تازه', size: 12.5, weight: 800, maxLines: 1),
-            const NText('خودت بنویس', size: 11, weight: 600, color: AppColors.gray, maxLines: 1),
+            const NText('جزوه جدید', size: 12.5, weight: 800, align: TextAlign.center, maxLines: 1),
+            const NText('خودت بنویس', size: 11, weight: 600, color: AppColors.gray, align: TextAlign.center, maxLines: 1),
           ]);
         }),
       ),
@@ -428,26 +516,82 @@ class _NewBookTile extends StatelessWidget {
   }
 }
 
-class _OwnBook extends StatelessWidget {
-  const _OwnBook({required this.note, required this.onTap});
+/// The way to ready notes and exams, as a place on the shelf: an orange
+/// backpack pocket with books sticking out of it.
+class _StoreTile extends StatelessWidget {
+  const _StoreTile({required this.onTap});
 
-  final OwnNote note;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: note.title,
+      label: 'جزوه و آزمون آماده',
       child: GestureDetector(
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
         child: LayoutBuilder(builder: (context, c) {
-          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            BookCover(cover: note.coverForView, title: note.title, subject: note.subject, width: c.maxWidth),
+          final w = c.maxWidth;
+          final h = w * 4 / 3;
+          final book = w * 0.36;
+          Widget mini(PastelDesign d, double angle, double start, double top) => PositionedDirectional(
+                start: start,
+                top: top,
+                child: Transform.rotate(
+                  angle: angle,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.white, width: 2),
+                      boxShadow: const [BoxShadow(color: Color(0x2919192D), blurRadius: 10, offset: Offset(0, 4))],
+                    ),
+                    child: BookCover(cover: d.preset, title: '', width: book, showLabel: false),
+                  ),
+                ),
+              );
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Container(
+              height: h,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFE7DA),
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: const [BoxShadow(color: Color(0x0F000000), offset: Offset(0, 5))],
+              ),
+              child: Stack(children: [
+                mini(PastelDesign.dots, 0.17, w * 0.08, h * 0.15),
+                mini(PastelDesign.grid, 0, (w - book) / 2, h * 0.10),
+                mini(PastelDesign.sun, -0.16, w * 0.56, h * 0.16),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: h * 0.40,
+                  child: Container(
+                    decoration: const BoxDecoration(
+                      color: AppColors.primary,
+                      borderRadius: BorderRadius.vertical(top: Radius.circular(18), bottom: Radius.circular(16)),
+                    ),
+                    child: Stack(children: [
+                      const Positioned(top: 8, left: 12, right: 12, child: _Stitch()),
+                      Center(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Column(mainAxisSize: MainAxisSize.min, children: [
+                            NText('جزوه و آزمون', size: w < 110 ? 12 : 13, weight: 1000, color: Colors.white, align: TextAlign.center, maxLines: 1),
+                            const NText('آماده، با تست', size: 10, weight: 700, color: Color(0xE6FFFFFF), align: TextAlign.center, maxLines: 1),
+                          ]),
+                        ),
+                      ),
+                    ]),
+                  ),
+                ),
+              ]),
+            ),
             const SizedBox(height: 8),
-            NText(note.title, size: 12.5, weight: 800, maxLines: 2, height: 1.5),
-            NText(note.cardCount > 0 ? 'نوشته خودت، ${faNum(note.cardCount)} کارت' : 'نوشته خودت', size: 11, weight: 600, color: AppColors.gray, maxLines: 1),
+            const NText('جزوه‌های آماده', size: 12.5, weight: 800, align: TextAlign.center, maxLines: 1),
+            const NText('تو فقط بخون', size: 11, weight: 600, color: AppColors.gray, align: TextAlign.center, maxLines: 1),
           ]);
         }),
       ),
@@ -455,12 +599,185 @@ class _OwnBook extends StatelessWidget {
   }
 }
 
+/// The pocket's dashed seam.
+class _Stitch extends StatelessWidget {
+  const _Stitch();
+
+  @override
+  Widget build(BuildContext context) => const SizedBox(height: 2, child: CustomPaint(painter: _StitchPainter()));
+}
+
+class _StitchPainter extends CustomPainter {
+  const _StitchPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = const Color(0x8CFFFFFF)
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+    for (var x = 0.0; x < size.width; x += 9) {
+      canvas.drawLine(Offset(x, 1), Offset((x + 4).clamp(0, size.width), 1), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _OwnBook extends StatelessWidget {
+  const _OwnBook({super.key, required this.note, required this.onTap, required this.onLongPress});
+
+  final OwnNote note;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: note.title,
+      onLongPressHint: 'ویرایش یا پاک کردن',
+      child: GestureDetector(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        behavior: HitTestBehavior.opaque,
+        child: LayoutBuilder(builder: (context, c) {
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            BookCover(cover: note.coverForView, title: note.title, subject: note.subject, width: c.maxWidth),
+            const SizedBox(height: 8),
+            NText(note.title, size: 12.5, weight: 800, align: TextAlign.center, maxLines: 2, height: 1.5),
+            NText(note.cardCount > 0 ? 'نوشته خودت، ${faNum(note.cardCount)} کارت' : 'نوشته خودت',
+                size: 11, weight: 600, color: AppColors.gray, align: TextAlign.center, maxLines: 1),
+          ]);
+        }),
+      ),
+    );
+  }
+}
+
+/// A note just deleted: its place stays on the shelf, dashed and empty, with
+/// «برگردون» and a ring that runs out with the time left.
+class _DeletedBook extends StatelessWidget {
+  const _DeletedBook({super.key, required this.note, required this.time, required this.onUndo});
+
+  final OwnNote note;
+  final Duration time;
+  final VoidCallback onUndo;
+
+  @override
+  Widget build(BuildContext context) {
+    final cards = note.cardCount;
+    return Semantics(
+      button: true,
+      label: 'برگردوندن ${note.title}',
+      child: GestureDetector(
+        onTap: onUndo,
+        behavior: HitTestBehavior.opaque,
+        child: LayoutBuilder(builder: (context, c) {
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            CustomPaint(
+              painter: const _DashedSlotPainter(),
+              child: SizedBox(
+                width: c.maxWidth,
+                height: c.maxWidth * 4 / 3,
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  SizedBox.square(
+                    dimension: 58,
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 1, end: 0),
+                      duration: time,
+                      builder: (context, left, _) => CustomPaint(
+                        painter: _RingPainter(left),
+                        child: Center(
+                          child: Container(
+                            width: 46,
+                            height: 46,
+                            decoration: BoxDecoration(
+                              color: AppColors.black1,
+                              shape: BoxShape.circle,
+                              boxShadow: [BoxShadow(color: AppColors.black1.withValues(alpha: 0.18), blurRadius: 14, offset: const Offset(0, 6))],
+                            ),
+                            child: const Icon(Icons.undo_rounded, color: Colors.white, size: 22, textDirection: TextDirection.ltr),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const NText('برگردون', size: 12.5, weight: 900, maxLines: 1),
+                ]),
+              ),
+            ),
+            const SizedBox(height: 8),
+            ReText(
+              note.title,
+              maxLines: 1,
+              fontSize: 12.5,
+              fontWeight: 800,
+              lineHeight: 1.5,
+              textAlign: TextAlign.center,
+              color: AppColors.gray,
+              decoration: TextDecoration.lineThrough,
+            ),
+            NText(cards > 0 ? 'پاک شد با ${faNum(cards)} کارتش' : 'پاک شد', size: 11, weight: 600, color: AppColors.gray, align: TextAlign.center, maxLines: 1),
+          ]);
+        }),
+      ),
+    );
+  }
+}
+
+class _DashedSlotPainter extends CustomPainter {
+  const _DashedSlotPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rrect = RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(16));
+    canvas.drawRRect(rrect, Paint()..color = const Color(0xFFF1F1F5));
+    final border = Paint()
+      ..color = const Color(0xFFCFCFDA)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    for (final metric in (Path()..addRRect(rrect.deflate(0.75))).computeMetrics()) {
+      for (var d = 0.0; d < metric.length; d += 10) {
+        canvas.drawPath(metric.extractPath(d, d + 5), border);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// The time left, as a ring around the undo button.
+class _RingPainter extends CustomPainter {
+  _RingPainter(this.left);
+
+  final double left;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = (Offset.zero & size).deflate(1.5);
+    final paint = Paint()
+      ..color = AppColors.black1
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(rect, -1.5708, 6.2832 * left, false, paint);
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) => old.left != left;
+}
+
 /// An empty shelf in the app's empty-state style: a grey strip with a tinted
 /// button, over ghost books.
 class _EmptyShelf extends StatelessWidget {
-  const _EmptyShelf({required this.onWrite});
+  const _EmptyShelf({required this.onWrite, required this.onStore});
 
   final VoidCallback onWrite;
+  final VoidCallback onStore;
 
   @override
   Widget build(BuildContext context) {
@@ -472,7 +789,7 @@ class _EmptyShelf extends StatelessWidget {
           const Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               NText('قفسه‌ت هنوز خالیه', size: 13, weight: 800, maxLines: 1),
-              NText('اولی رو خودت بنویس یا از فروشگاه بردار.', size: 10.5, weight: 600, color: AppColors.gray, maxLines: 1),
+              NText('اولی رو خودت بنویس یا از «جزوه و آزمون» بردار.', size: 10.5, weight: 600, color: AppColors.gray, maxLines: 1),
             ]),
           ),
           GestureDetector(
@@ -494,7 +811,8 @@ class _EmptyShelf extends StatelessWidget {
       const SizedBox(height: 16),
       _ShelfGrid(children: [
         _NewBookTile(onTap: onWrite),
-        for (var i = 0; i < 5; i++)
+        _StoreTile(onTap: onStore),
+        for (var i = 0; i < 4; i++)
           LayoutBuilder(builder: (context, c) {
             return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Container(
@@ -506,7 +824,10 @@ class _EmptyShelf extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 10),
-              Container(height: 8, margin: EdgeInsetsDirectional.only(end: c.maxWidth * 0.3), decoration: BoxDecoration(color: AppColors.gray2.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(9))),
+              Container(
+                  height: 8,
+                  margin: EdgeInsets.symmetric(horizontal: c.maxWidth * 0.15),
+                  decoration: BoxDecoration(color: AppColors.gray2.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(9))),
             ]);
           }),
       ]),
@@ -545,131 +866,161 @@ class _BoxCard extends StatelessWidget {
 
   final ReviewBox box;
 
+  static const _ink = AppColors.black1;
+  static const _soft = Color(0xB823232B);
+
   @override
   Widget build(BuildContext context) {
     final due = box.dueToday;
-    final started = box.reviewedToday > 0;
-    final Widget body;
+    final done = box.reviewedToday;
+    final started = done > 0;
+    final BoxArtState state;
+    final List<Widget> text;
+    final String label;
+
+    Widget kicker() => const NText('مرور امروز', size: 12, weight: 800, color: _soft, maxLines: 1);
+    Widget big(int n) => NText(faNum(n), size: 50, weight: 1000, height: 1.15, maxLines: 1);
+    Widget title(String t) => NText(t, size: 22, weight: 1000, height: 1.4, maxLines: 1);
+    Widget sub(String t) => NText(t, size: 12.5, weight: 650, color: _soft, height: 1.7, maxLines: 2);
+
     if (box.total == 0) {
-      body = Row(children: [
-        Container(
-          width: 56,
-          height: 56,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(18)),
-          child: const BoxIcon(size: 28, color: AppColors.black1),
-        ),
-        const SizedBox(width: 14),
-        const Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            NText('جعبه لایتنرت خالیه', size: 16, weight: 900),
-            NText('یه بلاک از جزوه‌ت رو کارت کن، یا تو جزوه‌های آماده دکمه جعبه رو بزن.', size: 12.5, weight: 500, color: AppColors.gray, height: 1.7),
-          ]),
-        ),
-      ]);
+      state = BoxArtState.empty;
+      label = 'جعبه لایتنرت خالیه';
+      text = [title('جعبه‌ت خالیه'), sub('یه بلاک از جزوه‌ت رو «کارتش کن» تا بیاد اینجا')];
+    } else if (due > 0 && started) {
+      state = BoxArtState.mid;
+      label = 'ادامه مرور، ${faNum(due)} کارت مونده';
+      text = [
+        kicker(),
+        big(due),
+        sub('تا مونده؛ ${faNum(done)} تا رو زدی'),
+        const SizedBox(height: 8),
+        _Bar(value: done / (done + due)),
+      ];
+    } else if (due > 0) {
+      state = due >= 30 ? BoxArtState.many : BoxArtState.due;
+      label = 'شروع مرور، ${faNum(due)} کارت';
+      text = [
+        kicker(),
+        big(due),
+        sub(due >= 30
+            ? 'هر چقدر رسیدی؛ بقیه می‌ره روزهای بعد'
+            : box.spread > 0
+                ? 'کارت؛ ${faNum(box.spread)} تاش از قبل مونده بود'
+                : 'کارت، حدود ${faNum(box.minutesToday)} دقیقه'),
+      ];
+    } else if (started) {
+      state = BoxArtState.done;
+      label = 'مرور امروز تموم شد';
+      text = [
+        title('امروز تموم شد'),
+        sub('${faNum(done)} کارت مرور کردی؛ ${box.tomorrow > 0 ? 'فردا ${faNum(box.tomorrow)} تا' : 'فردا خبری نیست'}'),
+      ];
     } else {
-      final String headline;
-      final String unit;
-      final List<Widget> meta;
-      if (due > 0) {
-        headline = faNum(due);
-        unit = started ? 'کارت مونده' : 'کارت';
-        meta = [
-          NText(started ? '${faNum(box.reviewedToday)} از ${faNum(box.reviewedToday + due)} رو مرور کردی' : 'حدود ${faNum(box.minutesToday)} دقیقه',
-              size: 13, weight: 600, color: AppColors.gray, maxLines: 1),
-          if (box.streakDays > 1) _Streak(days: box.streakDays),
-        ];
-      } else {
-        headline = started ? 'امروز تموم شد' : 'امروز کارتی نداری';
-        unit = '';
-        meta = [
-          NText(box.tomorrow > 0 ? 'فردا ${faNum(box.tomorrow)} کارت' : 'فردا هم خبری نیست', size: 13, weight: 600, color: AppColors.gray, maxLines: 1),
-          if (box.streakDays > 1) _Streak(days: box.streakDays),
-        ];
-      }
-      body = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Row(children: [
-                BoxIcon(size: 17, color: AppColors.gray),
-                SizedBox(width: 6),
-                NText('مرور امروز', size: 13, weight: 700, color: AppColors.gray),
-              ]),
-              const SizedBox(height: 2),
-              if (unit.isEmpty)
-                NText(headline, size: 24, weight: 1000, maxLines: 1)
-              else
-                Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  NText(headline, size: 46, weight: 1000, height: 1.25, maxLines: 1),
-                  const SizedBox(width: 6),
-                  Padding(padding: const EdgeInsets.only(bottom: 8), child: NText(unit, size: 15, weight: 800, color: const Color(0xFF4A4A52), maxLines: 1)),
-                ]),
-              const SizedBox(height: 4),
-              Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: meta),
-            ]),
+      state = BoxArtState.rest;
+      label = 'امروز کارتی برای مرور نیست';
+      text = [
+        title('امروز استراحت'),
+        sub(box.tomorrow > 0 ? 'چیزی نوبتش نیست؛ فردا ${faNum(box.tomorrow)} تا' : 'چیزی نوبتش نیست'),
+      ];
+    }
+    if (box.streakDays > 1 && state != BoxArtState.empty) {
+      text.addAll([const SizedBox(height: 8), _Streak(days: box.streakDays)]);
+    }
+
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: () => due > 0 ? _review(context) : _openBox(context),
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFFDF8),
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: const Color(0xFFECEBE4)),
+            boxShadow: const [BoxShadow(color: Color(0x12191932), blurRadius: 26, offset: Offset(0, 10))],
           ),
-          const SizedBox(width: 12),
-          if (due > 0)
-            Semantics(
-              button: true,
-              label: 'شروع مرور',
-              child: GestureDetector(
-                onTap: () => openReview(context),
-                child: Container(
-                  width: 64,
-                  height: 64,
-                  decoration: const BoxDecoration(
-                    color: AppColors.black1,
-                    shape: BoxShape.circle,
-                    boxShadow: [BoxShadow(color: Color(0x4023232B), blurRadius: 18, offset: Offset(0, 8))],
-                  ),
-                  child: const Directionality(textDirection: TextDirection.ltr, child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 34)),
+          child: CustomPaint(
+            painter: const NotebookPaper(),
+            child: Stack(children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 178),
+                child: IntrinsicHeight(
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.fromSTEB(20, 16, 0, 16),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: text,
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 6),
+                      child: BoxArt(key: ValueKey(state), state: state),
+                    ),
+                  ]),
                 ),
               ),
-            )
-          else
-            Container(
-              width: 64,
-              height: 64,
-              decoration: const BoxDecoration(color: kRightSoft, shape: BoxShape.circle),
-              child: Icon(started ? Icons.check_rounded : Icons.nightlight_round, color: kRightInk, size: started ? 30 : 26),
-            ),
-        ]),
-        if (due > 0 && box.spread > 0) ...[
-          const SizedBox(height: 14),
-          _Hint(
-            icon: Icons.shuffle_rounded,
-            text: box.spreadDays > 1
-                ? '${faNum(box.spread)} کارت از قبل مونده بود؛ بین امروز و ${faNum(box.spreadDays - 1)} روز بعد پخششون کردیم. اونایی که زودتر یادت می‌ره، اول اومدن.'
-                : '${faNum(box.spread)} کارت از قبل مونده بود؛ گذاشتیمشون برای امروز.',
+              // The whole card starts the review, so the box itself gets a small door.
+              if (due > 0)
+                PositionedDirectional(
+                  top: 10,
+                  end: 10,
+                  child: Semantics(
+                    button: true,
+                    label: 'جعبه لایتنر',
+                    child: GestureDetector(
+                      onTap: () => _openBox(context),
+                      behavior: HitTestBehavior.opaque,
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Container(
+                          width: 30,
+                          height: 30,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: const Color(0xFFECEBE4)),
+                          ),
+                          child: const BoxIcon(size: 16, color: _ink),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ]),
           ),
-        ] else if (due >= 30) ...[
-          const SizedBox(height: 14),
-          const _Hint(text: 'هر چقدر رسیدی مرور کن. بقیه آخر شب خودکار می‌رن روزهای بعد.'),
-        ],
-        const SizedBox(height: 16),
-        const Divider(height: 1, color: AppColors.gray2),
-        const SizedBox(height: 14),
-        Row(children: [
-          Expanded(child: NText('کل جعبه ${faNum(box.total)} کارت', size: 12.5, weight: 800, color: const Color(0xFF4A4A52), maxLines: 1)),
-          NText('یاد گرفتی ${faNum(box.learned)}', size: 12.5, weight: 800, color: const Color(0xFF4A4A52), maxLines: 1),
-        ]),
-        const SizedBox(height: 8),
-        _ProgressSegments(levels: box.levels),
-      ]);
-    }
-    return GestureDetector(
-      onTap: () => _openBox(context),
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: const Color(0xFFFDFDFE),
-          borderRadius: BorderRadius.circular(28),
-          border: Border.all(color: const Color(0xFFEEEFF3)),
         ),
-        child: body,
+      ),
+    );
+  }
+}
+
+class _Bar extends StatelessWidget {
+  const _Bar({required this.value});
+
+  final double value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Container(
+        width: 120,
+        height: 6,
+        alignment: AlignmentDirectional.centerStart,
+        decoration: BoxDecoration(color: const Color(0xFFEFE3D2), borderRadius: BorderRadius.circular(9)),
+        child: FractionallySizedBox(
+          widthFactor: value.clamp(0.04, 1.0),
+          child: Container(decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(9))),
+        ),
       ),
     );
   }
@@ -682,55 +1033,19 @@ class _Streak extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return NPill('${faNum(days)} روز', icon: SolarIconsBold.fire, background: const Color(0xFFFDEEE9), color: const Color(0xFFB8320F));
-  }
-}
-
-class _Hint extends StatelessWidget {
-  const _Hint({required this.text, this.icon = SolarIconsOutline.lightbulb});
-
-  final String text;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(18)),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Padding(padding: const EdgeInsets.only(top: 3), child: Icon(icon, size: 17, color: AppColors.secondary)),
-        const SizedBox(width: 8),
-        Expanded(child: NText(text, size: 12.5, weight: 600, color: const Color(0xFF4A4A52), height: 1.8)),
-      ]),
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Container(
+        height: 24,
+        padding: const EdgeInsets.symmetric(horizontal: 9),
+        decoration: BoxDecoration(color: const Color(0xFFFFE6DC), borderRadius: BorderRadius.circular(99)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(SolarIconsBold.fire, size: 13, color: Color(0xFFE2552B)),
+          const SizedBox(width: 4),
+          NText('${faNum(days)} روز پشت سر هم', size: 11, weight: 900, color: const Color(0xFFE2552B), maxLines: 1),
+        ]),
+      ),
     );
-  }
-}
-
-/// Where the cards are: still new (grey), on their way (lavender), learned
-/// (green).
-class _ProgressSegments extends StatelessWidget {
-  const _ProgressSegments({required this.levels});
-
-  final List<int> levels;
-
-  @override
-  Widget build(BuildContext context) {
-    final fresh = levels.isNotEmpty ? levels[0] : 0;
-    final middle = levels.length >= 4 ? levels[1] + levels[2] + levels[3] : 0;
-    final learned = levels.length >= 5 ? levels[4] : 0;
-    final parts = [(learned, AppColors.success), (middle, const Color(0xFFBCC6F5)), (fresh, AppColors.gray2)];
-    return Row(children: [
-      for (final (n, color) in parts)
-        if (n > 0)
-          Expanded(
-            flex: n,
-            child: Container(
-              height: 8,
-              margin: const EdgeInsetsDirectional.only(end: 3),
-              decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(9)),
-            ),
-          ),
-    ]);
   }
 }
 
@@ -743,7 +1058,7 @@ class _CompactReviewCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final due = box.dueToday;
     return GestureDetector(
-      onTap: () => due > 0 ? openReview(context) : _openBox(context),
+      onTap: () => due > 0 ? _review(context) : _openBox(context),
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 24),
         padding: const EdgeInsets.all(16),
@@ -790,45 +1105,6 @@ class _CompactReviewCard extends StatelessWidget {
   }
 }
 
-/// The five compartments as bars; the last one («یاد گرفتم») is green.
-class BoxLevelsBar extends StatelessWidget {
-  const BoxLevelsBar({super.key, required this.levels, this.height = 40});
-
-  final List<int> levels;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) {
-    final most = levels.fold<int>(1, (a, b) => b > a ? b : a);
-    const shades = [Color(0xFF23232B), Color(0xCC23232B), Color(0x9923232B), Color(0x6623232B)];
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        for (var i = 0; i < 5; i++) ...[
-          if (i > 0) const SizedBox(width: 6),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 400),
-                  height: 6 + (height - 6) * (levels[i] / most),
-                  decoration: BoxDecoration(
-                    color: i == 4 ? AppColors.success : shades[i],
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                NText(i == 4 ? 'یاد گرفتم' : faNum(i + 1), size: 11, weight: 600, color: AppColors.gray, align: TextAlign.center, maxLines: 1),
-              ],
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
 void _openBox(BuildContext context) {
   Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const BoxScreen()));
 }
@@ -836,4 +1112,13 @@ void _openBox(BuildContext context) {
 Future<void> openReview(BuildContext context, {String? noteId}) async {
   await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ReviewScreen(noteId: noteId)));
   NotesStore.instance.changed();
+}
+
+/// Reviewing needs the server; offline it says so instead.
+void _review(BuildContext context) {
+  if (NotesStore.instance.offline) {
+    showReToast(context, 'مرور اینترنت می‌خواد؛ وقتی وصل شدی بزن.', ReToastType.info);
+    return;
+  }
+  openReview(context);
 }

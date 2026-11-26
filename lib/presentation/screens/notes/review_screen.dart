@@ -478,9 +478,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
     Widget answer(bool yes) {
       final bg = yes ? AppColors.success : kWrongSoft;
       final fg = yes ? Colors.white : kWrongInk;
-      final sub = yes
-          ? (practice ? 'فردا هم میاد' : dueLabel(item.intervals[2]))
-          : (practice ? 'فردا دوباره' : 'آخر همین مرور دوباره میاد');
+      final sub = yes ? (practice ? 'فردا هم میاد' : dueLabel(item.intervals[2])) : (practice ? 'فردا دوباره' : 'آخر همین مرور دوباره میاد');
       return Expanded(
         child: Semantics(
           button: true,
@@ -591,7 +589,8 @@ class _Done extends StatelessWidget {
               Container(
                 width: 88,
                 height: 88,
-                decoration: const BoxDecoration(color: AppColors.success, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x551AC56A), blurRadius: 24, offset: Offset(0, 10))]),
+                decoration: const BoxDecoration(
+                    color: AppColors.success, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x551AC56A), blurRadius: 24, offset: Offset(0, 10))]),
                 child: const Icon(Icons.check_rounded, color: Colors.white, size: 44),
               ),
               const SizedBox(height: 20),

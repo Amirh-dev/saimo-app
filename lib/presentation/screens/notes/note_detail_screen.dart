@@ -1,9 +1,12 @@
+import 'package:simo_learn/presentation/widgets/net_image.dart';
 import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
+import 'package:simo_learn/features/notes/notes_cache.dart';
+import 'package:simo_learn/features/notes/notes_repository.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/presentation/screens/consultants/payment_tab.dart';
 import 'package:simo_learn/presentation/screens/consultants/payment_tab_screen.dart';
@@ -39,19 +42,51 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
   @override
   void initState() {
     super.initState();
+    NotesStore.instance.addListener(_storeChanged);
     _load();
   }
 
-  Future<void> _load() async {
+  @override
+  void dispose() {
+    NotesStore.instance.removeListener(_storeChanged);
+    super.dispose();
+  }
+
+  void _storeChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// How long a fetched page is trusted. Reading, a test or buying here marks
+  /// it for refetching at once; a new version of the note shows on the shelf.
+  static const _fresh = Duration(hours: 1);
+
+  /// The kept copy shows at once; the server is asked only when it's old,
+  /// something was done here, or the shelf says the note changed.
+  Future<void> _load({bool force = false}) async {
     final repo = NotesStore.instance.repository;
     if (repo == null) return;
     setState(() => _failed = false);
+    await NotesCache.instance.open();
+    final kept = NotesRepository.cachedDetail(widget.noteId);
+    if (kept != null && mounted && _detail == null) setState(() => _detail = kept);
+    final listed = widget.preview?.updatedAt ?? '';
+    final changed = listed.isNotEmpty && kept != null && kept.note.updatedAt != listed;
+    if (!force && kept != null && !changed && NotesRepository.detailFresh(widget.noteId, _fresh)) return;
     try {
       final d = await repo.detail(widget.noteId);
+      NotesStore.instance.reportResult(null);
       if (mounted) setState(() => _detail = d);
-    } catch (_) {
-      if (mounted) setState(() => _failed = true);
+    } catch (error) {
+      NotesStore.instance.reportResult(error);
+      if (mounted && _detail == null) setState(() => _failed = true);
     }
+  }
+
+  /// Offline only what's kept can be looked at; says so and returns true.
+  bool _offlineStop([String text = 'آفلاینی؛ وقتی اینترنت وصل شد این کار رو بکن.']) {
+    if (!NotesStore.instance.offline) return false;
+    showReToast(context, text, ReToastType.info);
+    return true;
   }
 
   // ---------------- actions ----------------
@@ -59,6 +94,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
   Future<void> _openSection(NoteSection section) async {
     final d = _detail;
     if (d == null) return;
+    if (_offlineStop('درسنامه‌ها آنلاین باز میشن؛ وقتی وصل شدی بزن.')) return;
     if (section.locked) {
       if (!d.note.owned) {
         showReToast(context, 'برای این بخش اول جزوه رو بخر.', ReToastType.info);
@@ -76,13 +112,14 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
   Future<void> _startTest(NoteTestKind kind) async {
     final d = _detail;
     if (d == null) return;
+    if (_offlineStop('آزمون اینترنت می‌خواد؛ وقتی وصل شدی بزن.')) return;
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NoteTestScreen(detail: d, kind: kind)));
     await _load();
   }
 
   Future<void> _skipPretest() async {
     final repo = NotesStore.instance.repository;
-    if (repo == null) return;
+    if (repo == null || _offlineStop()) return;
     try {
       await repo.skipPretest(widget.noteId);
       await _load();
@@ -94,7 +131,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
   Future<void> _buy() async {
     final repo = NotesStore.instance.repository;
     final d = _detail;
-    if (repo == null || d == null || _buying) return;
+    if (repo == null || d == null || _buying || _offlineStop()) return;
     setState(() => _buying = true);
     // Web: open the tab inside the tap, or the browser blocks it.
     PaymentTab? tab;
@@ -150,7 +187,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
   Future<void> _bought() async {
     showReToast(context, 'جزوه مال تو شد!', ReToastType.success);
     NotesStore.instance.changed();
-    await _load();
+    await _load(force: true);
   }
 
   // ---------------- build ----------------
@@ -175,9 +212,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                   _hero(note),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(24, 18, 24, 32),
-                    child: d == null
-                        ? const Padding(padding: EdgeInsets.all(40), child: Center(child: ReDotsLoader(color: AppColors.black1)))
-                        : _body(d),
+                    child: d == null ? const Padding(padding: EdgeInsets.all(40), child: Center(child: ReDotsLoader(color: AppColors.black1))) : _body(d),
                   ),
                 ],
               ),
@@ -193,12 +228,13 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
         fit: StackFit.expand,
         children: [
           if (note?.coverUrl != null)
-            Image.network(note!.coverUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink())
+            NetImage(note!.coverUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink())
           else
             const Center(child: Icon(SolarIconsOutline.notebook, size: 72, color: AppColors.gray)),
           const DecoratedBox(
             decoration: BoxDecoration(
-              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x33000000), Color(0x00000000)], stops: [0, 0.4]),
+              gradient:
+                  LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x33000000), Color(0x00000000)], stops: [0, 0.4]),
             ),
           ),
           Positioned(
@@ -274,7 +310,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
         if (note.owned && (note.progress?.boxCount ?? 0) > 0) ...[
           const SizedBox(height: 12),
           NCard(
-            onTap: () => openReview(context, noteId: note.id),
+            onTap: () => _offlineStop('مرور اینترنت می‌خواد؛ وقتی وصل شدی بزن.') ? null : openReview(context, noteId: note.id),
             child: Row(children: [
               const BoxIcon(size: 22, color: AppColors.black1),
               const SizedBox(width: 10),
@@ -365,7 +401,8 @@ class _ResultChip extends StatelessWidget {
 }
 
 class _ContentRow extends StatelessWidget {
-  const _ContentRow({required this.icon, required this.tint, required this.title, required this.trailing, this.iconColor = AppColors.black1, this.onTap, this.last = false});
+  const _ContentRow(
+      {required this.icon, required this.tint, required this.title, required this.trailing, this.iconColor = AppColors.black1, this.onTap, this.last = false});
 
   final IconData icon;
   final Color tint;
@@ -406,7 +443,11 @@ class _SectionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Widget lead = section.read
-        ? Container(width: 34, height: 34, decoration: const BoxDecoration(color: AppColors.success, shape: BoxShape.circle), child: const Icon(Icons.check_rounded, size: 18, color: Colors.white))
+        ? Container(
+            width: 34,
+            height: 34,
+            decoration: const BoxDecoration(color: AppColors.success, shape: BoxShape.circle),
+            child: const Icon(Icons.check_rounded, size: 18, color: Colors.white))
         : Container(
             width: 34,
             height: 34,

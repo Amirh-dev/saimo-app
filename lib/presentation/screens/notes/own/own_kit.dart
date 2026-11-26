@@ -90,7 +90,8 @@ List<InlineSpan> kitSpans(String text, TextStyle base) {
     if (m.group(1) != null) {
       out.add(TextSpan(text: m.group(1), style: base.copyWith(fontVariations: AppFonts.fontVariations(900))));
     } else {
-      out.add(TextSpan(text: m.group(2), style: base.copyWith(fontVariations: AppFonts.fontVariations(800), background: Paint()..color = const Color(0xFFFFEFA8))));
+      out.add(
+          TextSpan(text: m.group(2), style: base.copyWith(fontVariations: AppFonts.fontVariations(800), background: Paint()..color = const Color(0xFFFFEFA8))));
     }
     at = m.end;
   }
@@ -98,20 +99,26 @@ List<InlineSpan> kitSpans(String text, TextStyle base) {
   return out;
 }
 
-/// A controller that shows **bold** and ==highlight== while typing, with the
-/// marks themselves faint.
+/// A controller that shows **bold** and ==highlight== while typing. The marks
+/// themselves stay out of sight; only the span the caret is in shows them
+/// (faint), so they can still be removed or extended there.
 class KitTextController extends TextEditingController {
   KitTextController({super.text});
 
   @override
   TextSpan buildTextSpan({required BuildContext context, TextStyle? style, required bool withComposing}) {
     final base = style ?? Kit.style();
-    final faint = base.copyWith(color: base.color?.withValues(alpha: 0.25), fontSize: (base.fontSize ?? 15) * 0.8);
+    final shown = base.copyWith(color: base.color?.withValues(alpha: 0.25), fontSize: (base.fontSize ?? 15) * 0.8);
+    // Kept in the text (the caret steps over them) but takes no room.
+    final hidden = base.copyWith(color: const Color(0x00000000), fontSize: 0.01, letterSpacing: 0);
+    final caret = selection;
     final children = <InlineSpan>[];
     final re = RegExp(r'(\*\*)(.+?)(\*\*)|(==)(.+?)(==)');
     var at = 0;
     for (final m in re.allMatches(text)) {
       if (m.start > at) children.add(TextSpan(text: text.substring(at, m.start), style: base));
+      final inside = caret.isValid && caret.start <= m.end && caret.end >= m.start;
+      final faint = inside ? shown : hidden;
       if (m.group(1) != null) {
         children
           ..add(TextSpan(text: m.group(1), style: faint))
@@ -130,9 +137,22 @@ class KitTextController extends TextEditingController {
   }
 
   /// Wraps the selection in [mark] (or removes it when already wrapped).
+  /// With nothing selected it takes the word at the caret; between words it
+  /// opens an empty pair and puts the caret inside, ready to type.
   void toggle(String mark) {
-    final s = selection;
-    if (!s.isValid || s.isCollapsed) return;
+    var s = selection;
+    if (!s.isValid) return;
+    if (s.isCollapsed) {
+      final word = wordAt(text, s.baseOffset);
+      if (word == null) {
+        value = TextEditingValue(
+          text: '${s.textBefore(text)}$mark$mark${s.textAfter(text)}',
+          selection: TextSelection.collapsed(offset: s.baseOffset + mark.length),
+        );
+        return;
+      }
+      s = TextSelection(baseOffset: word.start, extentOffset: word.end);
+    }
     final picked = s.textInside(text);
     final before = s.textBefore(text), after = s.textAfter(text);
     if (before.endsWith(mark) && after.startsWith(mark)) {
@@ -147,6 +167,22 @@ class KitTextController extends TextEditingController {
       );
     }
   }
+}
+
+/// The word around [offset] in [text] (letters, digits and ZWNJ), or null
+/// when the caret is between words. Marks count as edges, so a bold word is
+/// found without its stars.
+TextRange? wordAt(String text, int offset) {
+  final edge = RegExp(r'[\s.,،؛:!?؟«»()\[\]*=]');
+  bool isWord(int i) => i >= 0 && i < text.length && !edge.hasMatch(text[i]);
+  var start = offset, end = offset;
+  while (isWord(start - 1)) {
+    start--;
+  }
+  while (isWord(end)) {
+    end++;
+  }
+  return start == end ? null : TextRange(start: start, end: end);
 }
 
 /// The small rounded label on boxes («تعریف», «نکته» …).
@@ -166,26 +202,6 @@ class KitLabel extends StatelessWidget {
         if (icon != null) ...[Icon(icon, size: 15, color: Kit.ink), const SizedBox(width: 4)],
         Text(text, style: Kit.style(size: 13, weight: 900, height: 1.7)),
       ]),
-    );
-  }
-}
-
-/// The «نمونه» tag on example content.
-class SampleTag extends StatelessWidget {
-  const SampleTag({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 22,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(100),
-        border: Border.all(color: const Color(0xFFC9C9D0), width: 1.2),
-      ),
-      child: const NText('نمونه', size: 10.5, weight: 800, color: AppColors.gray, maxLines: 1),
     );
   }
 }
@@ -292,8 +308,7 @@ class KitBox extends StatelessWidget {
       decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(16), boxShadow: Kit.shadow),
       clipBehavior: Clip.antiAlias,
       child: Stack(children: [
-        if (stripe)
-          const PositionedDirectional(top: 0, bottom: 0, end: 22, child: SizedBox(width: 2, child: ColoredBox(color: Color(0xFFF0B3C4)))),
+        if (stripe) const PositionedDirectional(top: 0, bottom: 0, end: 22, child: SizedBox(width: 2, child: ColoredBox(color: Color(0xFFF0B3C4)))),
         Padding(
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

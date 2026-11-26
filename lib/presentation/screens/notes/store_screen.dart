@@ -106,7 +106,8 @@ class _StoreScreenState extends State<StoreScreen> {
                         decoration: InputDecoration(
                           border: InputBorder.none,
                           hintText: 'درس یا فصل رو بنویس',
-                          hintStyle: TextStyle(fontFamily: AppFonts.iranSansVar, fontVariations: AppFonts.fontVariations(500), fontSize: 14, color: AppColors.gray),
+                          hintStyle:
+                              TextStyle(fontFamily: AppFonts.iranSansVar, fontVariations: AppFonts.fontVariations(500), fontSize: 14, color: AppColors.gray),
                         ),
                         onChanged: (_) {
                           _debounce?.cancel();
@@ -115,7 +116,7 @@ class _StoreScreenState extends State<StoreScreen> {
                         onSubmitted: (_) => load(),
                       ),
                     )
-                  : const NText('فروشگاه', size: 24, weight: 1000, maxLines: 1),
+                  : const NText('جزوه و آزمون', size: 24, weight: 1000, maxLines: 1),
             ),
             const SizedBox(width: 12),
             NRoundButton(
@@ -160,7 +161,7 @@ class _StoreScreenState extends State<StoreScreen> {
                 ),
                 const SizedBox(height: 16),
                 if (_failed)
-                  NMessage(title: 'فروشگاه باز نشد', body: 'اینترنتت رو چک کن.', action: 'دوباره امتحان کن', onAction: load)
+                  NMessage(title: 'جزوه‌ها باز نشد', body: 'اینترنتت رو چک کن.', action: 'دوباره امتحان کن', onAction: load)
                 else if (notes == null)
                   const Padding(padding: EdgeInsets.all(40), child: Center(child: ReDotsLoader(color: AppColors.black1)))
                 else if (notes.isEmpty)

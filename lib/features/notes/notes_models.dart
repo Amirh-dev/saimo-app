@@ -65,10 +65,14 @@ class StoreNote {
     this.progress,
     this.isExam = false,
     this.comesWithNote = false,
+    this.updatedAt = '',
   });
 
   final String id;
   final String code;
+
+  /// When the published note last changed, as the server sent it.
+  final String updatedAt;
 
   /// An exam set rather than a lesson note.
   final bool isExam;
@@ -92,7 +96,7 @@ class StoreNote {
   bool get isFree => priceToman == 0;
 
   static const fields = 'id code kind comesWithNote title subtitle subject grade major coverURL priceToman '
-      'author { id displayName bio } sectionCount questionCount cardCount owned '
+      'author { id displayName bio } sectionCount questionCount cardCount owned updatedAt '
       'progress { pretestDone sectionsRead sectionCount percent lastSectionKey bestExamPercent boxCount }';
 
   factory StoreNote.fromJson(Map<String, dynamic> j) {
@@ -116,6 +120,7 @@ class StoreNote {
       progress: progress is Map<String, dynamic> ? NoteProgress.fromJson(progress) : null,
       isExam: j['kind'] == 'EXAM',
       comesWithNote: j['comesWithNote'] as bool? ?? false,
+      updatedAt: j['updatedAt'] as String? ?? '',
     );
   }
 }
@@ -145,8 +150,7 @@ class NoteRunSummary {
   int get total => correct + wrong + skipped;
   int get percent => total == 0 ? 0 : (correct * 100 / total).round();
 
-  factory NoteRunSummary.fromJson(Map<String, dynamic> j) =>
-      NoteRunSummary(correct: _int(j['correct']), wrong: _int(j['wrong']), skipped: _int(j['skipped']));
+  factory NoteRunSummary.fromJson(Map<String, dynamic> j) => NoteRunSummary(correct: _int(j['correct']), wrong: _int(j['wrong']), skipped: _int(j['skipped']));
 }
 
 class NoteDetail {
@@ -223,14 +227,28 @@ class NoteOption {
 }
 
 class NoteQuestion {
-  const NoteQuestion({required this.key, required this.typed, required this.text, required this.options, this.imageUrl});
+  const NoteQuestion({
+    required this.key,
+    required this.typed,
+    required this.text,
+    required this.options,
+    this.imageUrl,
+    this.sourceLabel,
+    this.difficulty,
+  });
   final String key;
   final bool typed;
   final String text;
   final String? imageUrl;
   final List<NoteOption> options;
 
-  static const fields = 'key type text imageURL options { text imageURL }';
+  /// Optional, e.g. «کنکور ۱۴۰۲، تجربی داخل» (the server builds it).
+  final String? sourceLabel;
+
+  /// Optional; null when the author didn't set it.
+  final NoteDifficulty? difficulty;
+
+  static const fields = 'key type text imageURL options { text imageURL } source { label } difficulty';
 
   factory NoteQuestion.fromJson(Map<String, dynamic> j) => NoteQuestion(
         key: j['key'] as String,
@@ -241,7 +259,25 @@ class NoteQuestion {
           for (final o in (j['options'] as List? ?? const []))
             if (o is Map<String, dynamic>) NoteOption(text: _text(o['text']), imageUrl: _text(o['imageURL'])),
         ],
+        sourceLabel: j['source'] is Map<String, dynamic> ? _text((j['source'] as Map<String, dynamic>)['label']) : null,
+        difficulty: NoteDifficulty.parse(j['difficulty']),
       );
+}
+
+enum NoteDifficulty {
+  easy('آسون'),
+  medium('متوسط'),
+  hard('سخت');
+
+  const NoteDifficulty(this.label);
+  final String label;
+
+  static NoteDifficulty? parse(Object? v) {
+    for (final d in values) {
+      if (d.name == v) return d;
+    }
+    return null;
+  }
 }
 
 enum NoteTestKind { pretest, exam }
@@ -445,7 +481,10 @@ class ReviewItem {
       back: j['back'] as String? ?? '',
       backImageUrl: _text(j['backImageURL']),
       backNote: _text(j['backNote']),
-      accepted: [for (final a in (j['accepted'] as List? ?? const [])) if (a is String) a],
+      accepted: [
+        for (final a in (j['accepted'] as List? ?? const []))
+          if (a is String) a
+      ],
       options: [
         for (final o in (j['options'] as List? ?? const []))
           if (o is Map<String, dynamic>) NoteOption(text: _text(o['text']), imageUrl: _text(o['imageURL'])),

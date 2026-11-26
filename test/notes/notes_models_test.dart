@@ -4,6 +4,18 @@ import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 
 void main() {
+  test('a question reads its optional source and difficulty', () {
+    final q = NoteQuestion.fromJson({
+      'key': 'q1', 'type': 'choice', 'text': '؟', 'options': [{'text': 'a'}],
+      'source': {'type': 'konkur', 'year': 1402, 'label': 'کنکور ۱۴۰۲'}, 'difficulty': 'hard',
+    });
+    expect(q.sourceLabel, 'کنکور ۱۴۰۲');
+    expect(q.difficulty, NoteDifficulty.hard);
+    final bare = NoteQuestion.fromJson({'key': 'q2', 'type': 'typed', 'text': '؟', 'source': null, 'difficulty': 'weird'});
+    expect(bare.sourceLabel, isNull);
+    expect(bare.difficulty, isNull);
+  });
+
   test('NoteDetail parses the API shape and picks where to continue', () {
     final d = NoteDetail.fromJson({
       'note': {
