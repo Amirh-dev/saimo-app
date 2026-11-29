@@ -18,6 +18,22 @@ class HallSoundPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: ListenableBuilder(
+        listenable: mixer,
+        // The rows are made inside the builder: rows made outside would be
+        // the same widget objects each time, so Flutter would skip them and
+        // the switches and sliders would not move.
+        builder: (context, _) => ListView(
+          padding: padding ?? const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          children: _rows(),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _rows() {
     final rows = <Widget>[];
     HallSoundGroup? group;
     for (final s in hallSounds) {
@@ -28,16 +44,7 @@ class HallSoundPanel extends StatelessWidget {
       rows.add(_SoundRow(sound: s, mixer: mixer));
     }
     if (onSuggest != null) rows.add(_SuggestRow(onTap: onSuggest!));
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: ListenableBuilder(
-        listenable: mixer,
-        builder: (context, _) => ListView(
-          padding: padding ?? const EdgeInsets.fromLTRB(16, 4, 16, 24),
-          children: rows,
-        ),
-      ),
-    );
+    return rows;
   }
 }
 

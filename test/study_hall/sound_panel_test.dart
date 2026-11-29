@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simo_learn/features/study_hall/hall_sounds.dart';
 import 'package:simo_learn/presentation/screens/study_hall/hall_sounds_screen.dart';
+import 'package:simo_learn/presentation/screens/study_hall/sound_panel.dart';
 import 'package:simo_learn/presentation/screens/study_hall/suggest_sound_sheet.dart';
 
 import '../tasks/support/app_fonts.dart';
@@ -83,6 +84,29 @@ void main() {
     expect(mixer.isOn(_sound('sea')), isTrue);
     expect(player.playing.containsKey('sea'), isTrue);
     expect(mixer.volumeOf(_sound('sea')), greaterThan(.55));
+  });
+
+  testWidgets('switches and sliders move on screen when nothing above rebuilds (the desk sheet)', (tester) async {
+    final mixer = HallSoundMixer(player: _FakePlayer());
+    // A parent that never rebuilds, like the bottom sheet on the desk.
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: HallSoundPanel(mixer: mixer))));
+    await tester.pumpAndSettle();
+    bool shownOn(String name) => tester
+        .widgetList<Semantics>(find.byType(Semantics))
+        .any((s) => s.properties.label == name && s.properties.toggled == true);
+    double sliderValue(String id) => tester.widget<Slider>(find.byKey(ValueKey('hall-sound-slider-$id'))).value;
+
+    expect(shownOn('بارون'), isFalse);
+    await tester.tap(find.byKey(const ValueKey('hall-sound-switch-rain')));
+    await tester.pumpAndSettle();
+    expect(shownOn('بارون'), isTrue);
+
+    final before = sliderValue('sea');
+    await tester.drag(find.byKey(const ValueKey('hall-sound-slider-sea')), const Offset(-60, 0));
+    await tester.pumpAndSettle();
+    expect(sliderValue('sea'), isNot(before));
+    expect(sliderValue('sea'), mixer.volumeOf(_sound('sea')));
+    expect(shownOn('دریا'), isTrue);
   });
 
   test('the mix is kept and restored', () async {
