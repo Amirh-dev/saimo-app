@@ -975,7 +975,7 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
     if (hall == null) return const SizedBox.shrink();
     final fg = day ? AppColors.black1 : Colors.white;
     final f = hall.floors[hall.floorFor(_today)];
-    final crowd = hall.crowd, stat = hall.crowdStat;
+    final crowd = hall.crowd, together = hall.togetherLine;
     final others = math.max(0, f.people - 1);
     final muted = day ? AppColors.gray : const Color(0xFF8B8FB8);
     return Material(
@@ -1035,6 +1035,9 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
                             textAlign: TextAlign.right),
                       ),
                     ]),
+                    if (together != null)
+                      ReText(together,
+                          key: const ValueKey('desk-crowd-total'), fontSize: 12, fontWeight: 800, color: fg.withAlpha(210), maxLines: 1, textAlign: TextAlign.right),
                     const SizedBox(height: 2),
                     ReText(
                       others == 0 ? 'فعلاً تنهایی توی ${hallFloorName(f)}' : '$others نفر دیگه هم توی ${hallFloorName(f)}',
@@ -1047,22 +1050,6 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
                   ],
                 ),
               ),
-              // The day's second number, in its own box instead of a long line.
-              if (stat != null) ...[
-                const SizedBox(width: 8),
-                Container(
-                  key: const ValueKey('desk-crowd-stat'),
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: day ? AppColors.gray1 : Colors.white.withAlpha(16),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    ReText(stat.value, fontSize: 13, fontWeight: 1000, color: fg, maxLines: 1),
-                    ReText(stat.label, fontSize: 9.5, fontWeight: 800, color: muted, maxLines: 1),
-                  ]),
-                ),
-              ],
               Icon(Icons.chevron_right_rounded, color: muted),
             ],
           ),

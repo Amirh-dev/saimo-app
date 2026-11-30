@@ -200,14 +200,13 @@ class StudyHall {
     return (text: 'امروز $todayPeople نفر اینجا خوندن', extra: extra, live: false);
   }
 
-  /// The second number of [crowd] on its own, for a small box beside it:
-  /// today's people while the live count shows, else today's hours together.
-  ({String value, String label})? get crowdStat {
-    if (studyingHere >= liveShownFrom) {
-      return todayPeople > studyingHere ? (value: '$todayPeople نفر', label: 'امروز') : null;
-    }
-    final h = todayTotalSeconds ~/ 3600;
-    return h >= 1 ? (value: '$h ساعت', label: 'روی هم') : null;
+  /// Today's study of everyone here together, as a line («روی هم ۲۴ ساعت و
+  /// ۲۰ دقیقه خوندن»); null before anyone studied a minute.
+  String? get togetherLine {
+    final h = todayTotalSeconds ~/ 3600, m = todayTotalSeconds % 3600 ~/ 60;
+    if (h == 0 && m == 0) return null;
+    final time = h == 0 ? '$m دقیقه' : (m == 0 ? '$h ساعت' : '$h ساعت و $m دقیقه');
+    return 'روی هم $time خوندن';
   }
 
   /// Where [seconds] of study puts you in this building. The last band of

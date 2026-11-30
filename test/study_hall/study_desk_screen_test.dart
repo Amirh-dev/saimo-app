@@ -255,13 +255,12 @@ void main() {
     await close(tester);
   });
 
-  testWidgets('a quiet hall shows the day so far, its hours in a box of their own', (tester) async {
+  testWidgets('a quiet hall shows the day so far and everyone\'s time under it', (tester) async {
     quietHall = true;
     addTearDown(() => quietHall = false);
     await open(tester, saver: true);
     expect(find.text('امروز ۱۰ نفر اینجا خوندن'), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const ValueKey('desk-crowd-stat')), matching: find.text('۲۴ ساعت')), findsOneWidget);
-    expect(find.text('روی هم'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('desk-crowd-total')), matching: find.text('روی هم ۲۴ ساعت و ۲۰ دقیقه خوندن')), findsOneWidget);
     await close(tester);
   });
 
