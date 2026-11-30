@@ -35,6 +35,7 @@ const hallNight = Color(0xFF151729);
 const _sky1 = Color(0xFF0E1022), _sky2 = Color(0xFF262A4E);
 const _body = Color(0xFF262940), _darkWindow = Color(0xFF1C1F33);
 const _litTop = Color(0xFFFFE3A6), _litBottom = Color(0xFFFFC566);
+const _dimTop = Color(0xFF6E5B3D), _dimBottom = Color(0xFF574631);
 const _labelColor = Color(0xFFC9CBE6), _subLabel = Color(0xFF7D81A8), _me = Color(0xFFFF8A66);
 
 /// Roof questions wait a week after «فعلاً همین‌جا».
@@ -46,7 +47,7 @@ String hallFloorName(HallFloor f) => f.isRoof ? 'پشت‌بوم' : 'سالن ${
 String _hours(int minutes) => minutes % 60 == 0 ? '${minutes ~/ 60}' : '${minutes ~/ 60}:${(minutes % 60).toString().padLeft(2, '0')}';
 
 String hallBandText(HallFloor f, {bool unit = true}) {
-  final u = unit ? ' ساعت' : '';
+  final u = unit ? ' ساعت مطالعه' : ' ساعت مطالعه';
   if (f.isRoof) return 'بیشتر از ${_hours(f.fromMinutes)}$u';
   if (f.index == 0) return '۰ تا ${_hours(f.toMinutes!)}$u';
   return '${_hours(f.fromMinutes)} تا ${_hours(f.toMinutes!)}$u';
@@ -215,12 +216,14 @@ class _StudyHallScreenState extends State<StudyHallScreen> with WidgetsBindingOb
           child: Column(
             children: [
               _Header(
-                title: hall == null ? 'ساختمون' : hall.building.title,
-                subtitle: hall?.building.range ?? '',
+                title: hall == null ? 'ساختمون' : hall.title,
+                subtitle: hall == null ? 'امروز تا ۵ صبح' : '${hall.scope}، امروز تا ۵ صبح',
                 people: hall?.buildingPeople[hall.building],
                 onBack: () => Navigator.of(context).maybePop(),
-                onBuildings: hall == null ? null : _openBuildings,
+                // One shared building: nowhere to move to.
+                onBuildings: hall == null || hall.together ? null : _openBuildings,
               ),
+              if (hall != null) _Crowd(hall: hall),
               Expanded(
                 child: hall == null
                     ? Center(
@@ -298,11 +301,13 @@ class _Header extends StatelessWidget {
               children: [
                 ReText(title, fontSize: 17, fontWeight: 1000, color: Colors.white, textAlign: TextAlign.center),
                 const SizedBox(height: 2),
-                ReText(subtitle.isEmpty ? 'امروز تا ۵ صبح' : '$subtitle در روز، امروز تا ۵ صبح',
-                    fontSize: 11, fontWeight: 700, color: const Color(0xFFB9BBCB), textAlign: TextAlign.center),
+                ReText(subtitle, fontSize: 11, fontWeight: 700, color: const Color(0xFFB9BBCB), textAlign: TextAlign.center),
               ],
             ),
           ),
+          if (onBuildings == null)
+            const SizedBox(width: 40)
+          else
           InkWell(
             key: const ValueKey('hall-buildings'),
             onTap: onBuildings,
@@ -320,6 +325,42 @@ class _Header extends StatelessWidget {
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Today's crowd under the title: live when it is lively, else the day so far.
+class _Crowd extends StatelessWidget {
+  const _Crowd({required this.hall});
+  final StudyHall hall;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = hall.crowd;
+    Widget chip(String text, {bool dot = false, Key? key}) => Container(
+          key: key,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: c.live ? Colors.white.withAlpha(26) : const Color(0x26FFC566),
+            borderRadius: BorderRadius.circular(100),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (dot) ...[
+              Container(width: 7, height: 7, decoration: const BoxDecoration(color: Color(0xFF4ADE80), shape: BoxShape.circle)),
+              const SizedBox(width: 6),
+            ],
+            ReText(text, fontSize: 12, fontWeight: 800, color: c.live ? Colors.white : const Color(0xFFFFD58A)),
+          ]),
+        );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          chip(c.text, dot: c.live, key: const ValueKey('hall-crowd')),
+          if (c.extra.isNotEmpty) ...[const SizedBox(width: 6), chip(c.extra)],
         ],
       ),
     );
@@ -465,6 +506,8 @@ class _Building extends StatelessWidget {
         // Lit windows stand for the people on this floor (the ones studying
         // right now glow brightest); seats are shuffled, not ranked.
         final others = math.max(0, floor.people - (mine ? 1 : 0));
+        // Hours of the people behind the windows, studying ones first.
+        final secs = floor.seconds;
         final lit = math.min(_HallLayout.rows * _HallLayout.cols - 1, others);
         final live = math.min(lit, floor.studyingNow);
         final (myR, myC) = l.seat(f);
@@ -497,7 +540,16 @@ class _Building extends StatelessWidget {
             top: l.winY(f, r),
             width: _HallLayout.winW,
             height: _HallLayout.winH,
-            child: IgnorePointer(child: _Window(lit: i < lit, live: i < live, silhouette: _silhouettes[(f * 5 + i * 3) % _silhouettes.length])),
+            child: IgnorePointer(
+              child: _Window(
+                key: i < lit && i >= live && i < secs.length ? ValueKey('hall-window-$f-$i') : null,
+                lit: i < lit,
+                live: i < live,
+                silhouette: _silhouettes[(f * 5 + i * 3) % _silhouettes.length],
+                // Studied today and left: their hours stay on the window.
+                hours: i < lit && i >= live && i < secs.length ? hallClock(secs[i]) : null,
+              ),
+            ),
           ));
         }
         if (!mine) {
@@ -576,16 +628,41 @@ class _Building extends StatelessWidget {
 }
 
 class _Window extends StatelessWidget {
-  const _Window({required this.lit, required this.live, required this.silhouette});
+  const _Window({super.key, required this.lit, required this.live, required this.silhouette, this.hours});
 
   final bool lit;
   final bool live;
   final String silhouette;
 
+  /// On a window whose person studied today and left.
+  final String? hours;
+
   @override
   Widget build(BuildContext context) {
     if (!lit) {
       return DecoratedBox(decoration: BoxDecoration(color: _darkWindow, borderRadius: BorderRadius.circular(6)));
+    }
+    if (!live) {
+      // Studied today, gone now: a lamp left on low.
+      return Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(6),
+          gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [_dimTop, _dimBottom]),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Stack(children: [
+          Positioned.fill(
+            child: Opacity(opacity: .45, child: SvgPicture.string(silhouette, fit: BoxFit.contain, alignment: Alignment.bottomCenter)),
+          ),
+          if (hours != null)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 1,
+              child: ReText(hours!, fontSize: 8.5, fontWeight: 1000, color: const Color(0xFFF6E3BE), textAlign: TextAlign.center),
+            ),
+        ]),
+      );
     }
     return Opacity(
       opacity: live ? 1 : .55,
@@ -694,7 +771,7 @@ class _Panel extends StatelessWidget {
       next = 'روی پشت‌بومی! از این ساختمون جلو زدی';
       progress = 1;
     } else if (floor == hall.floors.length - 1) {
-      next = 'بالاترین سالن ساختمان الماس';
+      next = hall.together ? 'بالاترین سالن' : 'بالاترین سالن ساختمان الماس';
       progress = 1;
     } else {
       final to = hall.floors[floor + 1];
@@ -788,6 +865,13 @@ class _Panel extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
+          if (hall.together)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 6),
+              child: ReText('نقره، طلا و الماس وقتی سالن شلوغ شد برمی‌گردن.',
+                  key: ValueKey('hall-together-note'), fontSize: 12, fontWeight: 700, color: AppColors.gray, textAlign: TextAlign.center),
+            )
+          else
           InkWell(
             onTap: onBuildings,
             borderRadius: BorderRadius.circular(100),

@@ -1,14 +1,10 @@
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/features/feedback/feedback_repository.dart';
 import 'package:simo_learn/features/study_hall/hall_sounds.dart';
-import 'package:simo_learn/features/study_hall/study_hall_api.dart';
 import 'package:simo_learn/presentation/screens/study_hall/sound_panel.dart';
-import 'package:simo_learn/presentation/screens/study_hall/study_hall_screen.dart';
 import 'package:simo_learn/presentation/screens/study_hall/suggest_sound_sheet.dart';
 import 'package:simo_learn/presentation/widgets/re_text.dart';
 import 'package:simo_learn/utils/colors.dart';
@@ -122,133 +118,3 @@ Future<bool?> showDeskBreakSheet(BuildContext context) => _showSheet<bool>(
         ],
       ),
     );
-
-// ------------------------------------------------------------------ plant
-
-/// The plant drawn on its own (origin at the pot's rim, growing up).
-String deskPlantSvg(HallPlant? plant, {String viewBox = '-45 -100 90 110', bool pot = true}) {
-  final leaves = plant?.leaves ?? 0, wilt = plant?.wilting ?? false, flower = plant?.flowering ?? false;
-  final n = math.min(leaves, 12);
-  final stem = 16 + n * 3.6;
-  final g = StringBuffer();
-  final bend = wilt ? 6 : 0, lean = wilt ? 14 : 0, top = stem - (wilt ? 6 : 0);
-  g.write('<path d="M0 0 C$bend -${stem * .5} $lean -${stem * .8} ${wilt ? 18 : 0} -$top" stroke="#5E8C4E" stroke-width="2.4" fill="none" stroke-linecap="round"/>');
-  for (var i = 0; i < n; i++) {
-    final y = -7 - i * (stem - 9) / math.max(n, 1);
-    final side = i.isOdd ? 1 : -1, s = .7 + (i / 12) * .45;
-    final col = wilt ? (i.isOdd ? '#A8A65E' : '#9A9852') : (i.isOdd ? '#7DB56A' : '#69A65A');
-    final r = wilt ? side * 38 : 0;
-    g.write('<path transform="translate(${wilt ? (i * 1.3).toStringAsFixed(1) : 0},${y.toStringAsFixed(1)}) rotate($r) '
-        'scale(${(side * s).toStringAsFixed(2)},${s.toStringAsFixed(2)})" d="M0 0 C6 -8 16 -8 18 -2 C12 2 5 3 0 0Z" fill="$col"/>');
-  }
-  if (flower) {
-    g.write('<g transform="translate(0,-${(stem + 2).toStringAsFixed(1)})">');
-    for (final a in const [0, 72, 144, 216, 288]) {
-      g.write('<ellipse rx="3.4" ry="6" transform="rotate($a) translate(0,-5)" fill="#F7D46B"/>');
-    }
-    g.write('<circle r="3" fill="#E58A3A"/></g>');
-  }
-  if (pot) {
-    g.write('<path d="M-16 -2 H16 L12 20 H-12 Z" fill="#C46A45"/><rect x="-18" y="-5" width="36" height="6" rx="2" fill="#D47B55"/>');
-  }
-  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="$viewBox">$g</svg>';
-}
-
-const _weekDays = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
-
-Future<void> showDeskPlantSheet(BuildContext context, {required HallPlant plant, required StudyHall hall, required int todaySeconds}) {
-  final goal = plant.waterSeconds;
-  final week = [...plant.days.skip(math.max(0, plant.days.length - 6)), plant.today];
-  final weekday = (DateTime.now().weekday + 1) % 7; // Saturday = 0
-  return _showSheet<void>(
-    context,
-    (context) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            SizedBox(width: 96, height: 116, child: SvgPicture.string(deskPlantSvg(plant, viewBox: '-45 -96 90 120'))),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _title(plant.wilting ? 'گلدونت تشنه‌ست' : '${plant.leaves} برگ'),
-                  _text(plant.wilting
-                      ? 'دیروز به سالن ۲ نرسیدی و گلدون یه کم پژمرده شد. امروز برسی دوباره سرحال می‌شه.'
-                      : 'هر روز که به سالن ۲ ساختمونت برسی، گلدونت آب می‌خوره و یه برگ می‌ده. هر سالن بالاتر، یه برگ دیگه.'),
-                ],
-              ),
-            ),
-          ],
-        ),
-        Container(
-          margin: const EdgeInsets.only(top: 10),
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-          decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(18)),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(children: [
-                const Expanded(
-                    child: ReText('آب امروز: رسیدن به سالن ۲',
-                        fontSize: 12, fontWeight: 900, color: AppColors.black1, textAlign: TextAlign.right)),
-                ReText(
-                  plant.wateredToday ? 'امروز آب خورد' : '${((goal - todaySeconds) / 60).ceil()} دقیقه مونده',
-                  key: const ValueKey('plant-water'),
-                  fontSize: 12,
-                  fontWeight: 900,
-                  color: plant.wateredToday ? AppColors.success : AppColors.black1,
-                ),
-              ]),
-              const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(100),
-                child: LinearProgressIndicator(
-                  value: (todaySeconds / goal).clamp(0.0, 1.0),
-                  minHeight: 8,
-                  backgroundColor: Colors.white,
-                  color: const Color(0xFF5FA552),
-                ),
-              ),
-              const SizedBox(height: 6),
-              ReText('${hall.building.title}: سالن ۲ یعنی ${hallClock(goal)} ساعت مطالعه.',
-                  fontSize: 11, fontWeight: 600, color: AppColors.gray, textAlign: TextAlign.right),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            for (var i = 0; i < week.length; i++)
-              Column(children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: AppColors.gray1,
-                    borderRadius: BorderRadius.circular(12),
-                    border: i == week.length - 1 ? Border.all(color: AppColors.primary, width: 2) : null,
-                  ),
-                  child: ReText(
-                    week[i] > 0 ? '+${week[i]}' : (i == week.length - 1 ? '…' : '۰'),
-                    fontSize: 12,
-                    fontWeight: 1000,
-                    color: week[i] > 0 ? const Color(0xFF2F8F57) : const Color(0xFFC0A060),
-                    textDirection: TextDirection.ltr,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                ReText(_weekDays[(weekday - (week.length - 1 - i)) % 7], fontSize: 10.5, fontWeight: 800, color: AppColors.gray),
-              ]),
-          ],
-        ),
-        const SizedBox(height: 8),
-        _text('با ${HallPlant.flowerAt} برگ گلدونت گل می‌ده.'),
-        deskButton('باشه', main: false, onTap: () => Navigator.of(context).pop()),
-      ],
-    ),
-  );
-}

@@ -6,8 +6,8 @@ import 'package:simo_learn/features/study_hall/hall_mochi.dart';
 import 'package:simo_learn/presentation/widgets/re_text.dart';
 import 'package:simo_learn/utils/colors.dart';
 
-/// «کمد موچی»: hair, outfit, accessory and tattoo, a few of each open from
-/// the start and the rest unlocked by total study hours. Locked items can be
+/// «کمد موچی»: hair (and its colour), outfit, hat, accessory, wrist,
+/// and tattoo, a few of each open from the start and the rest unlocked by total study hours. Locked items can be
 /// tried on but not saved (docs: docs/design/study-hall/remote-items/wardrobe.html).
 class WardrobeScreen extends StatefulWidget {
   const WardrobeScreen({super.key, required this.initial, required this.totalSeconds});
@@ -36,6 +36,12 @@ const _muted = Color(0xFF6B6B73);
 /// Whole Mochi, a bit of room round it.
 const _vbWhole = '-66 -164 132 160';
 
+/// Whole Mochi with room for tall hats and a companion.
+const _vbTall = '-76 -196 152 192';
+
+/// The arms, for wrist items.
+const _vbArms = '-72 -86 144 84';
+
 String _hoursLeft(int hours, int total) => '${((hours * 3600 - total) / 3600).ceil()}';
 
 /// The lock label used everywhere locked items show.
@@ -43,7 +49,7 @@ String _slotThing(HallSlot s, HallItem i) => switch (s) {
       HallSlot.outfit => 'لباس ${i.name}',
       HallSlot.hair => 'موی ${i.name}',
       HallSlot.tattoo => 'تتوی ${i.name}',
-      HallSlot.acc => i.name,
+      HallSlot.acc || HallSlot.hat || HallSlot.wrist => i.name,
     };
 
 class _WardrobeScreenState extends State<WardrobeScreen> {
@@ -88,8 +94,12 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                     const SizedBox(height: 12),
                     _tabs(),
                     const SizedBox(height: 12),
-                    _grid(_tab, hallWardrobe[_tab]!),
+                    _grid(_tab, _ordered(hallWardrobe[_tab]!)),
                     if (_tab == HallSlot.hair) ...[
+                      const SizedBox(height: 14),
+                      const ReText('رنگ مو', fontSize: 14, fontWeight: 1000, color: AppColors.black1, textAlign: TextAlign.right),
+                      const SizedBox(height: 8),
+                      _hairColors(),
                       const SizedBox(height: 14),
                       const ReText('صورت', fontSize: 14, fontWeight: 1000, color: AppColors.black1, textAlign: TextAlign.right),
                       const SizedBox(height: 8),
@@ -135,7 +145,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
             Positioned.fill(
               top: 10,
               child: SvgPicture.string(
-                hallMochiSvg(_m, viewBox: '-74 -166 148 164', mood: tryOn ? 'normal' : 'happy'),
+                hallMochiSvg(_m, viewBox: '-84 -198 168 196', mood: tryOn ? 'normal' : 'happy'),
                 key: const ValueKey('wardrobe-preview'),
                 alignment: Alignment.bottomCenter,
               ),
@@ -177,31 +187,63 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
         ],
       );
 
-  Widget _tabs() => Container(
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(18)),
-        child: Row(
-          children: [
-            for (final s in HallSlot.values)
-              Expanded(
-                child: GestureDetector(
-                  key: ValueKey('wardrobe-tab-${s.name}'),
-                  onTap: () => setState(() => _tab = s),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    padding: const EdgeInsets.symmetric(vertical: 9),
-                    decoration: BoxDecoration(
-                      color: _tab == s ? Colors.white : Colors.transparent,
-                      borderRadius: BorderRadius.circular(14),
-                      boxShadow: _tab == s ? const [BoxShadow(color: Color(0x14000000), blurRadius: 8, offset: Offset(0, 2))] : null,
-                    ),
-                    child: ReText(s.label,
-                        fontSize: 13, fontWeight: 900, color: _tab == s ? AppColors.black1 : _muted, textAlign: TextAlign.center),
-                  ),
+  /// Seven tabs don't fit a row: they scroll, each with a dot when it holds
+  /// something worn now.
+  Widget _tabs() => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(children: [
+          for (final s in HallSlot.values)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 6),
+              child: GestureDetector(
+                key: ValueKey('wardrobe-tab-${s.name}'),
+                onTap: () => setState(() => _tab = s),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  height: 40,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: _tab == s ? AppColors.black1 : AppColors.gray1, borderRadius: BorderRadius.circular(100)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    ReText(s.label, fontSize: 13, fontWeight: 900, color: _tab == s ? Colors.white : _muted),
+                    if (_m.of(s) != 'none') ...[
+                      const SizedBox(width: 5),
+                      Container(
+                        width: 5,
+                        height: 5,
+                        decoration: BoxDecoration(color: _tab == s ? Colors.white : AppColors.primary, shape: BoxShape.circle),
+                      ),
+                    ],
+                  ]),
                 ),
               ),
-          ],
-        ),
+            ),
+        ]),
+      );
+
+  Widget _hairColors() => Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (var i = 0; i < hallMochiHairColors.length; i++)
+            GestureDetector(
+              key: ValueKey('wardrobe-hair-color-$i'),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                setState(() => _m = _m.copyWith(hairColor: i));
+              },
+              child: Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: Color(int.parse('FF${hallMochiHairColors[i].substring(1)}', radix: 16)),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: _m.hairColor == i ? AppColors.primary : Colors.white, width: _m.hairColor == i ? 3 : 2),
+                  boxShadow: const [BoxShadow(color: Color(0x1F000000), blurRadius: 4, offset: Offset(0, 1))],
+                ),
+              ),
+            ),
+        ],
       );
 
   /// The thumbnail look for [item] in [slot]: your Mochi wearing it.
@@ -209,10 +251,23 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     final m = _m.wear(slot, id);
     return switch (slot) {
       // Tattoos are small: the face only, without anything on the head.
-      HallSlot.tattoo => hallMochiSvg(m.copyWith(hair: 'none', acc: 'none'), viewBox: '-52 -112 104 96'),
-      HallSlot.hair => hallMochiSvg(m.copyWith(acc: 'none'), viewBox: _vbWhole),
+      HallSlot.tattoo => hallMochiSvg(m.copyWith(hair: 'none', acc: 'none', hat: 'none'), viewBox: '-52 -112 104 96'),
+      HallSlot.hair => hallMochiSvg(m.copyWith(acc: 'none', hat: 'none'), viewBox: _vbTall),
+      HallSlot.wrist => hallMochiSvg(m, viewBox: _vbArms),
+      HallSlot.hat => hallMochiSvg(m, viewBox: _vbTall),
       _ => hallMochiSvg(m, viewBox: _vbWhole),
     };
+  }
+
+  /// Items you have first, in the list's order; then the locked ones, the
+  /// nearest first.
+  List<HallItem> _ordered(List<HallItem> items) {
+    final open = [for (final i in items) if (i.hours * 3600 <= _total) i];
+    // Same hours keep the list's order (List.sort is not stable).
+    final pos = {for (var k = 0; k < items.length; k++) items[k]: k};
+    final locked = [for (final i in items) if (i.hours * 3600 > _total) i]
+      ..sort((a, b) => a.hours != b.hours ? a.hours.compareTo(b.hours) : pos[a]!.compareTo(pos[b]!));
+    return [...open, ...locked];
   }
 
   Widget _grid(HallSlot slot, List<HallItem> items) => GridView.count(

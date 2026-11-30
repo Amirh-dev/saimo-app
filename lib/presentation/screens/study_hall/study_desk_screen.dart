@@ -10,9 +10,11 @@ import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar_store.dart';
 import 'package:simo_learn/features/study_hall/hall_mochi.dart';
+import 'package:simo_learn/features/study_hall/hall_aquarium.dart';
 import 'package:simo_learn/features/study_hall/hall_sounds.dart';
 import 'package:simo_learn/features/study_hall/study_hall_api.dart';
 import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
+import 'package:simo_learn/presentation/screens/study_hall/aquarium_screen.dart';
 import 'package:simo_learn/presentation/screens/study_hall/desk_sheets.dart';
 import 'package:simo_learn/presentation/screens/study_hall/desk_tasks_sheet.dart';
 import 'package:simo_learn/presentation/screens/study_hall/study_hall_screen.dart';
@@ -39,9 +41,9 @@ bool hallIsDay(DateTime now) {
 
 /// «میز کار من», the timer screen (design-previews/study-hall/desk.html).
 /// You sit at a desk in front of your window; the things on the desk are the
-/// tools: the books are today's tasks, the headphones the sounds (they go on
-/// your head while a sound plays), the tea glass a five-minute break and the
-/// plant your daily streak. Tap yourself for your look and the items your
+/// tools: the books are today's tasks, the phone on its stand the sounds (its
+/// screen lights up while one plays), the tea glass a five-minute break and the
+/// fishbowl the fish you grow by studying (tap: the aquarium). Tap yourself for your look and the items your
 /// best day unlocked. Under the desk: the timer with the way to the next
 /// سالن, then how many are studying in your building (tap: the building).
 /// Opening plays a short camera move from the building into your window;
@@ -103,6 +105,10 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
   int _lastHour = -1;
   DateTime? _breakEnds;
   String? _banner, _bannerSub;
+
+  /// The fishbowl and aquarium; null until loaded (or on an old backend).
+  HallAquarium? _aquarium = StudyHallRepository.aquariumCache;
+  bool _fedAnnounced = false;
 
   T? _read<T>(T Function(GraphQLRepository) make) {
     try {
@@ -168,12 +174,74 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
       _onTimer();
       unawaited(_store.syncWith(hall.myAvatar, repo.saveAvatar));
       unawaited(_checkUnlock());
+      unawaited(_loadAquarium());
     } catch (_) {
       // The desk works without the hall; its parts just stay hidden.
     }
   }
 
-  /// A new سالن while you study: a short banner (and the plant drinks).
+  static const _fishSeenKey = 'hall_fish_seen_until';
+
+  Future<void> _loadAquarium() async {
+    final repo = _hallRepo;
+    if (repo == null) return;
+    try {
+      final aq = await repo.loadAquarium();
+      if (!mounted) return;
+      setState(() => _aquarium = aq);
+      // What happened to the fish since the last visit, said once.
+      final prefs = await SharedPreferences.getInstance();
+      final until = aq.countedUntil.millisecondsSinceEpoch;
+      if (prefs.getInt(_fishSeenKey) != until) {
+        await prefs.setInt(_fishSeenKey, until);
+        if (!mounted) return;
+        if (aq.justFinished case final f?) {
+          showReToast(context, '${aq.kind(f.kind)?.name ?? 'ماهیت'} بزرگ شد و رفت توی آکواریوم!', ReToastType.success);
+        } else if (aq.lastChange < 0) {
+          showReToast(context, 'ماهیت ${-aq.lastChange} روز کوچیک‌تر شد، چون به هدف درس نرسیدی.', ReToastType.failed);
+        } else if (aq.lastChange > 0) {
+          showReToast(context, 'ماهیت ${aq.lastChange} روز بزرگ‌تر شد.', ReToastType.success);
+        }
+      }
+    } catch (_) {
+      // An older backend: the bowl just stays empty.
+    }
+  }
+
+  Future<void> _pickFish(HallAquarium aq) async {
+    final repo = _hallRepo;
+    final kind = await showFishPickSheet(context, aq);
+    if (kind == null || repo == null) return;
+    try {
+      final next = await repo.pickFish(kind);
+      if (mounted) setState(() => _aquarium = next);
+    } catch (_) {
+      if (mounted) showReToast(context, 'انتخاب ناموفق بود. دوباره امتحان کن.', ReToastType.failed);
+    }
+  }
+
+  /// Today counts for the fish once it reaches the goal, live while studying.
+  bool get _fishFed {
+    final aq = _aquarium;
+    return aq != null && (aq.fedToday || _today >= aq.goalSeconds);
+  }
+
+  int get _fishDay {
+    final aq = _aquarium;
+    if (aq == null || aq.current == null) return 0;
+    return math.min(aq.growDays, aq.day + (_fishFed ? 1 : 0));
+  }
+
+  Future<void> _openAquarium() async {
+    final repo = _hallRepo;
+    if (repo == null) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AquariumScreen(repository: repo, initial: _aquarium, animate: !_saver)));
+    if (!mounted) return;
+    setState(() => _aquarium = StudyHallRepository.aquariumCache ?? _aquarium);
+  }
+
+  /// A new سالن while you study: a short banner; reaching the daily goal
+  /// grows the fish.
   void _onTimer() {
     final hall = _hall;
     if (hall == null || !mounted) return;
@@ -181,15 +249,27 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
       _lastHour = _total ~/ 3600;
       unawaited(_checkUnlock());
     }
+    final aq = _aquarium;
+    if (aq != null && aq.current != null && !aq.fedToday && !_fedAnnounced && _today >= aq.goalSeconds) {
+      _fedAnnounced = true;
+      final total = aq.growDays, next = math.min(total, aq.day + 1);
+      final grown = HallFishStage.of(next, total);
+      _showBanner(grown != HallFishStage.of(aq.day, total) ? 'ماهیت ${grown.label} شد!' : 'ماهیت امروز رشد کرد', 'یه روز بزرگ‌تر شد؛ روز $next از $total');
+      return;
+    }
     final floor = hall.floorFor(_today);
     final before = _shownFloor;
     _shownFloor = floor;
     if (before == null || floor <= before) return;
     final f = hall.floors[floor];
+    _showBanner(f.isRoof ? 'رسیدی پشت‌بوم!' : 'رفتی ${hallFloorName(f)}!', 'امروز ${hallClock(_today)} خوندی');
+  }
+
+  void _showBanner(String title, String sub) {
     _bannerTimer?.cancel();
     setState(() {
-      _banner = f.isRoof ? 'رسیدی پشت‌بوم!' : 'رفتی ${hallFloorName(f)}!';
-      _bannerSub = floor == 1 ? 'گلدونت امروز آب خورد' : 'یه برگ دیگه به گلدونت اضافه شد';
+      _banner = title;
+      _bannerSub = sub;
     });
     HapticFeedback.mediumImpact();
     _bannerTimer = Timer(const Duration(milliseconds: 2600), () {
@@ -313,18 +393,14 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
     if (mounted) showReToast(context, 'برگشتی سر درس', ReToastType.info);
   }
 
-  HallPlant? get _plant {
-    final hall = _hall;
-    return hall == null ? null : HallPlant.of(hall, _today);
-  }
-
-  void _openPlant() {
-    final hall = _hall, plant = _plant;
-    if (hall == null || plant == null) {
-      showReToast(context, 'گلدون وقتی ساختمون باز شد پیدا می‌شه.', ReToastType.info);
+  void _openBowl() {
+    final aq = _aquarium;
+    if (aq == null && _hallRepo == null) return;
+    if (aq != null && aq.current == null) {
+      _pickFish(aq);
       return;
     }
-    showDeskPlantSheet(context, plant: plant, hall: hall, todaySeconds: _today);
+    _openAquarium();
   }
 
   /// All study so far, today's live timer included.
@@ -537,9 +613,7 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
     final rain = _on('rain') || _on('thunder');
     final sound = _mixer.onCount > 0;
     final me = _avatar;
-    // The headphones go on your head while a sound plays.
-    final phonesOnHead = sound || hallMochiHasPhones(me.look);
-    final plant = _plant;
+    final aq = _aquarium, fishKind = aq?.currentKind;
     final onBreak = _breakEnds != null;
     const tasksLabel = 'تسک‌ها';
     final wall = day ? const [Color(0xFFF1E3CF), Color(0xFFE6D2B6)] : const [Color(0xFF22203A), Color(0xFF2C2740)];
@@ -606,18 +680,127 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
                       offset: Offset(0, _saver ? 0 : math.sin(_fx.value * 2 * math.pi) * 1.4),
                       child: child,
                     ),
-                    child: SvgPicture.string(hallAvatarSvg(me, phones: sound, mood: _timer.isRunning ? 'focus' : 'normal'), fit: BoxFit.fill),
+                    child: SvgPicture.string(hallAvatarSvg(me, mood: _timer.isRunning ? 'focus' : 'normal'), fit: BoxFit.fill),
                   ),
                 ),
               ),
               Positioned.fill(
                 child: IgnorePointer(
                   child: SvgPicture.string(
-                    _deskSvg(day: day, phonesOnDesk: !phonesOnHead, plant: plant, thirsty: plant != null && !plant.wateredToday),
+                    _deskSvg(day: day, playing: sound, hungry: fishKind != null && !_fishFed),
                     fit: BoxFit.fill,
                   ),
                 ),
               ),
+              // While the timer runs an open book lies in front of you, and
+              // now and then a page turns.
+              Positioned(
+                left: 160,
+                top: 252,
+                width: 92,
+                height: 44,
+                child: IgnorePointer(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 450),
+                    transitionBuilder: (child, a) => FadeTransition(
+                      opacity: a,
+                      child: SlideTransition(position: Tween(begin: const Offset(0, .35), end: Offset.zero).animate(a), child: child),
+                    ),
+                    child: !_timer.isRunning
+                        ? const SizedBox.shrink()
+                        : SizedBox(
+                            key: const ValueKey('desk-book'),
+                            width: 92,
+                            height: 44,
+                            child: Stack(
+                            children: [
+                              Positioned.fill(child: SvgPicture.string(_bookSvg, fit: BoxFit.fill)),
+                              if (!_saver)
+                                AnimatedBuilder(
+                                  animation: _rain,
+                                  builder: (_, __) {
+                                    // One page turn every 12 seconds, 0.7 s long.
+                                    final t = (_rain.value * 60) % 12;
+                                    if (t > .7) return const SizedBox.shrink();
+                                    final turn = math.cos(t / .7 * math.pi);
+                                    return Positioned(
+                                      left: 46,
+                                      top: 6,
+                                      width: 42,
+                                      height: 32,
+                                      child: Transform(
+                                        alignment: Alignment.centerLeft,
+                                        transform: Matrix4.diagonal3Values(turn, 1, 1),
+                                        child: SvgPicture.string(_bookPageSvg, fit: BoxFit.fill),
+                                      ),
+                                    );
+                                  },
+                                ),
+                            ],
+                          ),
+                          ),
+                  ),
+                ),
+              ),
+              // The fish in the bowl: it wanders, and comes to the glass
+              // facing you while the timer runs.
+              if (fishKind != null)
+                Positioned(
+                  left: 318,
+                  top: 238,
+                  width: 54,
+                  height: 46,
+                  child: IgnorePointer(
+                    key: ValueKey('desk-fish-$_fishDay'),
+                    child: AnimatedBuilder(
+                      animation: _rain,
+                      builder: (_, __) {
+                        final v = _saver ? .1 : _rain.value * 12 * 2 * math.pi;
+                        final running = _timer.isRunning;
+                        final dx = running ? -8 + math.sin(v * .5) * 1.5 : math.sin(v) * 9;
+                        final dy = math.sin(v * 1.7) * 2;
+                        final right = !running && math.cos(v) > 0;
+                        return Transform.translate(
+                          offset: Offset(dx, dy + (_fishDay == 0 ? 10 : 0)),
+                          child: Center(child: HallFishView(kind: fishKind, day: _fishDay, size: 44, facingRight: right)),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              Positioned.fill(child: IgnorePointer(child: SvgPicture.string(_bowlGlassSvg, fit: BoxFit.fill))),
+              // An empty bowl asks for a fish.
+              if (aq != null && aq.current == null)
+                Positioned(
+                  left: 286,
+                  width: 104,
+                  top: 196,
+                  child: IgnorePointer(
+                    child: Container(
+                      key: const ValueKey('desk-pick-fish'),
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                      decoration: BoxDecoration(color: const Color(0xFF2A9CC8), borderRadius: BorderRadius.circular(10)),
+                      child: const ReText('یه ماهی برای تُنگت انتخاب کن',
+                          fontSize: 9.5, fontWeight: 900, color: Colors.white, textAlign: TextAlign.center, maxLines: 2, lineHeight: 1.5),
+                    ),
+                  ),
+                ),
+              // The sounds play from the phone on its stand: bars dance on
+              // its screen while one is on.
+              if (sound)
+                Positioned(
+                  left: 128,
+                  top: 251,
+                  width: 18,
+                  height: 34,
+                  child: IgnorePointer(
+                    key: const ValueKey('desk-phone-playing'),
+                    child: AnimatedBuilder(
+                      animation: _fx,
+                      builder: (_, __) => CustomPaint(painter: _PhoneBarsPainter(_saver ? .3 : _fx.value)),
+                    ),
+                  ),
+                ),
               if (!_saver)
                 Positioned(
                   left: 262,
@@ -634,11 +817,11 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
               label(60, tasksLabel),
               label(136, 'صدا'),
               label(276, 'استراحت'),
-              label(345, 'گلدون'),
+              label(345, 'آکواریوم'),
               tap('tasks', const Rect.fromLTWH(26, 250, 72, 92), _openTasks),
               tap('sound', const Rect.fromLTWH(104, 262, 64, 80), () => showDeskSoundSheet(context, _mixer)),
               tap('break', const Rect.fromLTWH(248, 240, 56, 102), _openBreak),
-              tap('plant', const Rect.fromLTWH(318, 212, 58, 130), _openPlant),
+              tap('bowl', const Rect.fromLTWH(310, 212, 70, 130), _openBowl),
               if (onBreak) ...[
                 Positioned.fill(child: IgnorePointer(child: Container(color: Colors.black.withAlpha(107)))),
                 Positioned(
@@ -683,21 +866,17 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
       lineEnd = '';
     } else {
       big = _clock(_timer.elapsedSeconds);
+      // The bar is the task's own time; the سالن goes on the line under it.
+      progress = _timer.progress;
+      final planned = _timer.totalSeconds ~/ 60;
+      lineStart = ReText(planned > 0 ? 'از $planned دقیقه' : '', key: const ValueKey('desk-planned'), fontSize: 11.5, fontWeight: 800, color: muted);
       if (hall != null) {
         final today = _today, f = hall.floorFor(today), floor = hall.floors[f];
-        final lo = floor.fromMinutes * 60;
         final hi = f + 1 < hall.floors.length ? hall.floors[f + 1].fromMinutes * 60 : null;
-        progress = hi == null ? 1 : ((today - lo) / (hi - lo)).clamp(0.0, 1.0);
-        lineStart = Row(mainAxisSize: MainAxisSize.min, children: [
-          ReText(hallFloorName(floor), key: const ValueKey('desk-floor'), fontSize: 11.5, fontWeight: 1000, color: fg),
-          ReText('، امروز ${hallClock(today)}', fontSize: 11.5, fontWeight: 800, color: muted),
-        ]);
         lineEnd = hi == null
-            ? (floor.isRoof ? 'از این ساختمون جلو زدی!' : 'بالاترین سالن')
-            : '${((hi - today) / 60).ceil()} دقیقه تا ${hallFloorName(hall.floors[f + 1])}';
+            ? (floor.isRoof ? 'از این ساختمون جلو زدی!' : '${hallFloorName(floor)}، بالاترین سالن')
+            : '${hallFloorName(floor)}، ${((hi - today) / 60).ceil()} دقیقه تا ${hallFloorName(hall.floors[f + 1])}';
       } else {
-        progress = _timer.progress.clamp(0.0, 1.0);
-        lineStart = ReText('از ${_timer.totalSeconds ~/ 60} دقیقه', fontSize: 11.5, fontWeight: 800, color: muted);
         lineEnd = '';
       }
     }
@@ -796,8 +975,9 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
     if (hall == null) return const SizedBox.shrink();
     final fg = day ? AppColors.black1 : Colors.white;
     final f = hall.floors[hall.floorFor(_today)];
-    final live = hall.floors.fold<int>(0, (a, x) => a + x.studyingNow);
+    final crowd = hall.crowd, stat = hall.crowdStat;
     final others = math.max(0, f.people - 1);
+    final muted = day ? AppColors.gray : const Color(0xFF8B8FB8);
     return Material(
       color: day ? Colors.white : const Color(0xFF1A1D31),
       borderRadius: BorderRadius.circular(22),
@@ -841,30 +1021,49 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(children: [
-                      Container(width: 7, height: 7, decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle)),
-                      const SizedBox(width: 6),
+                      if (crowd.live) ...[
+                        Container(width: 7, height: 7, decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle)),
+                        const SizedBox(width: 6),
+                      ],
                       Expanded(
-                        child: ReText('$live نفر در ساختمان در حال مطالعه هستند',
+                        child: ReText(crowd.text,
                             key: const ValueKey('desk-studying-now'),
-                            fontSize: 12.5,
+                            fontSize: 13,
                             fontWeight: 900,
                             color: fg,
-                            maxLines: 2,
+                            maxLines: 1,
                             textAlign: TextAlign.right),
                       ),
                     ]),
                     const SizedBox(height: 2),
                     ReText(
-                      others == 0 ? 'فعلاً تنهایی توی ${hallFloorName(f)}' : '$others نفر دیگه امروز توی ${hallFloorName(f)} هستن',
+                      others == 0 ? 'فعلاً تنهایی توی ${hallFloorName(f)}' : '$others نفر دیگه هم توی ${hallFloorName(f)}',
                       fontSize: 11,
                       fontWeight: 700,
-                      color: day ? AppColors.gray : const Color(0xFF8B8FB8),
+                      color: muted,
+                      maxLines: 1,
                       textAlign: TextAlign.right,
                     ),
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, color: day ? AppColors.gray : const Color(0xFF8B8FB8)),
+              // The day's second number, in its own box instead of a long line.
+              if (stat != null) ...[
+                const SizedBox(width: 8),
+                Container(
+                  key: const ValueKey('desk-crowd-stat'),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: day ? AppColors.gray1 : Colors.white.withAlpha(16),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    ReText(stat.value, fontSize: 13, fontWeight: 1000, color: fg, maxLines: 1),
+                    ReText(stat.label, fontSize: 9.5, fontWeight: 800, color: muted, maxLines: 1),
+                  ]),
+                ),
+              ],
+              Icon(Icons.chevron_right_rounded, color: muted),
             ],
           ),
         ),
@@ -951,7 +1150,7 @@ String _roomSvg({required bool day, required bool rain}) {
 }
 
 /// The desk and what is on it; 390 × 372, drawn over you.
-String _deskSvg({required bool day, required bool phonesOnDesk, required HallPlant? plant, required bool thirsty}) {
+String _deskSvg({required bool day, required bool playing, required bool hungry}) {
   final g = StringBuffer('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 372">'
       '<defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C08B5C"/><stop offset="1" stop-color="#A57347"/></linearGradient>'
       '<linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7A5233"/><stop offset="1" stop-color="#5E3E27"/></linearGradient></defs>'
@@ -960,24 +1159,75 @@ String _deskSvg({required bool day, required bool phonesOnDesk, required HallPla
       // Books (today's tasks) with an orange bookmark.
       '<rect x="34" y="286" width="54" height="11" rx="2" fill="#3F5B4F"/><rect x="38" y="275" width="48" height="11" rx="2" fill="#C98B7A"/>'
       '<rect x="32" y="264" width="52" height="11" rx="2" fill="#2E3A59"/><path d="M72 264 v17 l4 -4 l4 4 v-17" fill="#F14922"/>');
-  if (phonesOnDesk) {
-    g.write('<path d="M120 298 C120 276 152 276 152 298" stroke="#3A3D52" stroke-width="4" fill="none"/>'
-        '<rect x="114" y="290" width="11" height="13" rx="5" fill="#E9E6EF"/><rect x="147" y="290" width="11" height="13" rx="5" fill="#E9E6EF"/>');
+  // The phone on its stand (the sounds). Its screen lights up while one plays.
+  g.write('<path d="M122 298 L126 288 H148 L152 298Z" fill="#3A3D52"/>'
+      '<rect x="125" y="247" width="24" height="42" rx="5" fill="#23232B"/>'
+      '<rect x="127.5" y="250" width="19" height="36" rx="3" fill="${playing ? '#F14922' : '#3A3D52'}"/>');
+  if (playing) {
+    g.write('<rect x="127.5" y="250" width="19" height="18" rx="3" fill="#FF8A5B"/>'
+        '<path d="M156 258 q5 6 0 12 M161 254 q8 10 0 20" stroke="#FFFFFF" stroke-opacity=".55" stroke-width="2" fill="none" stroke-linecap="round"/>');
   } else {
-    g.write('<path d="M118 298 h34" stroke="#ffffff" stroke-opacity=".2" stroke-width="2" stroke-dasharray="3 3"/>');
+    g.write('<path d="M134 263 v10 l8 -5Z" fill="#FFFFFF" fill-opacity=".55"/>');
   }
   // Tea glass (the break).
   g.write('<ellipse cx="276" cy="300" rx="17" ry="4" fill="#E9E6EF"/>'
       '<path d="M267 270 Q265 282 269 290 Q271 297 276 297 Q281 297 283 290 Q287 282 285 270 Z" fill="#ffffff" fill-opacity=".16" stroke="#ffffff" stroke-opacity=".45" stroke-width="1.2"/>'
       '<path d="M267.6 276 Q266.4 283 269.4 290 Q271 296 276 296 Q281 296 282.6 290 Q285.6 283 284.4 276 Z" fill="#B5431F" opacity=".9"/>');
-  // The plant (your streak).
-  final p = deskPlantSvg(plant, pot: false, viewBox: '-45 -100 90 110');
-  final inner = p.substring(p.indexOf('>') + 1, p.lastIndexOf('</svg>'));
-  g.write('<g transform="translate(345,280)">$inner</g>'
-      '<path d="M331 278 H359 L355 300 H335 Z" fill="#C46A45"/><rect x="329" y="275" width="32" height="6" rx="2" fill="#D47B55"/>');
-  if (thirsty) g.write('<circle cx="362" cy="268" r="9" fill="#4FA3E0"/><path d="M362 263 q-4 5 0 8 q4 -3 0 -8Z" fill="#fff"/>');
+  // The fishbowl: water and gravel behind the fish (the glass goes on top).
+  g.write('<ellipse cx="345" cy="298" rx="26" ry="4" fill="#000" fill-opacity=".18"/>'
+      '<path d="M324 236 C310 248 311 276 325 288 H365 C379 276 380 248 366 236Z" fill="#DFF6FB" fill-opacity=".28"/>'
+      '<path d="M316 246 H374 C378 258 377 276 365 288 H325 C313 276 312 258 316 246Z" fill="#5FC4E0" fill-opacity=".75"/>'
+      '<path d="M318 280 C330 276 360 279 372 276 C370 282 367 286 365 288 H325 C322 286 320 283 318 280Z" fill="#E9CF9B"/>'
+      '<ellipse cx="331" cy="282" rx="4" ry="2.6" fill="#8E9AAF"/><ellipse cx="360" cy="281" rx="5" ry="3" fill="#9AA4B8"/>'
+      '<path d="M336 282 C332 272 340 266 336 256 M340 282 C344 274 338 268 342 262" stroke="#3FA66B" stroke-width="2.6" fill="none" stroke-linecap="round"/>');
+  if (hungry) g.write('<circle cx="374" cy="232" r="8" fill="#F2A33A"/><path d="M371 230 h1.6 M374 233 h1.6 M376 229 h1.6" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>');
   g.write('<rect x="170" y="346" width="50" height="6" rx="3" fill="#4E3320"/></svg>');
   return g.toString();
+}
+
+/// The open book in front of you while the timer runs (92×44 box).
+const _bookSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 92 44">'
+    '<ellipse cx="46" cy="40" rx="42" ry="3.6" fill="#000" fill-opacity=".18"/>'
+    '<path d="M3 38 L10 8 Q28 3 46 8 Q64 3 82 8 L89 38 Q67 33 46 39 Q25 33 3 38Z" fill="#2E3A59"/>'
+    '<path d="M7 35 L13 9 Q30 5 46 10 V37 Q27 31 7 35Z" fill="#FBF6EC"/>'
+    '<path d="M85 35 L79 9 Q62 5 46 10 V37 Q65 31 85 35Z" fill="#F4EEE2"/>'
+    '<path d="M16 15 Q29 12 42 15 M15 20 Q28 17 42 20 M14 25 Q27 22 42 25 M13 30 Q25 27 37 30" stroke="#B9B2A4" stroke-width="1.3" fill="none" stroke-linecap="round"/>'
+    '<path d="M50 15 Q63 12 76 15 M50 20 Q64 17 77 20 M50 25 Q64 22 78 25" stroke="#B9B2A4" stroke-width="1.3" fill="none" stroke-linecap="round"/>'
+    '<path d="M52 29 Q60 27 66 29" stroke="#F14922" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-opacity=".75"/>'
+    '<path d="M46 10 V37" stroke="#D9D0C0" stroke-width="1.2"/></svg>';
+
+/// A page halfway through turning, hinged on its left edge (the spine).
+const _bookPageSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 42 32">'
+    '<path d="M0 4 Q17 -1 33 3 L39 29 Q20 25 0 31Z" fill="#FFFDF7" stroke="#D9D0C0" stroke-width="1"/>'
+    '<path d="M5 10 Q17 7 30 10 M5 15 Q18 12 31 15 M5 20 Q18 17 32 20" stroke="#C9C2B4" stroke-width="1.2" fill="none" stroke-linecap="round"/></svg>';
+
+/// The fishbowl's glass, over the fish.
+const _bowlGlassSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 372">'
+    '<path d="M324 236 C310 248 311 276 325 288 H365 C379 276 380 248 366 236" fill="none" stroke="#CFEFF7" stroke-opacity=".9" stroke-width="1.8"/>'
+    '<ellipse cx="345" cy="236" rx="21" ry="3.2" fill="none" stroke="#CFEFF7" stroke-opacity=".9" stroke-width="1.8"/>'
+    '<path d="M318 252 C316 262 317 270 320 276" stroke="#fff" stroke-opacity=".6" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>';
+
+/// Equaliser bars on the desk phone while a sound plays; [t] runs 0 to 1.
+class _PhoneBarsPainter extends CustomPainter {
+  _PhoneBarsPainter(this.t);
+  final double t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = Colors.white.withAlpha(230);
+    const bars = 4;
+    final w = size.width / (bars * 2 + 1);
+    for (var i = 0; i < bars; i++) {
+      final h = size.height * (.22 + .3 * (1 + math.sin((t * 4 + i * .27) * 2 * math.pi)) / 2);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(w * (1 + i * 2), size.height * .92 - h, w, h), Radius.circular(w / 2)),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PhoneBarsPainter old) => old.t != t;
 }
 
 /// Rain seen through the window, drawn from a 60-second clock so the loop

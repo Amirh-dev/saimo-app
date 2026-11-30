@@ -17,7 +17,9 @@ Map<String, dynamic> _hallJson({
   int today = (4 * 60 + 10) * 60,
   int yesterday = 3 * 3600,
   bool studying = false,
+  bool together = false,
 }) {
+  if (together) return _quietJson(today: today, studying: studying);
   final bands = {
     'UNDER_4_HOURS': [0, 60, 120, 180, 240],
     'BETWEEN_4_AND_7': [0, 120, 180, 240, 300, 360, 420, 480],
@@ -43,6 +45,33 @@ Map<String, dynamic> _hallJson({
         {'studyTime': 'UNDER_4_HOURS', 'people': 5120},
         {'studyTime': 'BETWEEN_4_AND_7', 'people': 2604},
         {'studyTime': 'OVER_7_HOURS', 'people': 704},
+      ],
+    },
+  };
+}
+
+/// A quiet day in the shared building: few people, most of them gone home.
+Map<String, dynamic> _quietJson({int today = (4 * 60 + 10) * 60, bool studying = false}) {
+  const bands = [0, 60, 120, 240, 360, 480, 840];
+  const people = [5, 4, 3, 2, 1, 1], live = [1, 0, 1, 0, 0, 0];
+  const seconds = [
+    [1200, 2700, 1500, 3000, 900],
+    [6000, 4500, 5100, 4200],
+    [600, 10800, 9000],
+    [16200],
+    [23400],
+    [32400],
+  ];
+  final hall = _hallJson(today: today, studying: studying)['studyHall'] as Map<String, dynamic>;
+  return {
+    'studyHall': {
+      ...hall,
+      'together': true,
+      'todayPeople': 16,
+      'todayTotalSeconds': 41 * 3600,
+      'floors': [
+        for (var i = 0; i < 6; i++)
+          {'index': i, 'isRoof': false, 'fromMinutes': bands[i], 'toMinutes': bands[i + 1], 'people': people[i], 'studyingNow': live[i], 'seconds': seconds[i]},
       ],
     },
   };
@@ -78,11 +107,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('hall-floor')), findsOneWidget);
     expect(find.text('سالن ۴'), findsWidgets);
-    expect(find.text('۴ تا ۵ ساعت'), findsOneWidget);
+    expect(find.text('۴ تا ۵ ساعت مطالعه'), findsWidgets);
     expect(find.text('۵۰ دقیقه تا سالن ۵'), findsOneWidget);
     expect(find.text('دیروز: سالن ۳'), findsOneWidget);
     expect(find.text('ساختمان طلا'), findsWidgets);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a lively building says how many study right now', (tester) async {
+    final server = _Server(_hallJson());
+    await tester.pumpWidget(_app(StudyHallScreen(repository: server.repo)));
+    await tester.pumpAndSettle();
+    // 3+4+…+9 on the floors and 4 on the roof.
+    expect(find.text('۴۶ نفر الان دارن می‌خونن'), findsOneWidget);
+    expect(find.byKey(const ValueKey('hall-buildings')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a quiet day: one shared building, the day so far, hours on the windows of those who left', (tester) async {
+    final server = _Server(_hallJson(together: true));
+    await tester.pumpWidget(_app(StudyHallScreen(repository: server.repo)));
+    await tester.pumpAndSettle();
+    expect(find.text('سالن مطالعهٔ سایمو'), findsOneWidget);
+    expect(find.text('همه با هم، امروز تا ۵ صبح'), findsOneWidget);
+    // Two studying now is too thin to show; the day is not.
+    expect(find.text('امروز ۱۶ نفر اینجا خوندن'), findsOneWidget);
+    expect(find.text('۴۱ ساعت روی هم'), findsOneWidget);
+    expect(find.textContaining('الان دارن می‌خونن'), findsNothing);
+    // Nowhere to move to while everyone shares one building.
+    expect(find.byKey(const ValueKey('hall-buildings')), findsNothing);
+    expect(find.byKey(const ValueKey('hall-together-note')), findsOneWidget);
+    // Ground floor: one studying, four gone home with their hours.
+    expect(find.byKey(const ValueKey('hall-window-0-1')), findsOneWidget);
+    expect(find.text('۰:۴۵'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the first one of the day is told so', (tester) async {
+    final json = _hallJson(together: true);
+    (json['studyHall'] as Map<String, dynamic>)['todayPeople'] = 1;
+    (json['studyHall'] as Map<String, dynamic>)['todayTotalSeconds'] = 1500;
+    final hall = StudyHall.fromJson(json['studyHall'] as Map<String, dynamic>);
+    expect(hall.crowd, (text: 'اولین نفر امروزی', extra: '', live: false));
   });
 
   testWidgets('a running timer climbs to the next floor live', (tester) async {
@@ -99,7 +165,7 @@ void main() {
     expect(find.text('رفتی سالن ۵!'), findsOneWidget);
     await tester.pumpAndSettle();
     expect(find.text('سالن ۵'), findsWidgets);
-    expect(find.text('۵ تا ۶ ساعت'), findsOneWidget);
+    expect(find.text('۵ تا ۶ ساعت مطالعه'), findsWidgets);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));
   });
@@ -225,6 +291,21 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await tester.pump();
     await shoot('hall_building');
+
+    final quiet = _Server(_hallJson(together: true, today: 25 * 60));
+    await tester.pumpWidget(_app(StudyHallScreen(key: UniqueKey(), repository: quiet.repo)));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pump();
+    await shoot('hall_quiet');
+    final quietMid = _Server(_hallJson(together: true));
+    await tester.pumpWidget(_app(StudyHallScreen(key: UniqueKey(), repository: quietMid.repo)));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pump();
+    await shoot('hall_quiet_mid');
+    await tester.pumpWidget(_app(StudyHallScreen(key: UniqueKey(), repository: server.repo)));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('hall-buildings')));
     await tester.pumpAndSettle();

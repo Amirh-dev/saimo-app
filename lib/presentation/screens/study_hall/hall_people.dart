@@ -326,11 +326,11 @@ class _FloorSheetState extends State<_FloorSheet> {
       Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          ReText(hall.building.title, fontSize: 18, fontWeight: 1000, color: AppColors.black1),
+          ReText(hall.title, fontSize: 18, fontWeight: 1000, color: AppColors.black1),
           const SizedBox(width: 6),
           Padding(
             padding: const EdgeInsets.only(bottom: 2),
-            child: ReText('${hall.building.range} در روز', fontSize: 11.5, fontWeight: 700, color: AppColors.gray),
+            child: ReText(hall.scope, fontSize: 11.5, fontWeight: 700, color: AppColors.gray),
           ),
         ],
       ),

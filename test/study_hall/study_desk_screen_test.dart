@@ -21,6 +21,7 @@ import 'package:simo_learn/presentation/screens/tasks/task_timer_service.dart';
 import 'package:simo_learn/presentation/screens/tasks/tasks_api.dart';
 
 import '../tasks/support/app_fonts.dart';
+import 'aquarium_fixture.dart';
 
 class _FakeTimerRepository extends TaskTimerRepository {
   _FakeTimerRepository(super.graphQLRepository);
@@ -86,8 +87,11 @@ Map<String, dynamic> _task({
       'status': status,
     };
 
-Map<String, dynamic> _hall({int today = (4 * 60 + 10) * 60, int total = 48 * 3600}) => {
+/// [quiet]: few people, so the card shows the day's totals instead of the
+/// live count.
+Map<String, dynamic> _hall({int today = (4 * 60 + 10) * 60, int total = 48 * 3600, bool quiet = false}) => {
       'studyHall': {
+        if (quiet) ...{'together': true, 'todayPeople': 10, 'todayTotalSeconds': 24 * 3600 + 20 * 60},
         'building': 'BETWEEN_4_AND_7',
         'dayStartedAt': '2026-11-26T01:30:00Z',
         'dayEndsAt': '2026-11-27T01:30:00Z',
@@ -97,7 +101,7 @@ Map<String, dynamic> _hall({int today = (4 * 60 + 10) * 60, int total = 48 * 360
         'capSeconds': 14 * 3600,
         'floors': [
           for (final (i, from, to) in const [(0, 0, 120), (1, 120, 180), (2, 180, 240), (3, 240, 300), (4, 300, 360), (5, 360, 420), (6, 420, 480)])
-            {'index': i, 'isRoof': false, 'fromMinutes': from, 'toMinutes': to, 'people': 20 + i, 'studyingNow': 5},
+            {'index': i, 'isRoof': false, 'fromMinutes': from, 'toMinutes': to, 'people': quiet ? 2 + i % 3 : 20 + i, 'studyingNow': quiet && i > 0 ? 0 : 5 - (quiet ? 4 : 0)},
           {'index': 7, 'isRoof': true, 'fromMinutes': 480, 'toMinutes': null, 'people': 4, 'studyingNow': 1},
         ],
         'buildings': [
@@ -129,11 +133,21 @@ void main() {
   tearDown(() {
     HallAvatarStore.instance.reset();
     StudyHallRepository.cached = null;
+    StudyHallRepository.aquariumCache = null;
   });
   final saved = <String>[];
   var today = (4 * 60 + 10) * 60;
+  var quietHall = false;
   var total = 48 * 3600;
+  var aquarium = aquariumJson();
+  final picked = <String>[];
   final hallRepo = StudyHallRepository.withRequest(({required String query, Map<String, dynamic> variables = const {}, bool requiresAuth = true}) async {
+    if (query.contains('pickHallFish')) {
+      picked.add(variables['kind'] as String);
+      aquarium = aquariumJson(current: variables['kind'] as String, day: 0, fedToday: false);
+      return {'pickHallFish': aquarium};
+    }
+    if (query.contains('hallAquarium')) return {'hallAquarium': aquarium};
     if (query.contains('setHallAvatar')) {
       saved.add(variables['avatar'] as String);
       return {'setHallAvatar': true};
@@ -146,7 +160,7 @@ void main() {
         ],
       };
     }
-    return _hall(today: today, total: total);
+    return _hall(today: today, total: total, quiet: quietHall);
   });
 
   Future<(_FakeTimerRepository, HallSoundMixer, _FakeTasks)> open(WidgetTester tester,
@@ -241,22 +255,35 @@ void main() {
     await close(tester);
   });
 
-  testWidgets('the card shows the سالن, the way up and the building', (tester) async {
+  testWidgets('a quiet hall shows the day so far, its hours in a box of their own', (tester) async {
+    quietHall = true;
+    addTearDown(() => quietHall = false);
     await open(tester, saver: true);
-    expect(find.text('سالن ۴'), findsOneWidget);
-    expect(find.text('۵۰ دقیقه تا سالن ۵'), findsOneWidget);
-    // 5 studying on each of seven سالن plus one on the roof.
-    expect(find.text('۳۶ نفر در ساختمان در حال مطالعه هستند'), findsOneWidget);
-    expect(find.text('۲۲ نفر دیگه امروز توی سالن ۴ هستن'), findsOneWidget);
+    expect(find.text('امروز ۱۰ نفر اینجا خوندن'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('desk-crowd-stat')), matching: find.text('۲۴ ساعت')), findsOneWidget);
+    expect(find.text('روی هم'), findsOneWidget);
     await close(tester);
   });
 
-  testWidgets('the headphones open the sounds', (tester) async {
+  testWidgets('the card shows the سالن, the way up and the building', (tester) async {
     await open(tester, saver: true);
+    expect(find.text('سالن ۴، ۵۰ دقیقه تا سالن ۵'), findsOneWidget);
+    // 5 studying on each of seven سالن plus one on the roof.
+    expect(find.text('۳۶ نفر الان دارن می‌خونن'), findsOneWidget);
+    expect(find.text('۲۲ نفر دیگه هم توی سالن ۴'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('the phone opens the sounds and plays them on its screen', (tester) async {
+    await open(tester, saver: true);
+    expect(find.byKey(const ValueKey('desk-phone-playing')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('desk-obj-sound')));
     await settle(tester);
     expect(find.text('صداها'), findsOneWidget);
     expect(find.text('بارون'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('hall-sound-switch-rain')));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('desk-phone-playing')), findsOneWidget);
     await close(tester);
   });
 
@@ -299,14 +326,83 @@ void main() {
     await close(tester);
   });
 
-  testWidgets('the plant counts leaves by سالن', (tester) async {
+  testWidgets('the bowl holds the growing fish and opens the aquarium', (tester) async {
+    aquarium = aquariumJson();
     await open(tester, saver: true);
-    await tester.tap(find.byKey(const ValueKey('desk-obj-plant')));
     await settle(tester);
-    // Yesterday 3 h (+2), three days ago 2:30 (+1), today 4:10 (+3).
-    expect(find.text('۶ برگ'), findsOneWidget);
-    expect(find.text('امروز آب خورد'), findsOneWidget);
+    // Day 5, and today already reached the goal: day 6.
+    expect(find.byKey(const ValueKey('desk-fish-6')), findsOneWidget);
+    expect(find.text('آکواریوم'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('desk-obj-bowl')));
+    await settle(tester);
+    expect(find.text('آکواریوم من'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('aq-current')), matching: find.text('بتا')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('aq-stage')), matching: find.text('کوچولو')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('aq-day-count')), matching: find.text('۶')), findsOneWidget);
+    expect(find.text('۱ روز تا نوجوون'), findsOneWidget);
     await close(tester);
+  });
+
+  testWidgets('a running timer puts an open book in front of you', (tester) async {
+    await open(tester, saver: true);
+    expect(find.byKey(const ValueKey('desk-book')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('desk-toggle')));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('desk-book')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('desk-toggle')));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('desk-book')), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('a fish left hungry shrinks, and the desk says so once', (tester) async {
+    aquarium = aquariumJson(day: 5, fedToday: false, todaySeconds: 0, lastChange: -2, countedUntil: '2026-11-27T01:30:00Z');
+    today = 0;
+    await open(tester, saver: true);
+    await settle(tester);
+    expect(find.text('ماهیت ۲ روز کوچیک‌تر شد، چون به هدف درس نرسیدی.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('desk-fish-5')), findsOneWidget);
+    await close(tester);
+    today = (4 * 60 + 10) * 60;
+  });
+
+  testWidgets('studying up to the goal feeds the fish live', (tester) async {
+    aquarium = aquariumJson(day: 6, fedToday: false, todaySeconds: 3600 + 59 * 60, goalSeconds: 2 * 3600);
+    today = 3600 + 59 * 60;
+    await open(tester, saver: true);
+    await settle(tester);
+    expect(find.byKey(const ValueKey('desk-fish-6')), findsOneWidget);
+    // The next refresh says today passed 2:00.
+    today = 2 * 3600 + 60;
+    await tester.pump(const Duration(seconds: 61));
+    await settle(tester);
+    expect(find.text('ماهیت نوجوون شد!'), findsOneWidget);
+    expect(find.byKey(const ValueKey('desk-fish-7')), findsOneWidget);
+    await close(tester);
+    today = (4 * 60 + 10) * 60;
+  });
+
+  testWidgets('an empty bowl asks for a fish; you pick which egg', (tester) async {
+    picked.clear();
+    aquarium = aquariumJson(current: null, day: 0, countedUntil: '2026-11-28T01:30:00Z');
+    await open(tester, saver: true);
+    await settle(tester);
+    expect(find.text('یه ماهی برای تُنگت انتخاب کن'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('desk-obj-bowl')));
+    await settle(tester);
+    expect(find.text('یه ماهی برای تُنگت'), findsOneWidget);
+    // The koi opens only after the betta.
+    expect(find.text('بعد از بتا'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('aq-kind-angel')));
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('aq-pick-go')));
+    await settle(tester);
+    expect(picked, ['angel']);
+    expect(find.text('یه ماهی برای تُنگت انتخاب کن'), findsNothing);
+    // Today's 4:10 already passed the goal, so the new egg counts today.
+    expect(find.byKey(const ValueKey('desk-fish-1')), findsOneWidget);
+    await close(tester);
+    aquarium = aquariumJson();
   });
 
   testWidgets('the wardrobe saves free items and only tries locked ones on', (tester) async {
@@ -317,8 +413,15 @@ void main() {
     expect(find.text('کمد موچی'), findsOneWidget);
     expect(find.text('تا الان ۴۸ ساعت خوندی'), findsOneWidget);
     // Job outfits need 70 hours: try one on, saving is not offered.
+    await tester.ensureVisible(find.byKey(const ValueKey('wardrobe-tab-outfit')));
     await tester.tap(find.byKey(const ValueKey('wardrobe-tab-outfit')));
     await settle(tester);
+    // Yours first (artist: 40 h of 48), then locked by hours: ninja 50 ... gown 100.
+    double y(String id) => tester.getTopLeft(find.byKey(ValueKey('wardrobe-item-outfit-$id'))).dy;
+    expect(y('artist'), lessThanOrEqualTo(y('ninja')));
+    expect(y('ninja'), lessThan(y('doctor')));
+    expect(y('doctor'), lessThan(y('gown')));
+    expect(y('denim'), lessThan(y('doctor')));
     await tester.ensureVisible(find.byKey(const ValueKey('wardrobe-item-outfit-lawyer')));
     await tester.tap(find.byKey(const ValueKey('wardrobe-item-outfit-lawyer')));
     await settle(tester);
@@ -332,10 +435,12 @@ void main() {
     // Free and unlocked (beanie: 5 h) items save.
     await tester.ensureVisible(find.byKey(const ValueKey('wardrobe-item-outfit-sweater')));
     await tester.tap(find.byKey(const ValueKey('wardrobe-item-outfit-sweater')));
+    await tester.ensureVisible(find.byKey(const ValueKey('wardrobe-tab-acc')));
     await tester.tap(find.byKey(const ValueKey('wardrobe-tab-acc')));
     await settle(tester);
     await tester.ensureVisible(find.byKey(const ValueKey('wardrobe-item-acc-beanie')));
     await tester.tap(find.byKey(const ValueKey('wardrobe-item-acc-beanie')));
+    await tester.ensureVisible(find.byKey(const ValueKey('wardrobe-tab-hair')));
     await tester.tap(find.byKey(const ValueKey('wardrobe-tab-hair')));
     await settle(tester);
     await tester.ensureVisible(find.byKey(const ValueKey('wardrobe-face-moustache')));
@@ -357,6 +462,7 @@ void main() {
     final (fake, _, _) = await open(tester, saver: true);
     await tester.tap(find.byKey(const ValueKey('desk-obj-mirror')));
     await settle(tester);
+    await tester.ensureVisible(find.byKey(const ValueKey('wardrobe-tab-outfit')));
     await tester.tap(find.byKey(const ValueKey('wardrobe-tab-outfit')));
     await settle(tester);
     await tester.ensureVisible(find.byKey(const ValueKey('wardrobe-item-outfit-poet')));
@@ -398,7 +504,7 @@ void main() {
     today = 5 * 3600 - 1;
     addTearDown(() => today = (4 * 60 + 10) * 60);
     await open(tester, saver: true, elapsed: 60);
-    expect(find.text('سالن ۴'), findsOneWidget);
+    expect(find.text('سالن ۴، ۱ دقیقه تا سالن ۵'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('desk-toggle')));
     await tester.pump(const Duration(milliseconds: 100));
     // The timer counts real seconds.
@@ -450,6 +556,27 @@ void main() {
       await settle(tester);
     }
 
+    aquarium = aquariumJson(current: null, countedUntil: '2026-11-29T01:30:00Z');
+    await open(tester, saver: true, clock: _day);
+    await settle(tester);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await settle(tester);
+    await shoot('desk2_empty_bowl');
+    timer.clear();
+    quietHall = true;
+    await tester.pumpWidget(const SizedBox());
+    StudyHallRepository.cached = null;
+    await open(tester, saver: true);
+    await settle(tester);
+    await shoot('desk2_quiet_card');
+    quietHall = false;
+    timer.clear();
+    await tester.pumpWidget(const SizedBox());
+    StudyHallRepository.cached = null;
+    aquarium = aquariumJson();
+    StudyHallRepository.aquariumCache = null;
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
     var (_, mixer, _) = await open(tester, elapsed: 18 * 60);
     await tester.pump(const Duration(milliseconds: 700));
     await shoot('desk2_camera');
@@ -457,35 +584,76 @@ void main() {
     await mixer.toggle(hallSounds.firstWhere((s) => s.id == 'rain'));
     await tester.tap(find.byKey(const ValueKey('desk-toggle')));
     await settle(tester);
+    // The book's SVG decodes off the frame; let it land.
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 400)));
+    await settle(tester);
     await shoot('desk2_night_running');
     await tester.tap(find.byKey(const ValueKey('desk-obj-tasks')));
     await settle(tester);
     await shoot('desk2_tasks');
     await dismiss();
-    await tester.tap(find.byKey(const ValueKey('desk-obj-plant')));
+    await tester.tap(find.byKey(const ValueKey('desk-obj-bowl')));
     await settle(tester);
-    await shoot('desk2_plant');
-    await dismiss();
+    await shoot('desk2_aquarium');
+    // The aquarium is a page: go back to the desk.
+    await tester.tap(find.byKey(const ValueKey('aq-back')));
+    await settle(tester);
     await tester.tap(find.byKey(const ValueKey('desk-me')));
     await settle(tester);
     await shoot('wardrobe_1_hair');
+    await tester.ensureVisible(find.byKey(const ValueKey('wardrobe-tab-outfit')));
     await tester.tap(find.byKey(const ValueKey('wardrobe-tab-outfit')));
     await settle(tester);
     await shoot('wardrobe_2_outfit');
+    await tester.ensureVisible(find.byKey(const ValueKey('wardrobe-item-outfit-engineer')));
+    await settle(tester);
     await tester.tap(find.byKey(const ValueKey('wardrobe-item-outfit-engineer')));
     await settle(tester);
     await shoot('wardrobe_3_tryon');
     await tester.tap(find.byKey(const ValueKey('wardrobe-undo')));
+    await tester.ensureVisible(find.byKey(const ValueKey('wardrobe-tab-acc')));
     await tester.tap(find.byKey(const ValueKey('wardrobe-tab-acc')));
     await settle(tester);
     await shoot('wardrobe_4_acc');
+    await tester.ensureVisible(find.byKey(const ValueKey('wardrobe-tab-tattoo')));
     await tester.tap(find.byKey(const ValueKey('wardrobe-tab-tattoo')));
     await settle(tester);
     await tester.tap(find.byKey(const ValueKey('wardrobe-item-tattoo-heart')));
     await settle(tester);
     await shoot('wardrobe_5_tattoo');
-    await tester.tap(find.byKey(const ValueKey('wardrobe-close')));
+    Future<void> pick(String tab, String item) async {
+      await tester.ensureVisible(find.byKey(ValueKey('wardrobe-tab-$tab')));
+      await tester.tap(find.byKey(ValueKey('wardrobe-tab-$tab')));
+      await settle(tester);
+      await tester.ensureVisible(find.byKey(ValueKey('wardrobe-item-$tab-$item')));
+      await tester.tap(find.byKey(ValueKey('wardrobe-item-$tab-$item')));
+      await settle(tester);
+    }
+
+    await pick('hair', 'buns');
+    await tester.ensureVisible(find.byKey(const ValueKey('wardrobe-hair-color-5')));
+    await tester.tap(find.byKey(const ValueKey('wardrobe-hair-color-5')));
     await settle(tester);
+    await shoot('wardrobe_8_haircolor');
+    await pick('hat', 'flowers');
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 800));
+    await settle(tester);
+    await shoot('wardrobe_9_hat');
+    await pick('wrist', 'evileye');
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 800));
+    await settle(tester);
+    await shoot('wardrobe_10_wrist');
+    await pick('hat', 'viking');
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 800));
+    await settle(tester);
+    await shoot('wardrobe_11_locked_hat');
+    await tester.tap(find.byKey(const ValueKey('wardrobe-undo')));
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('wardrobe-save')));
+    await settle(tester);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 400)));
+    await settle(tester);
+    await shoot('desk2_new_look');
     await tester.tap(find.byKey(const ValueKey('desk-obj-break')));
     await settle(tester);
     await tester.tap(find.byKey(const ValueKey('desk-break-start')));

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:simo_learn/features/study_hall/hall_aquarium.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar.dart';
 import 'package:simo_learn/features/study_hall/hall_mochi.dart';
 
@@ -45,7 +46,12 @@ class HallFloor {
     required this.toMinutes,
     required this.people,
     required this.studyingNow,
+    this.seconds = const [],
   });
+
+  /// Today's study of up to 10 people here (you left out), those studying
+  /// now first. No names: the windows show them.
+  final List<int> seconds;
 
   final int index;
   final bool isRoof;
@@ -63,6 +69,7 @@ class HallFloor {
         toMinutes: (json['toMinutes'] as num?)?.toInt(),
         people: (json['people'] as num?)?.toInt() ?? 0,
         studyingNow: (json['studyingNow'] as num?)?.toInt() ?? 0,
+        seconds: [for (final v in (json['seconds'] as List? ?? const [])) (v as num).toInt()],
       );
 
   bool get isGround => index == 0 && !isRoof;
@@ -119,7 +126,26 @@ class StudyHall {
     this.bestDaySeconds = 0,
     this.recentDays = const [],
     this.totalSeconds = 0,
+    this.together = false,
+    this.todayPeople = 0,
+    this.todayTotalSeconds = 0,
   });
+
+  /// One shared building for everyone while the hall is quiet: [floors] and
+  /// [neighbors] then count every building. [building] stays your profile's
+  /// (the plant still goes by it).
+  final bool together;
+
+  /// People in this building (everyone when [together]) who studied today,
+  /// you included.
+  final int todayPeople;
+
+  /// Their study today added up.
+  final int todayTotalSeconds;
+
+  /// Below this many, «studying right now» is too thin to show; the day's
+  /// totals stand in for it.
+  static const liveShownFrom = 5;
 
   /// All study since joining (each day capped); unlocks wardrobe items.
   final int totalSeconds;
@@ -153,6 +179,37 @@ class StudyHall {
 
   bool get hasRoof => floors.isNotEmpty && floors.last.isRoof;
 
+  /// The building's name on screen.
+  String get title => together ? 'سالن مطالعهٔ سایمو' : building.title;
+
+  /// Who is in it: everyone, or your building's hours.
+  String get scope => together ? 'همه با هم' : '${building.range} در روز';
+
+  /// People with a timer running now in this building.
+  int get studyingHere => floors.fold<int>(0, (a, f) => a + f.studyingNow);
+
+  /// The line about today's crowd: right now when that is lively, else the
+  /// day so far (every number real). [live] is whether it is the live one.
+  ({String text, String extra, bool live}) get crowd {
+    if (studyingHere >= liveShownFrom) {
+      return (text: '$studyingHere نفر الان دارن می‌خونن', extra: todayPeople > studyingHere ? 'امروز $todayPeople نفر' : '', live: true);
+    }
+    final h = todayTotalSeconds ~/ 3600;
+    final extra = h >= 1 ? '$h ساعت روی هم' : '';
+    if (todayPeople <= 1) return (text: 'اولین نفر امروزی', extra: extra, live: false);
+    return (text: 'امروز $todayPeople نفر اینجا خوندن', extra: extra, live: false);
+  }
+
+  /// The second number of [crowd] on its own, for a small box beside it:
+  /// today's people while the live count shows, else today's hours together.
+  ({String value, String label})? get crowdStat {
+    if (studyingHere >= liveShownFrom) {
+      return todayPeople > studyingHere ? (value: '$todayPeople نفر', label: 'امروز') : null;
+    }
+    final h = todayTotalSeconds ~/ 3600;
+    return h >= 1 ? (value: '$h ساعت', label: 'روی هم') : null;
+  }
+
   /// Where [seconds] of study puts you in this building. The last band of
   /// the top building ends at the cap and stays the top floor past it.
   int floorFor(int seconds) {
@@ -182,6 +239,9 @@ class StudyHall {
         myAvatar: hallAvatarFromString(json['myAvatar'] as String?),
         bestDaySeconds: (json['bestDaySeconds'] as num?)?.toInt() ?? 0,
         totalSeconds: (json['totalSeconds'] as num?)?.toInt() ?? 0,
+        together: json['together'] == true,
+        todayPeople: (json['todayPeople'] as num?)?.toInt() ?? 0,
+        todayTotalSeconds: (json['todayTotalSeconds'] as num?)?.toInt() ?? 0,
         recentDays: [for (final d in (json['recentDays'] as List? ?? const [])) (d as num).toInt()],
         buildingPeople: {
           for (final b in (json['buildings'] as List? ?? const []))
@@ -206,11 +266,11 @@ class StudyHallRepository {
 
   static const _query = r'''
 query StudyHall {
-  studyHall {
+  studyHall(allowTogether: true) {
     building dayStartedAt dayEndsAt todaySeconds yesterdaySeconds studyingNow capSeconds
-    floors { index isRoof fromMinutes toMinutes people studyingNow }
+    floors { index isRoof fromMinutes toMinutes people studyingNow seconds }
     buildings { studyTime people }
-    studyingNowTotal myAvatar bestDaySeconds recentDays totalSeconds
+    studyingNowTotal myAvatar bestDaySeconds recentDays totalSeconds together todayPeople todayTotalSeconds
     neighbors { userID name avatar todaySeconds studyingNow }
   }
 }
@@ -218,7 +278,7 @@ query StudyHall {
 
   static const _floor = r'''
 query StudyHallFloor($floor: Int!) {
-  studyHallFloor(floor: $floor) { userID name avatar todaySeconds studyingNow }
+  studyHallFloor(floor: $floor, allowTogether: true) { userID name avatar todaySeconds studyingNow }
 }
 ''';
 
@@ -300,45 +360,41 @@ mutation MoveStudyHallBuilding($input: UpdateProfileInput!) {
     await _request(query: _saveAvatar, variables: {'avatar': jsonEncode(avatar.toJson())});
   }
 
+  static const _aquariumFields = r'''
+    kinds { id name rarity days unlocked svg } current day fedToday goalSeconds todaySeconds reserve lastChange countedUntil
+    fish { id kind name completedAt }''';
+
+  /// The fishbowl and the aquarium; the server counts the days since the
+  /// last visit first.
+  Future<HallAquarium> loadAquarium() async {
+    final data = await _request(query: 'query HallAquarium { hallAquarium { $_aquariumFields } }');
+    return aquariumCache = HallAquarium.fromJson(data['hallAquarium'] as Map<String, dynamic>);
+  }
+
+  /// Starts an egg of [kind] once the last fish finished.
+  Future<HallAquarium> pickFish(String kind) async {
+    final data = await _request(
+      query: 'mutation PickHallFish(\$kind: String!) { pickHallFish(kind: \$kind) { $_aquariumFields } }',
+      variables: {'kind': kind},
+    );
+    return aquariumCache = HallAquarium.fromJson(data['pickHallFish'] as Map<String, dynamic>);
+  }
+
+  /// Names one of your fish ('' removes the name).
+  Future<void> nameFish(String id, String name) async {
+    await _request(
+      query: r'mutation NameHallFish($id: ID!, $name: String!) { nameHallFish(id: $id, name: $name) { id name } }',
+      variables: {'id': id, 'name': name},
+    );
+  }
+
+  /// The last aquarium answer, so screens open at once.
+  static HallAquarium? aquariumCache;
+
   /// Moving building is the same as changing the profile's study time.
   Future<void> move(HallBuilding to) async {
     await _request(query: _move, variables: {
       'input': {'studyTime': to.apiValue},
     });
   }
-}
-
-/// The desk plant. A day waters it when you reach the second سالن of your
-/// building (1 h in silver, 2 h in gold, 4 h in diamond); every سالن above
-/// that adds one more leaf. It looks at the last 30 days plus today, wilts
-/// after a dry yesterday, and flowers at [flowerAt] leaves.
-class HallPlant {
-  const HallPlant({required this.days, required this.today, required this.waterSeconds});
-
-  /// Leaves earned on each of the 30 days before today, oldest first.
-  final List<int> days;
-
-  /// Leaves earned so far today.
-  final int today;
-
-  /// Study that waters the plant today.
-  final int waterSeconds;
-
-  static const flowerAt = 20;
-
-  factory HallPlant.of(StudyHall hall, int todaySeconds) {
-    int leaves(int seconds) => hall.floorFor(seconds);
-    return HallPlant(
-      days: [for (final d in hall.recentDays) leaves(d)],
-      today: leaves(todaySeconds),
-      waterSeconds: hall.floors.length > 1 ? hall.floors[1].fromMinutes * 60 : 3600,
-    );
-  }
-
-  int get leaves => days.fold(0, (a, b) => a + b) + today;
-  bool get wateredToday => today > 0;
-
-  /// Yesterday stayed dry and today has not watered it yet.
-  bool get wilting => !wateredToday && (days.isEmpty || days.last == 0);
-  bool get flowering => leaves >= flowerAt && !wilting;
 }

@@ -19,8 +19,9 @@ void main() {
   });
 
   test('unknown items from a newer app fall back', () {
-    final m = HallMochi.fromJson({'color': 99, 'hair': 'mohawk', 'outfit': 'astronaut', 'face': ['beard', 'horns']});
+    final m = HallMochi.fromJson({'color': 99, 'hair': 'robot', 'outfit': 'cape', 'hat': 'tiara', 'hairColor': 99, 'face': ['beard', 'horns']});
     expect((m.color, m.hair, m.outfit, m.acc), (hallMochiColors.length - 1, 'quiff', 'hoodie', 'phones'));
+    expect((m.hat, m.wrist, m.hairColor), ('none', 'none', hallMochiHairColors.length - 1));
     expect(m.face, {'beard'});
   });
 
@@ -61,7 +62,7 @@ void main() {
 
   test('the first batch is the backend copy and keeps the 70-hour jobs', () {
     expect(hallCatalog.version, 'bundled');
-    expect([for (final s in HallSlot.values) hallWardrobe[s]!.length], [7, 7, 8, 6]);
+    expect([for (final s in HallSlot.values) hallWardrobe[s]!.length], [18, 21, 17, 15, 13, 16]);
     expect(hallItem(HallSlot.acc, 'goldphones')!.phones, isTrue);
   });
 
@@ -118,6 +119,31 @@ void main() {
       expect(hallMochiSvg(m, phones: true), isNot(contains('#F14922')));
       expect(hallMochiSvg(const HallMochi(acc: 'beanie'), phones: true), contains('#F14922'));
     });
+  });
+
+  test('hair colour paints hair, moustache and beard, not the rest', () {
+    const look = HallMochi(hair: 'afro', hat: 'crown', face: {'moustache'}, hairColor: 5);
+    final svg = hallMochiSvg(look);
+    expect(svg, contains(hallMochiHairColors[5]));
+    expect(svg, isNot(contains(hallMochiHairColors[0])));
+    // The default colour leaves the drawing as it is in the list.
+    expect(hallMochiSvg(look.copyWith(hairColor: 0)), contains(hallMochiHairColors[0]));
+  });
+
+  test('new parts survive a round trip and draw over the old ones', () {
+    const look = HallMochi(hat: 'wizard', wrist: 'evileye', hairColor: 3);
+    expect(HallMochi.fromJson(jsonDecode(jsonEncode(look.toJson())) as Map<String, dynamic>), look);
+    final svg = hallMochiElements(look);
+    final hat = hallItem(HallSlot.hat, 'wizard')!.top, wrist = hallItem(HallSlot.wrist, 'evileye')!.top;
+    expect(svg.indexOf(wrist), greaterThan(svg.indexOf(hat)));
+  });
+
+  test('a server from before hats and wrists still parses', () {
+    final old = [
+      for (final s in const ['hair', 'outfit', 'acc', 'tattoo']) {'slot': s, 'id': 'none', 'name': 'x'},
+    ];
+    final c = HallCatalog.parse('old', old);
+    expect([for (final s in const [HallSlot.hat, HallSlot.wrist]) c.slots[s]!.single.id], ['none', 'none']);
   });
 }
 
