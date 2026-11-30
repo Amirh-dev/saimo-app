@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<style>
+@font-face { font-family: X; src: url('../../../website/static/fonts/IRANSansXVF.ttf'); font-weight: 100 1000; }
+* { box-sizing:border-box; margin:0; padding:0; }
+body { font-family:X; font-variation-settings:'DOTS' 4; color:#23232B; background:#fff; padding:36px; width:1400px; }
+h1 { font-size:26px; font-weight:1000; } .lead { font-size:14px; color:#777; font-weight:600; margin-top:6px; line-height:1.8; }
+h2 { font-size:18px; font-weight:1000; margin-top:34px; }
+.phones { display:flex; gap:30px; margin-top:22px; }
+.col { width:390px; }
+.phone { width:390px; height:820px; border-radius:46px; border:10px solid #23232B; overflow:hidden; position:relative; background:#fff; }
+.cap { margin-top:12px; font-size:15px; font-weight:1000; } .cap small { display:block; font-size:12.5px; color:#777; font-weight:600; line-height:1.8; margin-top:3px; }
+.bar { height:6px; border-radius:3px; background:#EEE; overflow:hidden; } .bar i { display:block; height:100%; background:#F14922; border-radius:3px; }
+/* sheet */
+.top { display:flex; align-items:center; justify-content:space-between; padding:16px 18px 6px; font-weight:1000; font-size:17px; }
+.x { width:34px; height:34px; border-radius:50%; background:#F3F3F5; display:grid; place-items:center; font-size:16px; color:#555; }
+.prev { margin:6px 16px 0; height:214px; border-radius:26px; background:linear-gradient(#FFE7B0,#FFC566); position:relative; overflow:hidden; }
+.prev svg { position:absolute; left:50%; transform:translateX(-50%); bottom:0; width:206px; height:206px; }
+.chip { position:absolute; top:12px; right:12px; background:#23232B; color:#fff; font-size:11.5px; font-weight:900; padding:4px 10px; border-radius:20px; }
+.dots { display:flex; gap:8px; justify-content:center; margin:12px 0 2px; }
+.dots i { width:24px; height:24px; border-radius:50%; } .dots i.on { box-shadow:0 0 0 2px #fff, 0 0 0 4px #23232B; }
+.tabs { display:flex; gap:6px; margin:12px 16px 0; background:#F3F3F5; border-radius:18px; padding:4px; }
+.tabs b { flex:1; text-align:center; font-size:13px; font-weight:900; padding:8px 0; border-radius:14px; color:#777; }
+.tabs b.on { background:#fff; color:#23232B; box-shadow:0 2px 8px rgba(0,0,0,.08); }
+.grid { display:grid; grid-template-columns:repeat(3,1fr); gap:9px; margin:12px 16px 0; }
+.it { border-radius:18px; background:#F6F6F8; height:128px; position:relative; overflow:hidden; text-align:center; }
+.it svg { width:84px; height:84px; margin-top:4px; }
+.it .n { font-size:11.5px; font-weight:900; margin-top:-4px; }
+.it.sel { background:#FFF1EB; box-shadow:inset 0 0 0 2px #F14922; }
+.it.lock svg { opacity:.55; } .it.lock .n { color:#888; }
+.lk svg { width:9px; height:10px; margin:0; }
+.lk { position:absolute; z-index:2; top:7px; left:7px; background:#23232B; color:#fff; font-size:10px; font-weight:900; padding:2px 7px; border-radius:10px; display:flex; gap:3px; align-items:center; }
+.it .bar { position:absolute; bottom:7px; left:14px; right:14px; height:4px; }
+.save { position:absolute; left:16px; right:16px; bottom:22px; height:54px; border-radius:27px; background:#F14922; color:#fff; font-weight:1000; font-size:16px; display:grid; place-items:center; box-shadow:0 8px 20px rgba(241,73,34,.3); }
+.hrs { margin:12px 16px 0; padding:12px 14px; border-radius:18px; background:#F6F6F8; font-size:12.5px; font-weight:800; }
+.hrs .r { display:flex; justify-content:space-between; margin-bottom:8px; } .hrs .r span { color:#777; font-weight:700; }
+/* locked try-on footer */
+.foot { position:absolute; left:0; right:0; bottom:0; padding:16px 16px 22px; background:#fff; border-top:1px solid #F0F0F2; }
+.foot .t { font-size:15px; font-weight:1000; } .foot .d { font-size:12.5px; color:#777; font-weight:700; margin:4px 0 10px; line-height:1.7; }
+.btns { display:flex; gap:10px; margin-top:14px; } .btns b { height:52px; border-radius:26px; display:grid; place-items:center; font-weight:1000; font-size:15px; }
+.btns .p { flex:2; background:#F14922; color:#fff; } .btns .s { flex:1; background:#F3F3F5; }
+.lockbtn { margin-top:14px; height:52px; border-radius:26px; background:#EDEDF0; color:#9A9AA3; font-weight:1000; font-size:14.5px; display:grid; place-items:center; }
+/* unlock */
+.dim { position:absolute; inset:0; background:linear-gradient(#1E2140,#2A2C5C); }
+.pop { position:absolute; left:20px; right:20px; top:190px; background:#fff; border-radius:30px; padding:110px 20px 20px; text-align:center; }
+.ring { position:absolute; top:-100px; left:50%; transform:translateX(-50%); width:200px; height:200px; border-radius:50%; background:linear-gradient(#FFE7B0,#FFC566); box-shadow:0 0 0 8px #FFF4D6, 0 0 60px 20px rgba(255,197,102,.55); overflow:hidden; }
+.ring svg { position:absolute; left:50%; transform:translateX(-50%); bottom:-6px; width:190px; height:190px; }
+.pop .t { font-size:21px; font-weight:1000; } .pop .d { font-size:13px; color:#777; font-weight:700; margin-top:6px; line-height:1.8; }
+.conf i { position:absolute; width:9px; height:15px; border-radius:2px; }
+/* ladder */
+.lad { margin-top:14px; border:1px solid #EEE; border-radius:24px; overflow:hidden; }
+.lr { display:flex; align-items:stretch; border-top:1px solid #EEE; } .lr:first-child { border-top:0; }
+.lt { width:110px; padding:14px; font-weight:1000; font-size:15px; background:#FAFAFB; display:flex; align-items:center; }
+.cells { display:flex; gap:8px; padding:10px; flex-wrap:wrap; flex:1; }
+.cl { width:118px; text-align:center; }
+.cl .b { height:104px; border-radius:16px; background:#F6F6F8; } .cl .b.free { background:#EEF8EE; }
+.cl svg { width:100px; height:100px; }
+.cl .n { font-size:12px; font-weight:900; margin-top:4px; } .cl .h { font-size:11px; font-weight:800; color:#888; }
+.cl .h.f { color:#2E9E57; }
+.ideas { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-top:14px; }
+.idea { background:#F6F6F8; border-radius:20px; padding:16px; font-size:13px; font-weight:700; color:#555; line-height:1.85; }
+.idea b { display:block; color:#23232B; font-size:14.5px; font-weight:1000; margin-bottom:4px; }
+.idea .num { display:inline-grid; place-items:center; width:24px; height:24px; border-radius:8px; background:#23232B; color:#fff; font-size:12px; margin-left:6px; }
+</style>
+</head>
+<body>
+<h1>کمد موچی — نسخه‌ی ۱</h1>
+<div class="lead">چهار بخش: مو، لباس، اکسسوری، تتو. از هر کدوم چند تا ساده از اول بازه. بقیه رو می‌شه روی موچی امتحان کرد ولی ذخیره نمی‌شه تا ساعت مطالعه‌ی کل به حدش برسه. لباس‌های دکتر، مهندس، وکیل و شاعر: ۷۰ ساعت.</div>
+
+<div class="phones">
+  <div class="col"><div class="phone" id="p1"></div><div class="cap">۱. کمد، تب لباس<small>بالا پیش‌نمایش زنده و رنگ‌ها (همه رایگان). قفل‌ها کم‌رنگ نیستن که خالی به نظر بیان؛ خودِ آیتم دیده می‌شه، با ساعت لازم و نوار پیشرفت.</small></div></div>
+  <div class="col"><div class="phone" id="p2"></div><div class="cap">۲. امتحان کردن آیتم قفل<small>زدن روی «وکیل» تنِ موچی می‌کنه و برچسب «امتحانی» می‌خوره. دکمه‌ی ذخیره جاش رو می‌ده به «۲۲ ساعت دیگه باز می‌شه» و «بریم بخونیم» که تایمر رو باز می‌کنه.</small></div></div>
+  <div class="col"><div class="phone" id="p3"></div><div class="cap">۳. لحظه‌ی باز شدن<small>وقتی تایمر از ۷۰ ساعت رد شد، روی میز کار. «بپوشش» همون لحظه ذخیره‌ش می‌کنه.</small></div></div>
+</div>
+
+<h2>پله‌های باز شدن (ساعت مطالعه‌ی کل)</h2>
+<div class="lad" id="lad"></div>
+
+<h2>ایده‌هایی که بهترش می‌کنه</h2>
+<div class="ideas">
+  <div class="idea"><b><span class="num">۱</span>ساعت‌های قبلی هم حساب بشه</b>کسی که از قبل با سایمو خونده، روز اول چند تا چیز باز داره. هم پاداش کاربر قدیمیه، هم کمد از روز اول خالی نیست.</div>
+  <div class="idea"><b><span class="num">۲</span>«آیتم بعدی» روی میز</b>یه خط کوچیک زیر تایمر: «۳ ساعت تا موی فرفری». هدف نزدیک انگیزه‌ی بیشتری از ۷۰ ساعت دور می‌ده.</div>
+  <div class="idea"><b><span class="num">۳</span>هر چیزی که هویت می‌سازه رایگانه</b>سبیل، ریش، مژه و رنگ همیشه بازن، که کسی برای «پسر» یا «دختر» بودن مجبور به درس خوندن نباشه. قفل فقط روی تزئینه.</div>
+  <div class="idea"><b><span class="num">۴</span>همسایه‌ها لباست رو می‌بینن</b>توی ساختمون، موچی‌ها با لباسشون دیده می‌شن. لباس دکتر = «این ۷۰ ساعت خونده». بدون رتبه‌بندی، ولی دیده می‌شه.</div>
+  <div class="idea"><b><span class="num">۵</span>لباس‌های شغلی پله‌پله</b>به جای اینکه هر چهار تا با هم در ۷۰ ساعت باز شن، می‌شه ۷۰ / ۱۰۰ / ۱۳۰ / ۱۶۰ گذاشت، یا ۷۰ ساعت یکی رو خودش انتخاب کنه و بعدی‌ها ۳۰ ساعت بعد.</div>
+  <div class="idea"><b><span class="num">۶</span>عکس پروفایل از موچی</b>یه دکمه «بذارش عکس پروفایل» که از موچی عکس بسازه. هر جا اسمت دیده بشه، موچیت هم دیده می‌شه.</div>
+</div>
+
+<script src="mochi.js"></script>
+<script src="costumes.js"></script>
+<script src="wardrobe-items.js"></script>
+<script>
+const fa = n => n.toLocaleString('fa-IR');
+const S = o => `<svg viewBox="0 0 200 200">${mochi(lookOpts(o))}</svg>`;
+const HOURS = 48;
+const ME = { color: '#D6E8F7', hair: 'quiff', outfit: 'hoodie', acc: 'phones', tattoo: 'star' };
+const COLORS = ['#F6D7E6', '#D6E8F7', '#D8F0D2', '#FFE3A3', '#E6DDF7', '#FFE3C8'];
+const lockIcon = `<svg width="9" height="10" viewBox="0 0 9 10"><rect y="4" width="9" height="6" rx="1.5" fill="#fff"/><path d="M2 4.5 V3 a2.5 2.5 0 0 1 5 0 V4.5" stroke="#fff" stroke-width="1.4" fill="none"/></svg>`;
+const thumb = (tab, key) => ({ ...ME, tattoo: tab === 'تتو' ? key : '', ...(tab === 'مو' ? { hair: key, acc: 'none' } : tab === 'لباس' ? { outfit: key } : tab === 'اکسسوری' ? { acc: key } : tab === 'تتو' ? { tattoo: key, hair: 'none', acc: 'none' } : {}) });
+function sheet(look, tab, selKey, chip, from = 0, to = 6) {
+  return `<div class="top"><span class="x"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 2 L10 10 M10 2 L2 10" stroke="#555" stroke-width="2" stroke-linecap="round"/></svg></span>کمد موچی<span style="width:34px"></span></div>
+  <div class="prev">${chip ? `<span class="chip">${chip}</span>` : ''}${S(look)}</div>
+  <div class="dots">${COLORS.map(c => `<i style="background:${c}" class="${c === look.color ? 'on' : ''}"></i>`).join('')}</div>
+  <div class="tabs">${Object.keys(WARDROBE).map(t => `<b class="${t === tab ? 'on' : ''}">${t}</b>`).join('')}</div>
+  <div class="grid">${WARDROBE[tab].slice(from, to).map(([k, n, h]) => {
+    const locked = h > HOURS;
+    return `<div class="it ${k === selKey ? 'sel' : ''} ${locked ? 'lock' : ''}">${locked ? `<span class="lk">${lockIcon}${fa(h)} ساعت</span>` : ''}${S(thumb(tab, k))}<div class="n">${n}</div>${locked ? `<div class="bar"><i style="width:${HOURS / h * 100}%"></i></div>` : ''}</div>`;
+  }).join('')}</div>`;
+}
+document.getElementById('p1').innerHTML = sheet(ME, 'لباس', 'hoodie') +
+  `<div class="hrs"><div class="r">تا الان ${fa(HOURS)} ساعت خوندی<span>۲۲ ساعت تا لباس‌های شغلی</span></div><div class="bar"><i style="width:${HOURS / 70 * 100}%"></i></div></div>
+   <div class="save">ذخیره</div>`;
+const TRY = { ...ME, outfit: 'lawyer', acc: 'none', mood: 'focus' };
+document.getElementById('p2').innerHTML = sheet(TRY, 'لباس', 'lawyer', 'امتحانی', 3, 6) +
+  `<div class="foot"><div class="t">لباس وکیل</div><div class="d">با ۷۰ ساعت مطالعه مال تو می‌شه. تا الان ${fa(HOURS)} ساعت خوندی.</div>
+   <div class="bar"><i style="width:${HOURS / 70 * 100}%"></i></div>
+   <div class="lockbtn">۲۲ ساعت دیگه باز می‌شه</div>
+   <div class="btns"><b class="s">برگرد</b><b class="p">بریم بخونیم</b></div></div>`;
+const conf = [[40, 120, '#F14922', 20], [330, 140, '#F5D24A', -30], [70, 70, '#7BD88F', 40], [300, 80, '#5D8FD8', 10], [180, 60, '#F08AA8', -15], [250, 640, '#F5D24A', 30], [90, 660, '#F14922', -40]];
+document.getElementById('p3').innerHTML = `<div class="dim"></div><div class="conf">${conf.map(([x, y, c, r]) => `<i style="left:${x}px;top:${y}px;background:${c};transform:rotate(${r}deg)"></i>`).join('')}</div>
+  <div class="pop"><div class="ring">${S({ ...ME, outfit: 'poet', acc: 'none', hair: 'none', mood: 'happy', color: '#FFE3C8' })}</div>
+  <div class="t">لباس شاعر مال تو شد!</div><div class="d">۷۰ ساعت درس خوندی. دکتر، مهندس و وکیل هم باز شدن.</div>
+  <div class="btns" style="margin-top:18px"><b class="s">بعداً</b><b class="p">بپوشش</b></div></div>`;
+document.getElementById('lad').innerHTML = Object.entries(WARDROBE).map(([tab, items]) =>
+  `<div class="lr"><div class="lt">${tab}</div><div class="cells">${items.map(([k, n, h]) =>
+    `<div class="cl"><div class="b ${h ? '' : 'free'}">${S(thumb(tab, k))}</div><div class="n">${n}</div><div class="h ${h ? '' : 'f'}">${h ? fa(h) + ' ساعت' : 'از اول باز'}</div></div>`).join('')}
+   ${tab === 'مو' ? `<div class="cl"><div class="b free">${S({ ...ME, hair: 'none', face: ['moustache'], color: '#FFE3C8' })}</div><div class="n">سبیل / ریش / مژه</div><div class="h f">همیشه باز</div></div>` : ''}</div></div>`).join('');
+</script>
+</body>
+</html>

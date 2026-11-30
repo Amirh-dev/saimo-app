@@ -9,13 +9,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar_store.dart';
+import 'package:simo_learn/features/study_hall/hall_mochi.dart';
 import 'package:simo_learn/features/study_hall/hall_sounds.dart';
 import 'package:simo_learn/features/study_hall/study_hall_api.dart';
 import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
-import 'package:simo_learn/presentation/screens/study_hall/avatar_builder_screen.dart';
 import 'package:simo_learn/presentation/screens/study_hall/desk_sheets.dart';
 import 'package:simo_learn/presentation/screens/study_hall/desk_tasks_sheet.dart';
 import 'package:simo_learn/presentation/screens/study_hall/study_hall_screen.dart';
+import 'package:simo_learn/presentation/screens/study_hall/wardrobe_screen.dart';
 import 'package:simo_learn/presentation/screens/tasks/task_timer_repository.dart';
 import 'package:simo_learn/presentation/screens/tasks/task_timer_service.dart';
 import 'package:simo_learn/presentation/screens/tasks/tasks_api.dart';
@@ -24,6 +25,9 @@ import 'package:simo_learn/presentation/widgets/re_toast.dart';
 import 'package:simo_learn/utils/colors.dart';
 
 const _batterySaverKey = 'hall_battery_saver';
+
+/// The most wardrobe hours already celebrated with the unlock card.
+const _unlockSeenKey = 'hall_unlock_seen_hours';
 const _breakLength = Duration(minutes: 5);
 const _dayBg = Color(0xFFF4EFE8);
 
@@ -95,6 +99,8 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
   // Today's study = what the server said + what the timer added since.
   int _todayBase = 0, _elapsedMark = 0;
   int? _shownFloor;
+  bool _unlockOpen = false;
+  int _lastHour = -1;
   DateTime? _breakEnds;
   String? _banner, _bannerSub;
 
@@ -161,6 +167,7 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
       });
       _onTimer();
       unawaited(_store.syncWith(hall.myAvatar, repo.saveAvatar));
+      unawaited(_checkUnlock());
     } catch (_) {
       // The desk works without the hall; its parts just stay hidden.
     }
@@ -170,6 +177,10 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
   void _onTimer() {
     final hall = _hall;
     if (hall == null || !mounted) return;
+    if (_total ~/ 3600 != _lastHour) {
+      _lastHour = _total ~/ 3600;
+      unawaited(_checkUnlock());
+    }
     final floor = hall.floorFor(_today);
     final before = _shownFloor;
     _shownFloor = floor;
@@ -316,23 +327,52 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
     showDeskPlantSheet(context, plant: plant, hall: hall, todaySeconds: _today);
   }
 
-  void _openLook() {
-    showDeskLookSheet(
-      context,
-      avatar: _avatar,
-      bestDaySeconds: math.max(_hall?.bestDaySeconds ?? 0, _today),
-      onWear: _saveAvatar,
-      onBuilder: _openBuilder,
-    );
+  /// All study so far, today's live timer included.
+  int get _total {
+    final hall = _hall;
+    if (hall == null) return 0;
+    return math.max(0, hall.totalSeconds - hall.todaySeconds) + _today;
   }
 
-  Future<void> _openBuilder() async {
-    final next = await Navigator.of(context).push<HallAvatar>(
-      MaterialPageRoute(builder: (_) => AvatarBuilderScreen(initial: _avatar)),
+  Future<void> _openLook() async {
+    final res = await Navigator.of(context).push<WardrobeResult>(
+      MaterialPageRoute(builder: (_) => WardrobeScreen(initial: _avatar.look, totalSeconds: _total)),
     );
-    if (next == null) return;
-    await _saveAvatar(next.copyWith(reward: _avatar.reward));
+    if (res == null || !mounted) return;
+    if (res.study) {
+      if (!_timer.isRunning && !_timer.isCompleted) await _toggle();
+      return;
+    }
+    await _saveAvatar(_avatar.copyWith(mochi: res.look));
     if (mounted) showReToast(context, 'ظاهرت ذخیره شد.', ReToastType.success);
+  }
+
+  /// An item unlocks while you study: a card on the desk, once per step.
+  Future<void> _checkUnlock() async {
+    final hall = _hall;
+    if (hall == null || _unlockOpen) return;
+    final hours = _total ~/ 3600;
+    final prefs = await SharedPreferences.getInstance();
+    final seen = prefs.getInt(_unlockSeenKey);
+    // The first time, what earlier study opened is just there (no card).
+    if (seen == null) {
+      await prefs.setInt(_unlockSeenKey, hours);
+      return;
+    }
+    final fresh = [
+      for (final e in hallWardrobe.entries)
+        for (final i in e.value)
+          if (i.hours > seen && i.hours <= hours) (slot: e.key, item: i),
+    ];
+    await prefs.setInt(_unlockSeenKey, math.max(seen, hours));
+    if (fresh.isEmpty || !mounted) return;
+    fresh.sort((a, b) => b.item.hours.compareTo(a.item.hours));
+    final top = fresh.first;
+    _unlockOpen = true;
+    HapticFeedback.heavyImpact();
+    final wear = await showWardrobeUnlock(context, look: _avatar.look, slot: top.slot, item: top.item, others: fresh.length - 1);
+    _unlockOpen = false;
+    if (wear == true && mounted) await _saveAvatar(_avatar.copyWith(mochi: _avatar.look.wear(top.slot, top.item.id)));
   }
 
   Future<void> _saveAvatar(HallAvatar next) async {
@@ -498,8 +538,7 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
     final sound = _mixer.onCount > 0;
     final me = _avatar;
     // The headphones go on your head while a sound plays.
-    final worn = sound && me.reward != 'goldphones' ? me.copyWith(accessories: {...me.accessories, 'headphones'}) : me;
-    final phonesOnHead = sound || me.reward == 'goldphones' || me.accessories.contains('headphones') || me.accessories.contains('catphones');
+    final phonesOnHead = sound || hallMochiHasPhones(me.look);
     final plant = _plant;
     final onBreak = _breakEnds != null;
     const tasksLabel = 'تسک‌ها';
@@ -567,7 +606,7 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
                       offset: Offset(0, _saver ? 0 : math.sin(_fx.value * 2 * math.pi) * 1.4),
                       child: child,
                     ),
-                    child: SvgPicture.string(hallAvatarSvg(worn), fit: BoxFit.fill),
+                    child: SvgPicture.string(hallAvatarSvg(me, phones: sound, mood: _timer.isRunning ? 'focus' : 'normal'), fit: BoxFit.fill),
                   ),
                 ),
               ),

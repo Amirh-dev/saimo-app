@@ -5,7 +5,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/features/feedback/feedback_repository.dart';
-import 'package:simo_learn/features/study_hall/hall_avatar.dart';
 import 'package:simo_learn/features/study_hall/hall_sounds.dart';
 import 'package:simo_learn/features/study_hall/study_hall_api.dart';
 import 'package:simo_learn/presentation/screens/study_hall/sound_panel.dart';
@@ -16,7 +15,6 @@ import 'package:simo_learn/utils/colors.dart';
 
 /// The sheets the things on the desk open (docs: design-previews/study-hall/desk.html).
 
-const _warm = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFFFE7B0), Color(0xFFFFC566)]);
 
 Future<T?> _showSheet<T>(BuildContext context, Widget Function(BuildContext) body, {bool scroll = true}) {
   return showModalBottomSheet<T>(
@@ -252,128 +250,5 @@ Future<void> showDeskPlantSheet(BuildContext context, {required HallPlant plant,
         deskButton('باشه', main: false, onTap: () => Navigator.of(context).pop()),
       ],
     ),
-  );
-}
-
-// ------------------------------------------------------------------- look
-
-/// Your best day and the items it unlocks; tap one to wear it.
-Future<void> showDeskLookSheet(
-  BuildContext context, {
-  required HallAvatar avatar,
-  required int bestDaySeconds,
-  required ValueChanged<HallAvatar> onWear,
-  required VoidCallback onBuilder,
-}) {
-  final next = hallRewards.where((r) => bestDaySeconds < r.hours * 3600).firstOrNull;
-  return _showSheet<void>(
-    context,
-    (context) => StatefulBuilder(builder: (context, setState) {
-      Widget item(String id, String name, int hours) {
-        final locked = hours * 3600 > bestDaySeconds;
-        final on = avatar.reward == id;
-        return GestureDetector(
-          key: ValueKey('look-item-${id.isEmpty ? 'none' : id}'),
-          onTap: locked
-              ? null
-              : () {
-                  setState(() => avatar = avatar.copyWith(reward: id));
-                  onWear(avatar);
-                },
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(6, 8, 6, 10),
-            decoration: BoxDecoration(
-              color: on ? const Color(0xFFFFF3EF) : AppColors.gray1,
-              borderRadius: BorderRadius.circular(20),
-              border: on ? Border.all(color: AppColors.primary, width: 2) : null,
-            ),
-            child: Stack(
-              children: [
-                Column(children: [
-                  Opacity(
-                    opacity: locked ? .4 : 1,
-                    child: SizedBox(
-                      height: 72,
-                      child: SvgPicture.string(
-                        hallAvatarSvg(locked ? avatar.copyWith(reward: id) : avatar.copyWith(reward: id),
-                            silhouette: locked ? '#9A9AA6' : null, viewBox: '-62 -172 124 150'),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  ReText(name, fontSize: 11, fontWeight: 900, color: locked ? AppColors.gray : AppColors.black1, maxLines: 1),
-                ]),
-                if (locked)
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                      decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(100)),
-                      child: ReText('$hours ساعت', fontSize: 10, fontWeight: 900, color: Colors.white),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        );
-      }
-
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 104,
-                height: 96,
-                decoration: BoxDecoration(gradient: _warm, borderRadius: BorderRadius.circular(28)),
-                clipBehavior: Clip.antiAlias,
-                child: SvgPicture.string(hallAvatarSvg(avatar, viewBox: '-62 -172 124 150'), alignment: Alignment.bottomCenter),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const ReText('رکورد تو', fontSize: 12, fontWeight: 800, color: AppColors.gray),
-                    ReText(hallClock(bestDaySeconds), key: const ValueKey('look-record'), fontSize: 24, fontWeight: 1000, color: AppColors.black1),
-                    ReText(
-                      next == null
-                          ? 'بیشترین ساعتی که یه روز خوندی. همه‌ی آیتم‌ها باز شدن!'
-                          : 'بیشترین ساعتی که یه روز خوندی. با رکورد ${next.hours} ساعت «${next.name}» باز می‌شه.',
-                      fontSize: 12,
-                      fontWeight: 700,
-                      color: const Color(0xFF6B6B73),
-                      lineHeight: 1.8,
-                      maxLines: 4,
-                      overflow: TextOverflow.visible,
-                      textAlign: TextAlign.right,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          GridView.count(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisCount: 3,
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: .92,
-            children: [
-              item('', 'هیچی', 0),
-              for (final r in hallRewards) item(r.id, r.name, r.hours),
-            ],
-          ),
-          deskButton('عوض کردن مو، صورت و لباس', key: const ValueKey('look-builder'), main: false, onTap: () {
-            Navigator.of(context).pop();
-            onBuilder();
-          }),
-        ],
-      );
-    }),
   );
 }

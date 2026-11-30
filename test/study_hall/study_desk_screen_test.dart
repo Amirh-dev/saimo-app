@@ -86,7 +86,7 @@ Map<String, dynamic> _task({
       'status': status,
     };
 
-Map<String, dynamic> _hall({int today = (4 * 60 + 10) * 60}) => {
+Map<String, dynamic> _hall({int today = (4 * 60 + 10) * 60, int total = 48 * 3600}) => {
       'studyHall': {
         'building': 'BETWEEN_4_AND_7',
         'dayStartedAt': '2026-11-26T01:30:00Z',
@@ -108,6 +108,7 @@ Map<String, dynamic> _hall({int today = (4 * 60 + 10) * 60}) => {
         'studyingNowTotal': 241,
         'myAvatar': null,
         'bestDaySeconds': 5 * 3600,
+        'totalSeconds': total,
         // Two waterings this week: +2 (3 h) yesterday, +1 (2:30) before.
         'recentDays': [for (var i = 0; i < 27; i++) 0, 9000, 0, 3 * 3600],
         'neighbors': [
@@ -131,6 +132,7 @@ void main() {
   });
   final saved = <String>[];
   var today = (4 * 60 + 10) * 60;
+  var total = 48 * 3600;
   final hallRepo = StudyHallRepository.withRequest(({required String query, Map<String, dynamic> variables = const {}, bool requiresAuth = true}) async {
     if (query.contains('setHallAvatar')) {
       saved.add(variables['avatar'] as String);
@@ -144,16 +146,16 @@ void main() {
         ],
       };
     }
-    return _hall(today: today);
+    return _hall(today: today, total: total);
   });
 
   Future<(_FakeTimerRepository, HallSoundMixer, _FakeTasks)> open(WidgetTester tester,
-      {bool saver = false, int elapsed = 0, DateTime? clock, Size size = const Size(390, 844)}) async {
+      {bool saver = false, int elapsed = 0, DateTime? clock, Size size = const Size(390, 844), int? unlockSeen}) async {
     tester.view
       ..physicalSize = size
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    SharedPreferences.setMockInitialValues({'hall_battery_saver': saver});
+    SharedPreferences.setMockInitialValues({'hall_battery_saver': saver, if (unlockSeen != null) 'hall_unlock_seen_hours': unlockSeen});
     final graphQL = GraphQLRepository(
       Client(link: Link.function((request, [forward]) => const Stream<Response>.empty())),
       tokenStorage: await TokenStorage.create(),
@@ -307,37 +309,88 @@ void main() {
     await close(tester);
   });
 
-  testWidgets('your best day unlocks items; wearing one saves it', (tester) async {
+  testWidgets('the wardrobe saves free items and only tries locked ones on', (tester) async {
     saved.clear();
     await open(tester, saver: true);
     await tester.tap(find.byKey(const ValueKey('desk-me')));
     await settle(tester);
-    expect(find.text('۵:۰۰'), findsOneWidget);
-    expect(find.text('بیشترین ساعتی که یه روز خوندی. با رکورد ۶ ساعت «هدفون طلایی» باز می‌شه.'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('look-item-gradcap')));
+    expect(find.text('کمد موچی'), findsOneWidget);
+    expect(find.text('تا الان ۴۸ ساعت خوندی'), findsOneWidget);
+    // Job outfits need 70 hours: try one on, saving is not offered.
+    await tester.tap(find.byKey(const ValueKey('wardrobe-tab-outfit')));
     await settle(tester);
-    expect(HallAvatarStore.instance.avatar.reward, '');
-    await tester.tap(find.byKey(const ValueKey('look-item-scarf')));
+    await tester.ensureVisible(find.byKey(const ValueKey('wardrobe-item-outfit-lawyer')));
+    await tester.tap(find.byKey(const ValueKey('wardrobe-item-outfit-lawyer')));
     await settle(tester);
-    expect(HallAvatarStore.instance.avatar.reward, 'scarf');
-    expect(saved.last, contains('"reward":"scarf"'));
-    // The builder keeps the item.
-    await tester.tap(find.byKey(const ValueKey('look-builder')));
+    expect(find.byKey(const ValueKey('wardrobe-trying')), findsOneWidget);
+    expect(find.text('لباس وکیل'), findsOneWidget);
+    expect(find.text('۲۲ ساعت دیگه باز می‌شه'), findsOneWidget);
+    expect(find.byKey(const ValueKey('wardrobe-save')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('wardrobe-undo')));
     await settle(tester);
-    await tester.tap(find.byKey(const ValueKey('builder-girl')));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.byKey(const ValueKey('builder-save')));
+    expect(find.byKey(const ValueKey('wardrobe-trying')), findsNothing);
+    // Free and unlocked (beanie: 5 h) items save.
+    await tester.ensureVisible(find.byKey(const ValueKey('wardrobe-item-outfit-sweater')));
+    await tester.tap(find.byKey(const ValueKey('wardrobe-item-outfit-sweater')));
+    await tester.tap(find.byKey(const ValueKey('wardrobe-tab-acc')));
     await settle(tester);
-    expect(HallAvatarStore.instance.avatar.boy, isFalse);
-    expect(HallAvatarStore.instance.avatar.reward, 'scarf');
+    await tester.ensureVisible(find.byKey(const ValueKey('wardrobe-item-acc-beanie')));
+    await tester.tap(find.byKey(const ValueKey('wardrobe-item-acc-beanie')));
+    await tester.tap(find.byKey(const ValueKey('wardrobe-tab-hair')));
+    await settle(tester);
+    await tester.ensureVisible(find.byKey(const ValueKey('wardrobe-face-moustache')));
+    await tester.tap(find.byKey(const ValueKey('wardrobe-face-moustache')));
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('wardrobe-save')));
+    await settle(tester);
+    final look = HallAvatarStore.instance.avatar.look;
+    expect((look.outfit, look.acc), ('sweater', 'beanie'));
+    expect(look.face, {'moustache'});
+    expect(saved.last, contains('"mochi":{'));
+    expect(saved.last, contains('"outfit":"sweater"'));
+    // Builds before Mochi still find their own fields.
+    expect(saved.last, contains('"hair":"short"'));
     await close(tester);
   });
 
-  testWidgets('the mirror opens your look', (tester) async {
-    await open(tester, saver: true);
+  testWidgets('«بریم بخونیم» on a locked item starts the timer', (tester) async {
+    final (fake, _, _) = await open(tester, saver: true);
     await tester.tap(find.byKey(const ValueKey('desk-obj-mirror')));
     await settle(tester);
-    expect(find.text('رکورد تو'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('wardrobe-tab-outfit')));
+    await settle(tester);
+    await tester.ensureVisible(find.byKey(const ValueKey('wardrobe-item-outfit-poet')));
+    await tester.tap(find.byKey(const ValueKey('wardrobe-item-outfit-poet')));
+    await settle(tester);
+    expect(find.text('لباس شاعر'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('wardrobe-study')));
+    await settle(tester);
+    expect(fake.calls, ['start t1']);
+    expect(HallAvatarStore.instance.avatar.look.outfit, isNot('poet'));
+    await close(tester);
+  });
+
+  testWidgets('passing 70 hours shows the unlock card once', (tester) async {
+    saved.clear();
+    total = 70 * 3600 + 60;
+    addTearDown(() => total = 48 * 3600);
+    await open(tester, saver: true, unlockSeen: 69);
+    await settle(tester);
+    expect(find.text('لباس دکتر مال تو شد!'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('unlock-wear')));
+    await settle(tester);
+    expect(HallAvatarStore.instance.avatar.look.outfit, 'doctor');
+    expect(saved.last, contains('"outfit":"doctor"'));
+    await close(tester);
+  });
+
+  testWidgets('earlier study unlocks quietly the first time', (tester) async {
+    total = 70 * 3600 + 60;
+    addTearDown(() => total = 48 * 3600);
+    await open(tester, saver: true);
+    await settle(tester);
+    expect(find.byKey(const ValueKey('unlock-title')), findsNothing);
+    expect((await SharedPreferences.getInstance()).getInt('hall_unlock_seen_hours'), 70);
     await close(tester);
   });
 
@@ -415,8 +468,24 @@ void main() {
     await dismiss();
     await tester.tap(find.byKey(const ValueKey('desk-me')));
     await settle(tester);
-    await shoot('desk2_look');
-    await dismiss();
+    await shoot('wardrobe_1_hair');
+    await tester.tap(find.byKey(const ValueKey('wardrobe-tab-outfit')));
+    await settle(tester);
+    await shoot('wardrobe_2_outfit');
+    await tester.tap(find.byKey(const ValueKey('wardrobe-item-outfit-engineer')));
+    await settle(tester);
+    await shoot('wardrobe_3_tryon');
+    await tester.tap(find.byKey(const ValueKey('wardrobe-undo')));
+    await tester.tap(find.byKey(const ValueKey('wardrobe-tab-acc')));
+    await settle(tester);
+    await shoot('wardrobe_4_acc');
+    await tester.tap(find.byKey(const ValueKey('wardrobe-tab-tattoo')));
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('wardrobe-item-tattoo-heart')));
+    await settle(tester);
+    await shoot('wardrobe_5_tattoo');
+    await tester.tap(find.byKey(const ValueKey('wardrobe-close')));
+    await settle(tester);
     await tester.tap(find.byKey(const ValueKey('desk-obj-break')));
     await settle(tester);
     await tester.tap(find.byKey(const ValueKey('desk-break-start')));
@@ -437,6 +506,16 @@ void main() {
     (_, mixer, _) = await open(tester, elapsed: 18 * 60, clock: _day);
     await tester.pump(const Duration(seconds: 2));
     await shoot('desk2_day');
+    await close(tester);
+
+    total = 70 * 3600 + 60;
+    await open(tester, saver: true, unlockSeen: 69);
+    await settle(tester);
+    await shoot('wardrobe_6_unlock');
+    await tester.tap(find.byKey(const ValueKey('unlock-wear')));
+    await settle(tester);
+    await shoot('wardrobe_7_doctor_desk');
+    total = 48 * 3600;
     await close(tester);
   });
 }

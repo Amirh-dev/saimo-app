@@ -1,7 +1,9 @@
 import 'dart:convert';
 
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar.dart';
+import 'package:simo_learn/features/study_hall/hall_mochi.dart';
 
 /// The three buildings are the profile's `studyTime`. The value names are
 /// old (installed builds send them); since Nov 2026 they mean under 4 hours,
@@ -84,7 +86,8 @@ class HallNeighbor {
   factory HallNeighbor.fromJson(Map<String, dynamic> j) => HallNeighbor(
         userId: j['userID'] as String,
         name: (j['name'] as String?) ?? '',
-        avatar: hallAvatarFromString(j['avatar'] as String?),
+        // Somebody without a character still gets a look of their own.
+        avatar: hallAvatarFromString(j['avatar'] as String?) ?? HallAvatar.seeded(j['userID'] as String),
         todaySeconds: (j['todaySeconds'] as num?)?.toInt() ?? 0,
         studyingNow: j['studyingNow'] == true,
       );
@@ -115,7 +118,11 @@ class StudyHall {
     this.myAvatar,
     this.bestDaySeconds = 0,
     this.recentDays = const [],
+    this.totalSeconds = 0,
   });
+
+  /// All study since joining (each day capped); unlocks wardrobe items.
+  final int totalSeconds;
 
   /// Most study in one day over the last year; unlocks character items.
   final int bestDaySeconds;
@@ -174,6 +181,7 @@ class StudyHall {
         ],
         myAvatar: hallAvatarFromString(json['myAvatar'] as String?),
         bestDaySeconds: (json['bestDaySeconds'] as num?)?.toInt() ?? 0,
+        totalSeconds: (json['totalSeconds'] as num?)?.toInt() ?? 0,
         recentDays: [for (final d in (json['recentDays'] as List? ?? const [])) (d as num).toInt()],
         buildingPeople: {
           for (final b in (json['buildings'] as List? ?? const []))
@@ -202,7 +210,7 @@ query StudyHall {
     building dayStartedAt dayEndsAt todaySeconds yesterdaySeconds studyingNow capSeconds
     floors { index isRoof fromMinutes toMinutes people studyingNow }
     buildings { studyTime people }
-    studyingNowTotal myAvatar bestDaySeconds recentDays
+    studyingNowTotal myAvatar bestDaySeconds recentDays totalSeconds
     neighbors { userID name avatar todaySeconds studyingNow }
   }
 }
@@ -220,6 +228,45 @@ mutation SetHallAvatar($avatar: String!) {
 }
 ''';
 
+  static const _wardrobe = r'''
+query HallWardrobe {
+  hallWardrobe { version items { slot id name hours wear face top phones } }
+}
+''';
+
+  static const _wardrobeKey = 'hall_wardrobe';
+  static bool _wardrobeTried = false;
+
+  /// Puts the server's wardrobe in use: the copy kept from last time at once,
+  /// then the server's list, asked for once per app run. Offline, or on a
+  /// backend without the list, the last copy or the first batch stays.
+  Future<void> refreshWardrobe() async {
+    if (_wardrobeTried) return;
+    _wardrobeTried = true;
+    SharedPreferences? prefs;
+    try {
+      prefs = await SharedPreferences.getInstance();
+      final kept = prefs.getString(_wardrobeKey);
+      if (kept != null && hallCatalog.version == 'bundled') {
+        final j = jsonDecode(kept) as Map<String, dynamic>;
+        hallCatalog = HallCatalog.parse(j['version'] as String, j['items'] as List);
+      }
+    } catch (_) {}
+    try {
+      final w = (await _request(query: _wardrobe))['hallWardrobe'] as Map<String, dynamic>;
+      final fresh = HallCatalog.parse(w['version'] as String, w['items'] as List);
+      if (fresh.version == hallCatalog.version) return;
+      hallCatalog = fresh;
+      await prefs?.setString(_wardrobeKey, jsonEncode({'version': fresh.version, 'items': fresh.toJson()}));
+    } catch (_) {}
+  }
+
+  /// Lets the next [refreshWardrobe] ask the server again (tests).
+  static void resetWardrobe() {
+    _wardrobeTried = false;
+    hallCatalog = null;
+  }
+
   /// The last answer, so the building opens at once and refreshes after.
   static StudyHall? cached;
   static DateTime? cachedAt;
@@ -231,7 +278,10 @@ mutation MoveStudyHallBuilding($input: UpdateProfileInput!) {
 ''';
 
   Future<StudyHall> load() async {
+    // The wardrobe first: characters are read against it.
+    final wardrobe = refreshWardrobe();
     final data = await _request(query: _query);
+    await wardrobe;
     final hall = StudyHall.fromJson(data['studyHall'] as Map<String, dynamic>);
     cached = hall;
     cachedAt = DateTime.now();
