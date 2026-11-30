@@ -259,8 +259,12 @@ void main() {
     quietHall = true;
     addTearDown(() => quietHall = false);
     await open(tester, saver: true);
-    expect(find.text('امروز ۱۰ نفر اینجا خوندن'), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const ValueKey('desk-crowd-total')), matching: find.text('روی هم ۲۴ ساعت و ۲۰ دقیقه خوندن')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('desk-studying-now')), matching: find.text('۱۰ نفر')), findsOneWidget);
+    expect(find.text('امروز اینجا خوندن'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('desk-crowd-total')), matching: find.text('۲۴:۲۰')), findsOneWidget);
+    expect(find.text('ساعت، روی هم'), findsOneWidget);
+    // Which سالن holds how many is not on the card.
+    expect(find.textContaining('نفر دیگه'), findsNothing);
     await close(tester);
   });
 
@@ -268,8 +272,8 @@ void main() {
     await open(tester, saver: true);
     expect(find.text('سالن ۴، ۵۰ دقیقه تا سالن ۵'), findsOneWidget);
     // 5 studying on each of seven سالن plus one on the roof.
-    expect(find.text('۳۶ نفر الان دارن می‌خونن'), findsOneWidget);
-    expect(find.text('۲۲ نفر دیگه هم توی سالن ۴'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('desk-studying-now')), matching: find.text('۳۶ نفر')), findsOneWidget);
+    expect(find.text('الان دارن می‌خونن'), findsOneWidget);
     await close(tester);
   });
 

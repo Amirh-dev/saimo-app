@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -200,14 +201,14 @@ class StudyHall {
     return (text: 'امروز $todayPeople نفر اینجا خوندن', extra: extra, live: false);
   }
 
-  /// Today's study of everyone here together, as a line («روی هم ۲۴ ساعت و
-  /// ۲۰ دقیقه خوندن»); null before anyone studied a minute.
-  String? get togetherLine {
-    final h = todayTotalSeconds ~/ 3600, m = todayTotalSeconds % 3600 ~/ 60;
-    if (h == 0 && m == 0) return null;
-    final time = h == 0 ? '$m دقیقه' : (m == 0 ? '$h ساعت' : '$h ساعت و $m دقیقه');
-    return 'روی هم $time خوندن';
-  }
+  /// The card's first number: studying now when that is lively, else
+  /// today's people so far. [live] is whether it is the live one.
+  ({String value, String label, bool live}) get crowdCount => studyingHere >= liveShownFrom
+      ? (value: '$studyingHere نفر', label: 'الان دارن می‌خونن', live: true)
+      : (value: '${math.max(1, todayPeople)} نفر', label: todayPeople <= 1 ? 'تا الان امروز خوندن' : 'امروز اینجا خوندن', live: false);
+
+  /// Everyone's study here today together as h:mm; null before a minute.
+  String? get togetherClock => todayTotalSeconds < 60 ? null : '${todayTotalSeconds ~/ 3600}:${(todayTotalSeconds % 3600 ~/ 60).toString().padLeft(2, '0')}';
 
   /// Where [seconds] of study puts you in this building. The last band of
   /// the top building ends at the cap and stays the top floor past it.

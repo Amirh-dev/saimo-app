@@ -970,14 +970,31 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
     );
   }
 
+  /// The building in two numbers: how many (studying now, or today when it
+  /// is quiet) and everyone's time together today. Tap → the building.
   Widget _hallCard(bool day) {
     final hall = _hall;
     if (hall == null) return const SizedBox.shrink();
     final fg = day ? AppColors.black1 : Colors.white;
-    final f = hall.floors[hall.floorFor(_today)];
-    final crowd = hall.crowd, together = hall.togetherLine;
-    final others = math.max(0, f.people - 1);
     final muted = day ? AppColors.gray : const Color(0xFF8B8FB8);
+    final count = hall.crowdCount, clock = hall.togetherClock;
+    final faces = math.min(3, hall.neighbors.length);
+
+    Widget stat(String value, String label, {Key? key, bool dot = false}) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              if (dot) ...[
+                Container(width: 7, height: 7, decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle)),
+                const SizedBox(width: 6),
+              ],
+              ReText(value, key: key, fontSize: 20, fontWeight: 1000, color: fg, maxLines: 1, lineHeight: 1.25),
+            ]),
+            ReText(label, fontSize: 10.5, fontWeight: 800, color: muted, maxLines: 1),
+          ],
+        );
+
     return Material(
       color: day ? Colors.white : const Color(0xFF1A1D31),
       borderRadius: BorderRadius.circular(22),
@@ -986,17 +1003,18 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
         borderRadius: BorderRadius.circular(22),
         onTap: _openBuilding,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
           child: Row(
             children: [
-              if (hall.neighbors.isNotEmpty) ...[
+              // Up to three neighbours side by side, a little overlapped.
+              if (faces > 0) ...[
                 SizedBox(
-                  width: 34.0 + 25 * (math.min(4, hall.neighbors.length) - 1),
+                  width: 34.0 + 22 * (faces - 1),
                   height: 34,
                   child: Stack(children: [
-                    for (var i = 0; i < math.min(4, hall.neighbors.length); i++)
+                    for (var i = 0; i < faces; i++)
                       PositionedDirectional(
-                        start: i * 25.0,
+                        start: i * 22.0,
                         child: Container(
                           width: 34,
                           height: 34,
@@ -1014,42 +1032,19 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
                       ),
                   ]),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 12),
               ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(children: [
-                      if (crowd.live) ...[
-                        Container(width: 7, height: 7, decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle)),
-                        const SizedBox(width: 6),
-                      ],
-                      Expanded(
-                        child: ReText(crowd.text,
-                            key: const ValueKey('desk-studying-now'),
-                            fontSize: 13,
-                            fontWeight: 900,
-                            color: fg,
-                            maxLines: 1,
-                            textAlign: TextAlign.right),
-                      ),
-                    ]),
-                    if (together != null)
-                      ReText(together,
-                          key: const ValueKey('desk-crowd-total'), fontSize: 12, fontWeight: 800, color: fg.withAlpha(210), maxLines: 1, textAlign: TextAlign.right),
-                    const SizedBox(height: 2),
-                    ReText(
-                      others == 0 ? 'فعلاً تنهایی توی ${hallFloorName(f)}' : '$others نفر دیگه هم توی ${hallFloorName(f)}',
-                      fontSize: 11,
-                      fontWeight: 700,
-                      color: muted,
-                      maxLines: 1,
-                      textAlign: TextAlign.right,
-                    ),
-                  ],
+              stat(count.value, count.label, key: const ValueKey('desk-studying-now'), dot: count.live),
+              if (clock != null) ...[
+                Container(
+                  width: 1,
+                  height: 34,
+                  margin: const EdgeInsets.symmetric(horizontal: 14),
+                  color: day ? AppColors.gray2 : Colors.white.withAlpha(20),
                 ),
-              ),
+                stat(clock, 'ساعت، روی هم', key: const ValueKey('desk-crowd-total')),
+              ],
+              const Spacer(),
               Icon(Icons.chevron_right_rounded, color: muted),
             ],
           ),
