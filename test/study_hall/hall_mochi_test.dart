@@ -130,6 +130,43 @@ void main() {
     expect(hallMochiSvg(look.copyWith(hairColor: 0)), contains(hallMochiHairColors[0]));
   });
 
+  group('face styles', () {
+    // Clip ids change on every draw.
+    String draw(HallMochi m, {String mood = 'normal'}) => hallMochiElements(m, mood: mood).replaceAll(RegExp(r'mb\d+'), 'mb');
+    test('one style per group, and every style draws something of its own', () {
+      var m = const HallMochi(face: {'beard', 'lashes'});
+      m = m.withFace(hallFaceGroups[1], 'goatee');
+      expect(m.face, {'goatee', 'lashes'});
+      expect(m.withFace(hallFaceGroups[1], null).face, {'lashes'});
+      final bare = draw(const HallMochi());
+      final seen = <String>{};
+      for (final s in hallFaceAddons) {
+        final svg = draw(HallMochi(face: {s.id}));
+        expect(svg, isNot(bare), reason: s.id);
+        expect(seen.add(svg), isTrue, reason: '${s.id} looks like another style');
+      }
+    });
+
+    test('a style also sends its plain id for older builds, and comes back as itself', () {
+      const look = HallMochi(face: {'handlebar', 'longbeard', 'wing', 'serious'}, hairColor: 2);
+      final json = jsonDecode(jsonEncode(look.toJson())) as Map<String, dynamic>;
+      expect(json['face'], containsAll(['moustache', 'handlebar', 'beard', 'longbeard', 'lashes', 'wing', 'brows', 'serious']));
+      expect(HallMochi.fromJson(json), look);
+      // What an older build saves back: the plain ids only.
+      expect(HallMochi.fromJson({'face': ['moustache', 'beard', 'horns']}).face, {'moustache', 'beard'});
+    });
+
+    test('brows and lashes follow the mood', () {
+      const m = HallMochi(face: {'thickbrows', 'longlashes'});
+      expect(draw(m, mood: 'focus'), draw(const HallMochi(face: {'longlashes'}), mood: 'focus'));
+      expect(draw(m, mood: 'happy'), draw(const HallMochi(face: {'thickbrows'}), mood: 'happy'));
+    });
+
+    test('an old goatee stays a goatee', () {
+      expect(const HallAvatar(beard: 'goatee').look.face, {'goatee'});
+    });
+  });
+
   test('new parts survive a round trip and draw over the old ones', () {
     const look = HallMochi(hat: 'wizard', wrist: 'evileye', hairColor: 3);
     expect(HallMochi.fromJson(jsonDecode(jsonEncode(look.toJson())) as Map<String, dynamic>), look);

@@ -29,6 +29,19 @@ void main() {
           for (final h in const ['quiff', 'wavy'])
             ('$c $h', hallMochiSvg(base.copyWith(hair: h, hairColor: c, face: {'moustache'}), viewBox: '-84 -198 168 196')),
       ],
+      'face': [
+        for (final g in hallFaceGroups)
+          for (final s in g.styles) ('${g.name} ${s.name}', hallMochiSvg(base.copyWith(hair: 'none', face: {s.id}), viewBox: '-56 -126 112 108')),
+        for (final (mood, face) in const [
+          ('normal', {'handlebar', 'longbeard', 'thickbrows'}),
+          ('focus', {'walrus', 'serious', 'goatee'}),
+          ('happy', {'wing', 'archbrows'}),
+          ('normal', {'fulllashes', 'archbrows'}),
+          ('normal', {'pencil', 'chinstrap', 'serious'}),
+          ('normal', {'stubble', 'brows'}),
+        ])
+          (mood, hallMochiSvg(base.copyWith(hairColor: 2, face: face), mood: mood, viewBox: '-84 -198 168 196')),
+      ],
     };
     for (final MapEntry(key: name, value: tiles) in sheets.entries) {
       final rows = (tiles.length / 5).ceil();

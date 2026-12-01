@@ -100,10 +100,12 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                       const ReText('رنگ مو', fontSize: 14, fontWeight: 1000, color: AppColors.black1, textAlign: TextAlign.right),
                       const SizedBox(height: 8),
                       _hairColors(),
-                      const SizedBox(height: 14),
-                      const ReText('صورت', fontSize: 14, fontWeight: 1000, color: AppColors.black1, textAlign: TextAlign.right),
-                      const SizedBox(height: 8),
-                      _faceGrid(),
+                      for (final g in hallFaceGroups) ...[
+                        const SizedBox(height: 14),
+                        ReText(g.name, fontSize: 14, fontWeight: 1000, color: AppColors.black1, textAlign: TextAlign.right),
+                        const SizedBox(height: 8),
+                        _faceGrid(g),
+                      ],
                     ],
                   ]),
                 ),
@@ -291,29 +293,34 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
         ],
       );
 
-  Widget _faceGrid() => GridView.count(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        crossAxisCount: 3,
-        mainAxisSpacing: 9,
-        crossAxisSpacing: 9,
-        childAspectRatio: .86,
-        children: [
-          for (final f in hallFaceAddons)
-            _Tile(
-              key: ValueKey('wardrobe-face-${f.id}'),
-              svg: hallMochiSvg(_m.copyWith(face: {f.id}, acc: 'none', hair: 'none'), viewBox: '-56 -126 112 108'),
-              name: f.name,
-              selected: _m.face.contains(f.id),
-              onTap: () {
-                HapticFeedback.selectionClick();
-                final next = {..._m.face};
-                next.contains(f.id) ? next.remove(f.id) : next.add(f.id);
-                setState(() => _m = _m.copyWith(face: next));
-              },
-            ),
-        ],
-      );
+  /// «هیچی» and the styles of [g]; one at a time, tapping the worn one takes
+  /// it off.
+  Widget _faceGrid(HallFaceGroup g) {
+    final worn = g.styles.where((s) => _m.face.contains(s.id)).firstOrNull?.id;
+    Widget tile(String? id, String name) => _Tile(
+          key: ValueKey('wardrobe-face-${id ?? '${g.id}-none'}'),
+          // Your face with only this group changed, nothing on the head.
+          svg: hallMochiSvg(_m.withFace(g, id).copyWith(acc: 'none', hair: 'none', hat: 'none'), viewBox: '-56 -126 112 108'),
+          name: name,
+          selected: worn == id,
+          onTap: () {
+            HapticFeedback.selectionClick();
+            setState(() => _m = _m.withFace(g, worn == id ? null : id));
+          },
+        );
+    return GridView.count(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      crossAxisCount: 3,
+      mainAxisSpacing: 9,
+      crossAxisSpacing: 9,
+      childAspectRatio: .86,
+      children: [
+        tile(null, 'هیچی'),
+        for (final s in g.styles) tile(s.id, s.name),
+      ],
+    );
+  }
 
   /// The next locked item overall, for the hours card.
   HallItem? get _next {

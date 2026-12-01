@@ -111,13 +111,64 @@ set hallCatalog(HallCatalog? c) => _catalog = c;
 
 Map<HallSlot, List<HallItem>> get hallWardrobe => hallCatalog.slots;
 
+/// One kind of face add-on (moustache, beard…) and its styles; Mochi wears
+/// at most one style of each. The first style's id is the group's id, the
+/// only one builds before styles (Dec 2026) know.
+class HallFaceGroup {
+  const HallFaceGroup(this.name, this.styles);
+  final String name;
+  final List<HallItem> styles;
+  String get id => styles.first.id;
+}
+
 /// Face add-ons: always free, so nobody studies to look like a boy or a girl.
-/// Drawn by the app (they follow the eyes and mood).
-const hallFaceAddons = [
-  HallItem('moustache', 'سبیل'),
-  HallItem('beard', 'ریش'),
-  HallItem('lashes', 'مژه'),
+/// Drawn by the app (they follow the eyes, hair colour and mood).
+const hallFaceGroups = [
+  HallFaceGroup('سبیل', [
+    HallItem('moustache', 'ساده'),
+    HallItem('handlebar', 'چنگالی'),
+    HallItem('pencil', 'باریک'),
+    HallItem('walrus', 'پرپشت'),
+  ]),
+  HallFaceGroup('ریش', [
+    HallItem('beard', 'کامل'),
+    HallItem('stubble', 'ته‌ریش'),
+    HallItem('goatee', 'بزی'),
+    HallItem('chinstrap', 'خط ریش'),
+    HallItem('longbeard', 'بلند'),
+  ]),
+  HallFaceGroup('مژه', [
+    HallItem('lashes', 'ساده'),
+    HallItem('longlashes', 'بلند'),
+    HallItem('fulllashes', 'بالا و پایین'),
+    HallItem('wing', 'خط چشم'),
+  ]),
+  HallFaceGroup('ابرو', [
+    HallItem('brows', 'نرم'),
+    HallItem('thickbrows', 'پرپشت'),
+    HallItem('archbrows', 'کمونی'),
+    HallItem('serious', 'جدی'),
+  ]),
 ];
+
+/// Every face style, all groups.
+final hallFaceAddons = [for (final g in hallFaceGroups) ...g.styles];
+
+/// The group [styleId] belongs to.
+HallFaceGroup? hallFaceGroupOf(String styleId) {
+  for (final g in hallFaceGroups) {
+    if (g.styles.any((s) => s.id == styleId)) return g;
+  }
+  return null;
+}
+
+/// The style of [group] in [face], or null.
+String? _styleIn(Set<String> face, HallFaceGroup group) {
+  for (final s in group.styles) {
+    if (face.contains(s.id)) return s.id;
+  }
+  return null;
+}
 
 HallItem? hallItem(HallSlot slot, String id) {
   for (final i in hallWardrobe[slot]!) {
@@ -157,8 +208,16 @@ class HallMochi {
   /// Index into [hallMochiHairColors]; also colours moustache and beard.
   final int hairColor;
 
-  /// Subset of [hallFaceAddons] ids.
+  /// Ids from [hallFaceAddons], at most one per [hallFaceGroups] group.
   final Set<String> face;
+
+  /// With [styleId] on instead of any other style of its group (null style
+  /// with [group] takes the group off).
+  HallMochi withFace(HallFaceGroup group, String? styleId) => copyWith(face: {
+        for (final f in face)
+          if (!group.styles.any((s) => s.id == f)) f,
+        if (styleId != null) styleId,
+      });
 
   String of(HallSlot slot) => switch (slot) {
         HallSlot.hair => hair,
@@ -208,7 +267,12 @@ class HallMochi {
       ];
 
   Map<String, dynamic> toJson() => {
-        'color': color, 'hair': hair, 'outfit': outfit, 'acc': acc, 'tattoo': tattoo, 'face': face.toList(),
+        'color': color, 'hair': hair, 'outfit': outfit, 'acc': acc, 'tattoo': tattoo,
+        // A style also sends its group's id, so builds without styles draw
+        // the plain moustache, beard or lashes.
+        'face': {
+          for (final f in face) ...[if (hallFaceGroupOf(f) case final g?) g.id, f],
+        }.toList(),
         'hat': hat, 'wrist': wrist, 'hairColor': hairColor,
       };
 
@@ -224,11 +288,18 @@ class HallMochi {
       hat: pick(HallSlot.hat, 'hat', 'none'),
       wrist: pick(HallSlot.wrist, 'wrist', 'none'),
       hairColor: ((j['hairColor'] as num?)?.toInt() ?? 0).clamp(0, hallMochiHairColors.length - 1),
-      face: {
-        for (final f in (j['face'] as List? ?? const []))
-          if (hallFaceAddons.any((a) => a.id == f)) f as String,
-      },
+      face: _faceFrom(j['face']),
     );
+  }
+
+  /// Known styles, one per group: a style beats its group's plain id (which
+  /// [toJson] sends next to it).
+  static Set<String> _faceFrom(Object? raw) {
+    final ids = {for (final f in (raw is List ? raw : const [])) if (f is String) f};
+    return {
+      for (final g in hallFaceGroups)
+        if ((g.styles.skip(1).where((s) => ids.contains(s.id)).firstOrNull ?? g.styles.where((s) => ids.contains(s.id)).firstOrNull) case final s?) s.id,
+    };
   }
 
   /// A Mochi close to a character saved before Mochi (hair, beard,
@@ -260,7 +331,7 @@ class HallMochi {
                         : 'none',
         face: {
           if (a.beard == 'mustache') 'moustache',
-          if (a.beard == 'stubble' || a.beard == 'goatee' || a.beard == 'beard') 'beard',
+          if (a.beard == 'stubble' || a.beard == 'goatee' || a.beard == 'beard') a.beard,
           if (!a.boy) 'lashes',
         },
       );
@@ -357,8 +428,28 @@ String hallMochiElements(HallMochi m, {String mood = 'normal', bool phones = fal
       default:
         b.write('<circle cx="$x" cy="$ey" r="6.6" fill="$_ink"/><circle cx="${x - 2.2}" cy="${ey - 2.4}" r="2.2" fill="#FFFFFF"/>');
     }
-    if (face.contains('lashes') && mood != 'happy') {
-      b.write('<path d="M${x + s * 5} ${ey - 5} l${s * 4} -4 M${x + s * 7} ${ey - 2} l${s * 5} -2" stroke="$_ink" stroke-width="2.2" stroke-linecap="round"/>');
+    const lash = 'stroke="$_ink" stroke-width="2.2" stroke-linecap="round" fill="none"';
+    if (mood != 'happy') {
+      b.write(switch (_styleIn(face, hallFaceGroups[2])) {
+        'lashes' => '<path d="M${x + s * 5} ${ey - 5} l${s * 4} -4 M${x + s * 7} ${ey - 2} l${s * 5} -2" $lash/>',
+        'longlashes' => '<path d="M${x + s * 3} ${ey - 6.5} l${s * 3} -6 M${x + s * 5.5} ${ey - 4.5} l${s * 5} -5 M${x + s * 7} ${ey - 1.5} l${s * 6} -2.5" $lash/>',
+        'fulllashes' => '<path d="M${x + s * 5} ${ey - 5} l${s * 4} -4 M${x + s * 7} ${ey - 2} l${s * 5} -2 M${x + s * 3} ${ey + 6} l${s * 2} 3 M${x + s * 5.5} ${ey + 4} l${s * 3.5} 2.5" $lash/>',
+        'wing' => '<path d="M${x - s * 5} ${ey - 6} Q$x ${ey - 9} ${x + s * 7} ${ey - 3} L${x + s * 12} ${ey - 7}" stroke="$_ink" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
+        _ => '',
+      });
+    }
+    // Focus draws its own brows.
+    if (mood != 'focus') {
+      final hc = hallMochiHairColors[m.hairColor.clamp(0, hallMochiHairColors.length - 1)];
+      final brow = 'stroke="$hc" stroke-linecap="round" fill="none"';
+      // s: −1 the left eye, so its inner end is at x + 7.
+      b.write(switch (_styleIn(face, hallFaceGroups[3])) {
+        'brows' => '<path d="M${x - 6} ${ey - 13} Q$x ${ey - 16.5} ${x + 6} ${ey - 13}" stroke-width="2.8" $brow/>',
+        'thickbrows' => '<path d="M${x - 7} ${ey - 13.5} Q$x ${ey - 16} ${x + 7} ${ey - 13.5}" stroke-width="5" $brow/>',
+        'archbrows' => '<path d="M${x - s * 7} ${ey - 12} Q${x + s * 1} ${ey - 20} ${x + s * 8} ${ey - 12}" stroke-width="2.6" $brow/>',
+        'serious' => '<path d="M${x - s * 8} ${ey - 11} L${x + s * 7} ${ey - 15}" stroke-width="3.8" $brow/>',
+        _ => '',
+      });
     }
   }
   b.write('<ellipse cx="${100 - gap - 12}" cy="${ey + 13}" rx="8" ry="4.8" fill="#FF8E8E" opacity=".45"/>'
@@ -366,19 +457,33 @@ String hallMochiElements(HallMochi m, {String mood = 'normal', bool phones = fal
   for (final i in worn) {
     b.write(i.face);
   }
-  if (face.contains('beard')) {
+  final beardStyle = _styleIn(face, hallFaceGroups[1]);
+  if (beardStyle != null) {
     final beard = m.hairColor == 0 ? '#4A3328' : hairColor;
-    b.write('<path d="M62 128 Q62 172 100 174 Q138 172 138 128 Q130 146 114 144 Q100 149 86 144 Q70 146 62 128Z" fill="$beard"/>'
-        '<path d="M90 146 Q100 151 110 146" stroke="${_mix(beard, '#000000', .25)}" stroke-width="2" fill="none" opacity=".6"/>');
+    const full = 'M62 128 Q62 172 100 174 Q138 172 138 128 Q130 146 114 144 Q100 149 86 144 Q70 146 62 128Z';
+    final line = '<path d="M90 146 Q100 151 110 146" stroke="${_mix(beard, '#000000', .25)}" stroke-width="2" fill="none" opacity=".6"/>';
+    b.write(switch (beardStyle) {
+      'stubble' => '<path d="$full" fill="$beard" opacity=".28"/>',
+      'goatee' => '<path d="M91 145 Q100 150 109 145 Q111 157 100 163 Q89 157 91 145Z" fill="$beard"/>',
+      'chinstrap' => '<path d="M63 124 Q64 170 100 172 Q136 170 137 124" stroke="$beard" stroke-width="7" stroke-linecap="round" fill="none"/>',
+      'longbeard' => '<path d="M62 128 Q60 162 80 180 Q100 198 120 180 Q140 162 138 128 Q130 146 114 144 Q100 149 86 144 Q70 146 62 128Z" fill="$beard"/>'
+          '$line<path d="M92 168 Q100 176 108 168" stroke="${_mix(beard, '#000000', .25)}" stroke-width="2" fill="none" opacity=".5"/>',
+      _ => '<path d="$full" fill="$beard"/>$line',
+    });
   }
   b.write(switch (mood) {
     'focus' => '<path d="M95 138 L105 138" stroke="$_ink" stroke-width="3.2" stroke-linecap="round"/>',
     'happy' => '<path d="M90 134 Q100 134 110 134 Q108 146 100 146 Q92 146 90 134Z" fill="$_ink"/><path d="M94 142 Q100 139 106 142 Q100 146 94 142Z" fill="#FF8E8E"/>',
     _ => '<path d="M93 136 Q100 143 107 136" stroke="$_ink" stroke-width="3.2" fill="none" stroke-linecap="round"/>',
   });
-  if (face.contains('moustache')) {
-    b.write('<path d="M100 134 Q92 128 84 131 Q80 133 82 137 Q90 134 100 137 Q110 134 118 137 Q120 133 116 131 Q108 128 100 134Z" fill="$hairColor"/>');
-  }
+  b.write(switch (_styleIn(face, hallFaceGroups[0])) {
+    'moustache' => '<path d="M100 134 Q92 128 84 131 Q80 133 82 137 Q90 134 100 137 Q110 134 118 137 Q120 133 116 131 Q108 128 100 134Z" fill="$hairColor"/>',
+    'handlebar' => '<path d="M100 134 Q93 129 84 132 Q77 135 73 130 Q71 127 73 125 M100 134 Q107 129 116 132 Q123 135 127 130 Q129 127 127 125" '
+        'stroke="$hairColor" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
+    'pencil' => '<path d="M88 133.5 Q100 130.5 112 133.5" stroke="$hairColor" stroke-width="2.6" stroke-linecap="round" fill="none"/>',
+    'walrus' => '<path d="M100 131 Q88 126 79 131 Q74 139 79 146 Q85 140 92 141 Q100 138 108 141 Q115 140 121 146 Q126 139 121 131 Q112 126 100 131Z" fill="$hairColor"/>',
+    _ => '',
+  });
   final acc = hallItem(HallSlot.acc, m.acc);
   for (final i in worn) {
     // A playing sound puts the ordinary headphones on, under any hat.

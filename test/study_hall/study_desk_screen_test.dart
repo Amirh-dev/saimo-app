@@ -604,6 +604,17 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('desk-me')));
     await settle(tester);
     await shoot('wardrobe_1_hair');
+    for (final id in ['handlebar', 'goatee', 'thickbrows']) {
+      await tester.ensureVisible(find.byKey(ValueKey('wardrobe-face-$id')));
+      await tester.tap(find.byKey(ValueKey('wardrobe-face-$id')));
+      await settle(tester);
+    }
+    await tester.ensureVisible(find.byKey(const ValueKey('wardrobe-face-beard')));
+    await settle(tester);
+    await shoot('wardrobe_1b_face');
+    await tester.ensureVisible(find.byKey(const ValueKey('wardrobe-face-brows-none')));
+    await settle(tester);
+    await shoot('wardrobe_1c_face');
     await tester.ensureVisible(find.byKey(const ValueKey('wardrobe-tab-outfit')));
     await tester.tap(find.byKey(const ValueKey('wardrobe-tab-outfit')));
     await settle(tester);
