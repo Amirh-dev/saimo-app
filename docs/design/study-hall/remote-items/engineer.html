@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<style>
+@font-face { font-family: X; src: url('../../../website/static/fonts/IRANSansXVF.ttf'); font-weight: 100 1000; }
+* { box-sizing:border-box; margin:0; padding:0; }
+body { font-family:X; font-variation-settings:'DOTS' 4; color:#23232B; background:#fff; padding:36px; width:1160px; }
+h1 { font-size:24px; font-weight:1000; } .lead { font-size:14px; color:#777; font-weight:600; margin-top:6px; }
+.row { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin-top:18px; }
+.card { border-radius:24px; background:linear-gradient(#FFE7B0,#FFC566); height:250px; position:relative; overflow:hidden; }
+.card.old { filter:grayscale(.2); opacity:.75; }
+.card svg { position:absolute; left:50%; transform:translateX(-50%); bottom:0; width:240px; height:240px; }
+.t { font-size:15px; font-weight:1000; margin-top:8px; } .t small { display:block; font-size:12.5px; color:#777; font-weight:600; margin-top:2px; }
+.tag { position:absolute; top:12px; right:12px; background:#23232B; color:#fff; font-size:12px; font-weight:900; padding:3px 10px; border-radius:20px; }
+</style>
+</head>
+<body>
+<h1>مهندس، بدون حس کارگر ساختمونی</h1>
+<div class="lead">کلاه زرد و جلیقه‌ی نارنجی حذف شد. نشونه‌ی مهندس: پیراهن اتوکشیده، کارت شناسایی، خودکار توی جیب، نقشه.</div>
+<div class="row" id="r"></div>
+<script src="mochi.js"></script><script src="costumes.js"></script><script src="wardrobe-items.js"></script>
+<script>
+const base = { color: '#D6E8F7', hair: 'quiff' };
+const S = o => `<svg viewBox="0 0 200 200">${mochi(o)}</svg>`;
+const withEng = e => { const l = lookOpts(base); return { ...l, addons: [...l.addons, ...(e.addons || [])], wear: e.wear, over: l.over + e.over }; };
+const old = COSTUMES.find(c => c.n === 'مهندس').o;
+document.getElementById('r').innerHTML =
+  `<div><div class="card old"><span class="tag">قبلی</span>${S({ ...lookOpts(base), wear: old.wear, over: HAIR.quiff + old.over })}</div><div class="t">قبلی<small>کلاه زرد، جلیقه‌ی شب‌رنگ</small></div></div>` +
+  Object.entries(ENG).map(([k, e]) => `<div><div class="card"><span class="tag">${k === 'A' ? 'الف' : k === 'B' ? 'ب' : 'ج'}</span>${S(withEng(e.o))}</div><div class="t">${k === 'A' ? 'الف' : k === 'B' ? 'ب' : 'ج'}<small>${e.n}</small></div></div>`).join('');
+</script>
+</body>
+</html>

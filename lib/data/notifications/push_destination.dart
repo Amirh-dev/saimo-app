@@ -18,6 +18,8 @@ const String kReminderCounselingEnded = 'COUNSELING_ENDED';
 /// Leitner cards are due today and none were reviewed yet. Builds before it
 /// open home.
 const String kReminderReviewDue = 'REVIEW_DUE';
+/// About the fish in the study hall bowl (hungry tonight, or missing you).
+const String kReminderHallFish = 'HALL_FISH';
 
 /// A message from the team (admin panel). Sent with the reminders' type so
 /// builds before it open home; it carries announcementID.
@@ -34,6 +36,7 @@ enum PushDestination {
   announcements,
   taskAlarm,
   review,
+  aquarium,
 }
 
 /// The destination for a tapped push's data.
@@ -63,6 +66,7 @@ PushDestination pushDestination(Map<String, String> data) {
         kReminderCounselingEnded => PushDestination.counselors,
         kPushKindAnnouncement => PushDestination.announcements,
         kReminderReviewDue => PushDestination.review,
+        kReminderHallFish => PushDestination.aquarium,
         _ => PushDestination.home,
       };
     default:

@@ -73,6 +73,14 @@ void main() {
       );
     });
 
+    test('a fish push opens the aquarium', () {
+      expect(
+        pushDestination(
+            {'type': kPushTypeConsistencyAtRisk, 'kind': kReminderHallFish}),
+        PushDestination.aquarium,
+      );
+    });
+
     test('an unknown type opens home, not the chat', () {
       expect(pushDestination({'type': 'SOMETHING_NEW'}), PushDestination.home);
     });

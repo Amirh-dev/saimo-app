@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.47
+version: 1.0.51
 
 environment:
   sdk: '>=3.3.3 <4.0.0'
@@ -43,6 +43,12 @@ dependencies:
   shamsi_date: ^1.1.1
   device_info_plus: ^10.1.2
   flutter_svg: ^2.0.10+1
+  path_provider: ^2.1.6
+  # 2.3+ switched to jni (native build, no NDK here); 2.2.23 is the last
+  # pigeon release and uses AGP 8.13.1, which the Gradle cache has. Older
+  # 2.2.x needs AGP 8.5.0, which cannot be downloaded here.
+  path_provider_android: 2.2.23
+  crypto: ^3.0.3
   intl: ^0.20.2
   solar_icons: ^0.1.0
   pinput: ^5.0.1
@@ -79,12 +85,7 @@ dependencies:
   # 0.5.x line webview_flutter already resolves.
   web: ^0.5.1
   url_launcher: ^6.3.3
-  path_provider: ^2.1.6
-  # 2.3+ switched to jni (native build, no NDK here); 2.2.23 is the last
-  # pigeon release and uses AGP 8.13.1, which the Gradle cache has. Older
-  # 2.2.x needs AGP 8.5.0, which cannot be downloaded here.
-  path_provider_android: 2.2.23
-  crypto: ^3.0.3
+  just_audio: ^0.9.44
 
 dev_dependencies:
   flutter_test:
@@ -116,6 +117,7 @@ flutter:
     - assets/images/
     - assets/images/leitner/
     - assets/icons/
+    - assets/sounds/
   fonts:
     - family: IRANSansVar
       fonts:
