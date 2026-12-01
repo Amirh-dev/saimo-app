@@ -6,6 +6,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:persian_datetime_picker/persian_datetime_picker.dart';
 import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
 import 'package:simo_learn/presentation/screens/study_hall/study_desk_screen.dart';
+import 'package:simo_learn/presentation/screens/study_hall/aquarium_screen.dart';
+import 'package:simo_learn/features/study_hall/study_hall_api.dart';
 import 'package:simo_learn/presentation/screens/consultants/active_counselor_store.dart';
 import 'package:simo_learn/app/routes.dart';
 import 'package:simo_learn/data/activity/app_activity_reporter.dart';
@@ -442,6 +444,17 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
           );
         case PushDestination.home:
           AppTabsShell.select(navigator.context, AppTabsShell.home);
+        case PushDestination.aquarium:
+          AppTabsShell.select(navigator.context, AppTabsShell.home);
+          navigator.push<void>(
+            MaterialPageRoute<void>(
+              builder: (_) => AquariumScreen(
+                repository: StudyHallRepository(
+                  navigator.context.read<GraphQLRepository>(),
+                ),
+              ),
+            ),
+          );
         case PushDestination.tasks:
           AppTabsShell.select(navigator.context, AppTabsShell.tasks);
         case PushDestination.taskAlarm:
