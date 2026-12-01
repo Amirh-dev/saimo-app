@@ -6,6 +6,8 @@ import 'package:simo_learn/features/study_hall/hall_mochi.dart';
 import 'package:simo_learn/presentation/widgets/re_text.dart';
 import 'package:simo_learn/utils/colors.dart';
 
+export 'wardrobe_unlock.dart' show showWardrobeUnlock;
+
 /// «کمد موچی»: hair (and its colour), outfit, hat, accessory, wrist,
 /// and tattoo, a few of each open from the start and the rest unlocked by total study hours. Locked items can be
 /// tried on but not saved (docs: docs/design/study-hall/remote-items/wardrobe.html).
@@ -504,71 +506,3 @@ class _Tile extends StatelessWidget {
   }
 }
 
-/// The moment an item unlocks, on the desk. True = «بپوشش».
-Future<bool?> showWardrobeUnlock(BuildContext context, {required HallMochi look, required HallSlot slot, required HallItem item, required int others}) {
-  return showDialog<bool>(
-    context: context,
-    barrierColor: const Color(0xB31E2140),
-    builder: (context) => Directionality(
-      textDirection: TextDirection.rtl,
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Material(
-            color: Colors.transparent,
-            child: Stack(
-              clipBehavior: Clip.none,
-              alignment: Alignment.topCenter,
-              children: [
-                Container(
-                  margin: const EdgeInsets.only(top: 90),
-                  padding: const EdgeInsets.fromLTRB(20, 104, 20, 20),
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(30)),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      ReText('${_slotThing(slot, item)} مال تو شد!',
-                          key: const ValueKey('unlock-title'), fontSize: 20, fontWeight: 1000, color: AppColors.black1, textAlign: TextAlign.center),
-                      const SizedBox(height: 6),
-                      ReText(
-                        others > 0 ? '${item.hours} ساعت درس خوندی. $others چیز دیگه هم توی کمد باز شد.' : '${item.hours} ساعت درس خوندی.',
-                        fontSize: 13,
-                        fontWeight: 700,
-                        color: _muted,
-                        textAlign: TextAlign.center,
-                        maxLines: 3,
-                        overflow: TextOverflow.visible,
-                      ),
-                      const SizedBox(height: 18),
-                      Row(children: [
-                        Expanded(child: _button('بعداً', key: const ValueKey('unlock-later'), main: false, onTap: () => Navigator.of(context).pop(false))),
-                        const SizedBox(width: 10),
-                        Expanded(flex: 2, child: _button('بپوشش', key: const ValueKey('unlock-wear'), onTap: () => Navigator.of(context).pop(true))),
-                      ]),
-                    ],
-                  ),
-                ),
-                Container(
-                  width: 180,
-                  height: 180,
-                  decoration: const BoxDecoration(
-                    gradient: _warm,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(color: Color(0xFFFFF4D6), spreadRadius: 8),
-                      BoxShadow(color: Color(0x8CFFC566), blurRadius: 50, spreadRadius: 16),
-                    ],
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: SvgPicture.string(hallMochiSvg(look.wear(slot, item.id), viewBox: '-70 -160 140 156', mood: 'happy'),
-                      alignment: Alignment.bottomCenter),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-}

@@ -485,11 +485,33 @@ void main() {
     addTearDown(() => total = 48 * 3600);
     await open(tester, saver: true, unlockSeen: 69);
     await settle(tester);
-    expect(find.text('لباس دکتر مال تو شد!'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('unlock-title')), matching: find.text('لباس دکتر')), findsOneWidget);
+    expect(find.text('با ۷۰ ساعت درس باز شد'), findsOneWidget);
+    // The next locked item and how far it is.
+    expect(find.byKey(const ValueKey('unlock-next')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('unlock-wear')));
     await settle(tester);
     expect(HallAvatarStore.instance.avatar.look.outfit, 'doctor');
     expect(saved.last, contains('"outfit":"doctor"'));
+    await close(tester);
+  });
+
+  testWidgets('an unlock waits until the timer stops', (tester) async {
+    total = 69 * 3600 + 60;
+    addTearDown(() => total = 48 * 3600);
+    await open(tester, saver: true, unlockSeen: 69);
+    await tester.tap(find.byKey(const ValueKey('desk-toggle')));
+    await settle(tester);
+    // The hall refresh (every minute) brings 70 hours while the timer runs.
+    total = 70 * 3600 + 60;
+    await tester.pump(const Duration(seconds: 61));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('unlock-title')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('desk-toggle')));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('unlock-title')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('unlock-later')));
+    await settle(tester);
     await close(tester);
   });
 
@@ -693,6 +715,11 @@ void main() {
     total = 70 * 3600 + 60;
     await open(tester, saver: true, unlockSeen: 69);
     await settle(tester);
+    // The item measures its edges off the test clock.
+    for (var k = 0; k < 3; k++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await tester.pump();
+    }
     await shoot('wardrobe_6_unlock');
     await tester.tap(find.byKey(const ValueKey('unlock-wear')));
     await settle(tester);

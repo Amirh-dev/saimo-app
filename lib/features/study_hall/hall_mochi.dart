@@ -382,6 +382,32 @@ String _hairPainted(String svg, int colorIndex) {
   return svg.replaceAll(hallMochiHairColors[0], c).replaceAll(_hairShine, shine);
 }
 
+/// Where each kind of item sits in the body's 200×200 box, for drawing it
+/// on its own.
+const hallItemViewBoxes = {
+  HallSlot.hair: '22 6 156 132',
+  HallSlot.outfit: '30 96 140 110',
+  HallSlot.hat: '14 -6 172 136',
+  HallSlot.acc: '22 30 156 170',
+  HallSlot.wrist: '26 132 148 60',
+  HallSlot.tattoo: '50 104 100 56',
+};
+
+/// [item] alone, without Mochi: its layers in the body's box, the parts worn
+/// on the body cut to its shape; hair in hair colour [hairColor].
+String hallItemSvg(HallSlot slot, HallItem item, {int hairColor = 0, String? viewBox}) {
+  String paint(String svg) => slot == HallSlot.hair ? _hairPainted(svg, hairColor) : svg;
+  final b = StringBuffer();
+  if (item.wear.isNotEmpty) {
+    final id = 'ib${_clipIds++ % 100000}';
+    b.write('<clipPath id="$id"><path d="$_bodyPath"/></clipPath><g clip-path="url(#$id)">${paint(item.wear)}</g>');
+  }
+  b
+    ..write(paint(item.face))
+    ..write(paint(item.top));
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox ?? hallItemViewBoxes[slot]}">$b</svg>';
+}
+
 /// Whether [m] has headphones on (its own or gold ones).
 bool hallMochiHasPhones(HallMochi m) => hallItem(HallSlot.acc, m.acc)?.phones ?? false;
 

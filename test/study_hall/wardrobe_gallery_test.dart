@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:simo_learn/features/study_hall/hall_avatar.dart';
 import 'package:simo_learn/features/study_hall/hall_mochi.dart';
+import 'package:simo_learn/presentation/screens/study_hall/hall_item_picture.dart';
 
 import '../tasks/support/app_fonts.dart';
 
@@ -78,6 +79,47 @@ void main() {
       });
       File('$shotDir/gallery_$name.png').writeAsBytesSync(png!);
     }
+    // Each item alone, zoomed to fit (as the unlock moment shows it).
+    final all = [
+      for (final s in HallSlot.values)
+        for (final i in hallWardrobe[s]!)
+          if (i.id != 'none') (s, i),
+    ];
+    final rows = (all.length / 10).ceil();
+    tester.view
+      ..physicalSize = Size(10 * 110, rows * 126.0)
+      ..devicePixelRatio = 1;
+    await tester.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: RepaintBoundary(
+        key: const ValueKey('shot'),
+        child: ColoredBox(
+          color: const Color(0xFF10111F),
+          child: Wrap(children: [
+            for (final (s, i) in all)
+              Container(
+                width: 104,
+                height: 120,
+                margin: const EdgeInsets.all(3),
+                padding: const EdgeInsets.all(10),
+                decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFFFFD98A)),
+                child: HallItemPicture(slot: s, item: i),
+              ),
+          ]),
+        ),
+      ),
+    ));
+    for (var k = 0; k < 6; k++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 400)));
+      await tester.pump();
+    }
+    final b = tester.renderObject<RenderRepaintBoundary>(find.byKey(const ValueKey('shot')));
+    final png = await tester.runAsync(() async {
+      final image = await b.toImage(pixelRatio: 1);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      return data!.buffer.asUint8List();
+    });
+    File('$shotDir/gallery_alone.png').writeAsBytesSync(png!);
     tester.view.reset();
   });
 }

@@ -102,6 +102,10 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
   int _todayBase = 0, _elapsedMark = 0;
   int? _shownFloor;
   bool _unlockOpen = false;
+
+  /// An unlock reached while the timer ran; shown once it stops, so the
+  /// moment never breaks a session.
+  bool _unlockWaiting = false;
   int _lastHour = -1;
   DateTime? _breakEnds;
   String? _banner, _bannerSub;
@@ -247,6 +251,9 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
     if (hall == null || !mounted) return;
     if (_total ~/ 3600 != _lastHour) {
       _lastHour = _total ~/ 3600;
+      unawaited(_checkUnlock());
+    } else if (_unlockWaiting && !_timer.isRunning) {
+      _unlockWaiting = false;
       unawaited(_checkUnlock());
     }
     final aq = _aquarium;
@@ -435,6 +442,10 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
       await prefs.setInt(_unlockSeenKey, hours);
       return;
     }
+    if (_timer.isRunning) {
+      _unlockWaiting = true;
+      return;
+    }
     final fresh = [
       for (final e in hallWardrobe.entries)
         for (final i in e.value)
@@ -446,7 +457,8 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
     final top = fresh.first;
     _unlockOpen = true;
     HapticFeedback.heavyImpact();
-    final wear = await showWardrobeUnlock(context, look: _avatar.look, slot: top.slot, item: top.item, others: fresh.length - 1);
+    final wear = await showWardrobeUnlock(context,
+        look: _avatar.look, slot: top.slot, item: top.item, others: fresh.length - 1, totalSeconds: _total);
     _unlockOpen = false;
     if (wear == true && mounted) await _saveAvatar(_avatar.copyWith(mochi: _avatar.look.wear(top.slot, top.item.id)));
   }
