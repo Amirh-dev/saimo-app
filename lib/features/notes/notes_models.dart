@@ -73,6 +73,7 @@ class StoreNote {
     this.comesWithNote = false,
     this.updatedAt = '',
     this.isPackage = false,
+    this.isDeck = false,
     this.package,
     this.nodeId,
   });
@@ -91,6 +92,9 @@ class StoreNote {
 
   /// A package: notes and exam sets sold together.
   final bool isPackage;
+
+  /// A card deck: flashcards only, no lesson pages (newer servers only).
+  final bool isDeck;
 
   /// For a package, what it holds; null from servers without packages.
   final PackageTotals? package;
@@ -125,7 +129,7 @@ class StoreNote {
       'progress { pretestDone sectionsRead sectionCount percent lastSectionKey bestExamPercent boxCount }';
 
   /// [fields] plus package totals; only servers with packages know them.
-  static const fieldsV2 = '$fields nodeID package { notes exams sections questions cards separateToman } progress { cardsInBox }';
+  static const fieldsV2 = '$fields nodeID package { notes exams decks sections questions cards separateToman } progress { cardsInBox }';
 
   factory StoreNote.fromJson(Map<String, dynamic> j) {
     final author = j['author'];
@@ -148,6 +152,7 @@ class StoreNote {
       progress: progress is Map<String, dynamic> ? NoteProgress.fromJson(progress) : null,
       isExam: j['kind'] == 'EXAM',
       isPackage: j['kind'] == 'PACKAGE',
+      isDeck: j['kind'] == 'DECK',
       nodeId: _text(j['nodeID']),
       package: j['package'] is Map<String, dynamic> ? PackageTotals.fromJson(j['package'] as Map<String, dynamic>) : null,
       comesWithNote: j['comesWithNote'] as bool? ?? false,
@@ -169,9 +174,10 @@ class CurriculumNode {
 }
 
 class PackageTotals {
-  const PackageTotals({this.notes = 0, this.exams = 0, this.sections = 0, this.questions = 0, this.cards = 0, this.separateToman = 0});
+  const PackageTotals({this.notes = 0, this.exams = 0, this.decks = 0, this.sections = 0, this.questions = 0, this.cards = 0, this.separateToman = 0});
   final int notes;
   final int exams;
+  final int decks;
   final int sections;
   final int questions;
   final int cards;
@@ -182,6 +188,7 @@ class PackageTotals {
   factory PackageTotals.fromJson(Map<String, dynamic> j) => PackageTotals(
         notes: _int(j['notes']),
         exams: _int(j['exams']),
+        decks: _int(j['decks']),
         sections: _int(j['sections']),
         questions: _int(j['questions']),
         cards: _int(j['cards']),
@@ -282,9 +289,13 @@ class NoteDetail {
     this.lastExam,
     this.packages = const [],
     this.items = const [],
+    this.cardPreview = const [],
   });
 
   final StoreNote note;
+
+  /// For a card deck: its first cards (backs only once owned).
+  final List<NoteCardPick> cardPreview;
 
   /// Packages on sale that hold this note or exam set.
   final List<StoreNote> packages;
@@ -331,6 +342,7 @@ query NoteDetail(\$id: ID!) {
     pretestCount examCount examMinutes practiceCount hasRecap
     lastPretest { correct wrong skipped } lastExam { correct wrong skipped }
     packages { ${StoreNote.fieldsV2} } items { ${StoreNote.fieldsV2} }
+    cardPreview { key sectionKey sectionTitle kind front back }
   }
 }''';
 
@@ -353,6 +365,10 @@ query NoteDetail(\$id: ID!) {
       lastExam: exam is Map<String, dynamic> ? NoteRunSummary.fromJson(exam) : null,
       packages: _notes(j['packages']),
       items: _notes(j['items']),
+      cardPreview: [
+        for (final c in (j['cardPreview'] as List? ?? const []))
+          if (c is Map<String, dynamic>) NoteCardPick.fromJson(c),
+      ],
     );
   }
 }
@@ -539,17 +555,44 @@ enum ReviewSource { card, question }
 /// The deck id of cards made without a note (the server's nil uuid).
 const freeDeckId = '00000000-0000-0000-0000-000000000000';
 
+/// The cards a picture's places make: one per place (that place asked, the
+/// rest gray), or [together] one card asking every place.
+List<List<ReviewMask>> occlusionCards(List<ReviewMask> masks, {required bool together}) {
+  ReviewMask as(ReviewMask m, bool t) => ReviewMask(x: m.x, y: m.y, w: m.w, h: m.h, label: m.label, target: t);
+  if (masks.isEmpty) return const [];
+  if (together) {
+    return [
+      [for (final m in masks) as(m, true)],
+    ];
+  }
+  return [
+    for (var i = 0; i < masks.length; i++) [for (var j = 0; j < masks.length; j++) as(masks[j], i == j)],
+  ];
+}
+
 /// What a card made or edited in the box says (see the server's CardInput).
 class CardDraft {
   const CardDraft.basic({required String this.front, required String this.back, this.image, this.subject})
-      : cloze = const [];
+      : cloze = const [],
+        masks = const [];
   const CardDraft.cloze({required this.cloze, this.image, this.subject})
       : front = null,
-        back = null;
+        back = null,
+        masks = const [];
+
+  /// A picture with places hidden on it; [front] is an optional question.
+  const CardDraft.occlusion({required String this.image, required this.masks, this.front, this.subject})
+      : back = null,
+        cloze = const [];
 
   final String? front;
   final String? back;
   final List<ReviewClozePart> cloze;
+
+  /// A picture card's hidden places (percent of the picture).
+  final List<ReviewMask> masks;
+
+  bool get isOcclusion => masks.isNotEmpty;
 
   /// A picture key from the upload, or null to keep the card's picture.
   final String? image;
@@ -558,9 +601,13 @@ class CardDraft {
   bool get isCloze => cloze.isNotEmpty;
 
   Map<String, dynamic> toJson() => {
-        'kind': isCloze ? 'cloze' : 'basic',
-        if (!isCloze) 'front': front,
-        if (!isCloze) 'back': back,
+        'kind': isOcclusion ? 'occlusion' : (isCloze ? 'cloze' : 'basic'),
+        if (isOcclusion) 'masks': [
+          for (final m in masks) {'x': m.x, 'y': m.y, 'w': m.w, 'h': m.h, if (m.label != null) 'label': m.label, 'target': m.target},
+        ],
+        if (isOcclusion && (front ?? '').isNotEmpty) 'front': front,
+        if (!isCloze && !isOcclusion) 'front': front,
+        if (!isCloze && !isOcclusion) 'back': back,
         if (isCloze) 'cloze': [
           for (final p in cloze) {'text': p.text, 'blank': p.blank},
         ],
@@ -809,8 +856,14 @@ class ReviewBoxNote {
   /// Cards of this deck the student keeps forgetting.
   final int hard;
 
-  /// The deck of cards made without a note.
+  /// The deck of cards made without a note (one per subject).
   bool get free => noteId == freeDeckId;
+
+  /// The name to show: free cards go by their subject.
+  String get displayTitle => !free ? title : (subject.isEmpty ? 'کارت‌های آزاد' : 'آزاد: $subject');
+
+  /// For a free deck, the subject its review is asked by.
+  String? get reviewSubject => free ? subject : null;
 
   /// Its cards in compartment 5, as a share of all.
   double get learnedShare => total == 0 ? 0 : levels[4] / total;

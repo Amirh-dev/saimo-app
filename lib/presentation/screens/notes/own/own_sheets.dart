@@ -1,4 +1,3 @@
-import 'package:simo_learn/presentation/widgets/net_image.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -8,6 +7,7 @@ import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/features/notes/own_card_formats.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
+import 'package:simo_learn/presentation/screens/notes/own/box_draw_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_block_view.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_kit.dart';
 import 'package:simo_learn/presentation/screens/notes/pastel_cover.dart';
@@ -187,8 +187,8 @@ class _CardFormatSheetState extends State<_CardFormatSheet> {
   Future<void> _draw() async {
     final url = widget.block.imageUrl;
     if (url == null) return;
-    final boxes = await Navigator.of(context).push<List<ReviewMask>>(MaterialPageRoute(builder: (_) => BoxDrawScreen(imageUrl: url, initial: _boxes)));
-    if (boxes != null && mounted) setState(() => _boxes = boxes);
+    final drawn = await Navigator.of(context).push<BoxDrawResult>(MaterialPageRoute(builder: (_) => BoxDrawScreen(imageUrl: url, initial: _boxes)));
+    if (drawn != null && mounted) setState(() => _boxes = drawn.masks);
   }
 
   @override
@@ -1165,98 +1165,6 @@ void showUndoBar(
       bottom: bottom,
       titleLines: 2,
     );
-
-/// Drawing boxes on a picture: each box becomes a card that hides it.
-class BoxDrawScreen extends StatefulWidget {
-  const BoxDrawScreen({super.key, required this.imageUrl, this.initial = const []});
-
-  final String imageUrl;
-  final List<ReviewMask> initial;
-
-  @override
-  State<BoxDrawScreen> createState() => _BoxDrawScreenState();
-}
-
-class _BoxDrawScreenState extends State<BoxDrawScreen> {
-  late final List<ReviewMask> _boxes = [...widget.initial];
-  Offset? _start;
-  Rect? _drawing;
-
-  @override
-  Widget build(BuildContext context) {
-    return NotesPage(
-      bottom: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-        child: ReButton(
-          text: _boxes.isEmpty ? 'یه جا رو بکش' : '${faNum(_boxes.length)} کارت بساز',
-          onPressed: _boxes.isEmpty ? null : () => Navigator.of(context).pop(_boxes),
-        ),
-      ),
-      child: Column(children: [
-        const NotesTopBar(title: 'روی عکس بپوشون', subtitle: 'هر جا که باید یادت بمونه رو بکش', close: true),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Center(
-              child: Stack(children: [
-                NetImage(widget.imageUrl, fit: BoxFit.contain),
-                Positioned.fill(
-                  child: LayoutBuilder(builder: (context, c) {
-                    Rect pct(Rect r) =>
-                        Rect.fromLTWH(r.left / c.maxWidth * 100, r.top / c.maxHeight * 100, r.width / c.maxWidth * 100, r.height / c.maxHeight * 100);
-                    return GestureDetector(
-                      onPanStart: (d) => setState(() => _start = d.localPosition),
-                      onPanUpdate: (d) => setState(() => _drawing = Rect.fromPoints(_start!, d.localPosition)),
-                      onPanEnd: (_) => setState(() {
-                        final r = _drawing;
-                        if (r != null && r.width > 12 && r.height > 8) {
-                          final p = pct(r);
-                          _boxes.add(ReviewMask(x: p.left, y: p.top, w: p.width, h: p.height, target: false));
-                        }
-                        _drawing = null;
-                      }),
-                      child: Stack(children: [
-                        const Positioned.fill(child: ColoredBox(color: Colors.transparent)),
-                        for (var i = 0; i < _boxes.length; i++)
-                          Positioned(
-                            left: _boxes[i].x / 100 * c.maxWidth,
-                            top: _boxes[i].y / 100 * c.maxHeight,
-                            width: _boxes[i].w / 100 * c.maxWidth,
-                            height: _boxes[i].h / 100 * c.maxHeight,
-                            child: GestureDetector(
-                              onTap: () => setState(() => _boxes.removeAt(i)),
-                              child: Container(
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(8)),
-                                child: NText(faNum(i + 1), size: 13, weight: 900, color: Colors.white, maxLines: 1),
-                              ),
-                            ),
-                          ),
-                        if (_drawing != null)
-                          Positioned.fromRect(
-                            rect: _drawing!,
-                            child: Container(
-                                decoration: BoxDecoration(
-                                    color: AppColors.primary.withValues(alpha: 0.35),
-                                    border: Border.all(color: AppColors.primary, width: 2),
-                                    borderRadius: BorderRadius.circular(8))),
-                          ),
-                      ]),
-                    );
-                  }),
-                ),
-              ]),
-            ),
-          ),
-        ),
-        const Padding(
-          padding: EdgeInsets.only(bottom: 4),
-          child: NText('روی هر جعبه بزنی پاک میشه.', size: 12, weight: 600, color: AppColors.gray, align: TextAlign.center),
-        ),
-      ]),
-    );
-  }
-}
 
 /// «بذار تو جزوه خودم»: pick one of your notes (or a new one); the block goes
 /// to its end, with its card if you want, keeping its review history.

@@ -26,10 +26,13 @@ import 'package:simo_learn/utils/_utils.dart';
 /// A self-graded answer («یادم بود» / «یادم نبود») is sent a few seconds late,
 /// so «برگردون» can take it back without the server ever seeing it.
 class ReviewScreen extends StatefulWidget {
-  const ReviewScreen({super.key, this.noteId, this.initialItems});
+  const ReviewScreen({super.key, this.noteId, this.subject, this.initialItems});
 
   /// Only this note's cards; all due cards when null.
   final String? noteId;
+
+  /// With the free deck's [noteId]: only the free cards of this subject.
+  final String? subject;
 
   /// Cards to show instead of loading the queue (tests and previews).
   final List<ReviewItem>? initialItems;
@@ -116,7 +119,7 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
     if (repo == null) return;
     setState(() => _failed = false);
     try {
-      final items = await repo.reviewQueue(noteId: widget.noteId);
+      final items = await repo.reviewQueue(noteId: widget.noteId, subject: widget.subject);
       if (!mounted) return;
       setState(() {
         _items = items;
@@ -859,10 +862,16 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
     ];
   }
 
+  /// A revealed place's answer: its برچسب name, else the card's back.
+  String _maskAnswer(ReviewItem item, ReviewMask m) {
+    final label = (m.label ?? '').trim();
+    return label.isNotEmpty ? label : item.back.trim();
+  }
+
   List<Widget> _occlusionBody(ReviewItem item, bool revealed) {
     final url = item.frontImageUrl;
     return [
-      NText(revealed ? 'بخشی که علامت خورده:' : item.front, size: 15, weight: 800, color: revealed ? AppColors.gray : AppColors.black1),
+      NText(revealed ? 'بخشی که علامت خورده:' : (item.front.trim().isEmpty ? 'زیر «؟» چی بود؟' : item.front), size: 15, weight: 800, color: revealed ? AppColors.gray : AppColors.black1),
       const SizedBox(height: 12),
       if (url != null)
         ClipRRect(
@@ -888,6 +897,17 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
                           child: m.target ? const Icon(Icons.question_mark_rounded, color: Colors.white, size: 18) : null,
                         ),
                       )
+                    else if (_maskAnswer(item, m).isEmpty)
+                      // No name to show: a frame where the mask was.
+                      Positioned(
+                        left: c.maxWidth * m.x / 100,
+                        top: c.maxHeight * m.y / 100,
+                        width: c.maxWidth * m.w / 100,
+                        height: c.maxHeight * m.h / 100,
+                        child: Container(
+                          decoration: BoxDecoration(border: Border.all(color: kRightInk, width: 2.5), borderRadius: BorderRadius.circular(8)),
+                        ),
+                      )
                     else
                       // The answer sits where the mask was.
                       Positioned(
@@ -904,7 +924,7 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
                                 borderRadius: BorderRadius.circular(100),
                                 boxShadow: const [BoxShadow(color: Color(0x400F8A48), blurRadius: 10, offset: Offset(0, 4))],
                               ),
-                              child: NText(item.back, size: 14, weight: 900, color: Colors.white, align: TextAlign.center, maxLines: 2),
+                              child: NText(_maskAnswer(item, m), size: 14, weight: 900, color: Colors.white, align: TextAlign.center, maxLines: 2),
                             ),
                           ),
                         ),

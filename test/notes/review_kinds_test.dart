@@ -29,7 +29,7 @@ class _Repo implements NotesRepository {
   final rated = <(String, int)>[];
 
   @override
-  Future<List<ReviewItem>> reviewQueue({String? noteId, int limit = 50, bool hard = false}) async => items;
+  Future<List<ReviewItem>> reviewQueue({String? noteId, int limit = 50, bool hard = false, String? subject}) async => items;
 
   @override
   Future<int> rate(String id, int rating) async {

@@ -13,10 +13,25 @@ import 'package:simo_learn/presentation/widgets/re_dots_loader.dart';
 import 'package:simo_learn/utils/_utils.dart';
 import 'package:solar_icons/solar_icons.dart';
 
-/// The store: a banner with the newest notes, filters, and the notes as a
-/// two-column grid.
+/// What the store shows: everything, or one kind.
+enum StoreKind {
+  all('همه'),
+  packages('بسته‌ها'),
+  notes('جزوه‌ها'),
+  exams('آزمون‌ها'),
+  decks('فلش‌کارت‌ها');
+
+  const StoreKind(this.label);
+  final String label;
+}
+
+/// The store: everything on sale in one place. Tabs pick a kind (packages,
+/// notes, exam sets, card decks); the subject chips narrow any of them. «همه»
+/// shows a few of each kind, with a way into its tab.
 class StoreScreen extends StatefulWidget {
-  const StoreScreen({super.key});
+  const StoreScreen({super.key, this.kind = StoreKind.all});
+
+  final StoreKind kind;
 
   @override
   State<StoreScreen> createState() => _StoreScreenState();
@@ -25,15 +40,17 @@ class StoreScreen extends StatefulWidget {
 class _StoreScreenState extends State<StoreScreen> {
   final _search = TextEditingController();
   Timer? _debounce;
-  List<StoreNote>? _notes;
+  late StoreKind _kind = widget.kind;
+  String? _subject;
+  Map<StoreKind, List<StoreNote>>? _lists;
   List<StoreNote> _newest = const [];
-  List<StoreNote> _packages = const [];
   List<String> _subjects = const [];
-  // null = all notes, '' = exam sets, else a subject
-  String? _filter;
   bool _searching = false;
   bool _failed = false;
   int _request = 0;
+
+  /// In «همه», how many of each kind before «همه رو ببین».
+  static const _peek = 4;
 
   @override
   void initState() {
@@ -58,27 +75,32 @@ class _StoreScreenState extends State<StoreScreen> {
     final request = ++_request;
     setState(() => _failed = false);
     final search = _search.text.trim().isEmpty ? null : _search.text.trim();
-    final subject = _filter == null || _filter!.isEmpty ? null : _filter;
+    final subject = _subject;
+    final kind = _kind;
+    bool want(StoreKind k) => kind == StoreKind.all || kind == k;
+    const none = <StoreNote>[];
     try {
-      final (notes, packages) = await (
-        repo.store(subject: subject, search: search, exams: _filter == ''),
-        _filter == '' ? Future.value(const <StoreNote>[]) : _packagesOf(subject, search),
+      final (notes, exams, packages, decks) = await (
+        want(StoreKind.notes) ? repo.store(subject: subject, search: search) : Future.value(none),
+        want(StoreKind.exams) ? repo.store(subject: subject, search: search, exams: true) : Future.value(none),
+        want(StoreKind.packages) ? _safe(() => repo.packages(subject: subject, search: search)) : Future.value(none),
+        want(StoreKind.decks) ? _safe(() => repo.decks(subject: subject, search: search)) : Future.value(none),
       ).wait;
       if (!mounted || request != _request) return;
       setState(() {
-        _notes = notes;
-        _packages = packages;
-        if (_filter == null && search == null) _newest = notes.where((n) => !n.owned).take(3).toList();
+        _lists = {StoreKind.notes: notes, StoreKind.exams: exams, StoreKind.packages: packages, StoreKind.decks: decks};
+        if (kind == StoreKind.all && subject == null && search == null) _newest = notes.where((n) => !n.owned).take(3).toList();
       });
     } catch (_) {
       if (mounted && request == _request) setState(() => _failed = true);
     }
   }
 
-  /// Packages never stop the store from showing: on any error there are none.
-  Future<List<StoreNote>> _packagesOf(String? subject, String? search) async {
+  /// Packages and decks never stop the store from showing: on any error
+  /// (an older server, say) there are none.
+  Future<List<StoreNote>> _safe(Future<List<StoreNote>> Function() get) async {
     try {
-      return await NotesStore.instance.repository!.packages(subject: subject, search: search);
+      return await get();
     } catch (_) {
       return const [];
     }
@@ -89,14 +111,24 @@ class _StoreScreenState extends State<StoreScreen> {
     await load();
   }
 
-  void _setFilter(String? f) {
-    setState(() => _filter = f);
+  void _setKind(StoreKind k) {
+    if (k == _kind) return;
+    setState(() {
+      _kind = k;
+      _lists = null;
+    });
+    load();
+  }
+
+  void _setSubject(String? s) {
+    setState(() => _subject = s);
     load();
   }
 
   @override
   Widget build(BuildContext context) {
-    final notes = _notes;
+    final lists = _lists;
+    final searching = _search.text.trim().isNotEmpty;
     return NotesPage(
       child: Column(children: [
         Padding(
@@ -118,7 +150,7 @@ class _StoreScreenState extends State<StoreScreen> {
                         style: TextStyle(fontFamily: AppFonts.iranSansVar, fontVariations: AppFonts.fontVariations(600), fontSize: 14, color: AppColors.black1),
                         decoration: InputDecoration(
                           border: InputBorder.none,
-                          hintText: 'درس یا فصل رو بنویس',
+                          hintText: 'درس، فصل یا اسم',
                           hintStyle:
                               TextStyle(fontFamily: AppFonts.iranSansVar, fontVariations: AppFonts.fontVariations(500), fontSize: 14, color: AppColors.gray),
                         ),
@@ -129,7 +161,7 @@ class _StoreScreenState extends State<StoreScreen> {
                         onSubmitted: (_) => load(),
                       ),
                     )
-                  : const NText('جزوه و آزمون', size: 24, weight: 1000, maxLines: 1),
+                  : const NText('فروشگاه', size: 24, weight: 1000, maxLines: 1),
             ),
             const SizedBox(width: 12),
             NRoundButton(
@@ -145,53 +177,68 @@ class _StoreScreenState extends State<StoreScreen> {
             ),
           ]),
         ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Container(
+            height: 46,
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(100), boxShadow: notesSoftShadow),
+            child: Row(children: [
+              for (final k in StoreKind.values)
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    selected: _kind == k,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _setKind(k),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        decoration: BoxDecoration(color: _kind == k ? AppColors.black1 : Colors.transparent, borderRadius: BorderRadius.circular(100)),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: NText(k.label, size: 12.5, weight: _kind == k ? 900 : 700, color: _kind == k ? Colors.white : AppColors.black1, maxLines: 1),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+        ),
+        if (_subjects.isNotEmpty)
+          SizedBox(
+            height: 40,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+              children: [
+                for (final f in <String?>[null, ..._subjects]) ...[
+                  _SubjectChip(label: f ?? 'همهٔ درس‌ها', on: _subject == f, onTap: () => _setSubject(f)),
+                  const SizedBox(width: 6),
+                ],
+              ],
+            ),
+          ),
         Expanded(
           child: RefreshIndicator(
             color: AppColors.black1,
             onRefresh: load,
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 40),
               children: [
-                if (_newest.isNotEmpty && !_searching) ...[
-                  _Banner(notes: _newest, onOpen: _open),
-                  const SizedBox(height: 18),
-                ],
-                SizedBox(
-                  height: 44,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      for (final f in <String?>[null, '', ..._subjects]) ...[
-                        _Chip(
-                          label: f == null ? 'همه' : (f.isEmpty ? 'آزمون‌ها' : f),
-                          on: _filter == f,
-                          onTap: () => _setFilter(f),
-                        ),
-                        const SizedBox(width: 8),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                if (!_failed && notes != null && _packages.isNotEmpty) ...[
-                  const Padding(padding: EdgeInsets.fromLTRB(4, 0, 4, 10), child: NText('بسته‌ها', size: 18, weight: 1000, maxLines: 1)),
-                  for (final p in _packages) ...[_PackageTile(package: p, onTap: () => _open(p)), const SizedBox(height: 12)],
-                  const Padding(padding: EdgeInsets.fromLTRB(4, 8, 4, 10), child: NText('جزوه و آزمون', size: 18, weight: 1000, maxLines: 1)),
-                ],
                 if (_failed)
-                  NMessage(title: 'جزوه‌ها باز نشد', body: 'اینترنتت رو چک کن.', action: 'دوباره امتحان کن', onAction: load)
-                else if (notes == null)
+                  NMessage(title: 'فروشگاه باز نشد', body: 'اینترنتت رو چک کن.', action: 'دوباره امتحان کن', onAction: load)
+                else if (lists == null)
                   const Padding(padding: EdgeInsets.all(40), child: Center(child: ReDotsLoader(color: AppColors.black1)))
-                else if (notes.isEmpty)
-                  const NMessage(title: 'چیزی پیدا نشد', body: 'یه کلمه دیگه رو امتحان کن.', icon: SolarIconsOutline.magnifier)
+                else if (_kind == StoreKind.all)
+                  ..._all(lists, searching)
+                else if (lists[_kind]!.isEmpty)
+                  _empty(searching)
                 else
-                  LayoutBuilder(builder: (context, c) {
-                    const gap = 12.0;
-                    final w = (c.maxWidth - gap) / 2;
-                    return Wrap(spacing: gap, runSpacing: gap, children: [
-                      for (final n in notes) SizedBox(width: w, child: StoreNoteTile(note: n, onTap: () => _open(n))),
-                    ]);
-                  }),
+                  ..._kindList(_kind, lists[_kind]!),
               ],
             ),
           ),
@@ -199,28 +246,99 @@ class _StoreScreenState extends State<StoreScreen> {
       ]),
     );
   }
+
+  Widget _empty(bool searching) => NMessage(
+        title: 'چیزی پیدا نشد',
+        body: searching ? 'یه کلمه دیگه رو امتحان کن.' : 'این‌جا هنوز چیزی نیست؛ یه درس یا بخش دیگه رو ببین.',
+        icon: SolarIconsOutline.magnifier,
+      );
+
+  /// «همه»: the banner, then a few of each kind that has any.
+  List<Widget> _all(Map<StoreKind, List<StoreNote>> lists, bool searching) {
+    final kinds = [StoreKind.packages, StoreKind.notes, StoreKind.exams, StoreKind.decks].where((k) => lists[k]!.isNotEmpty).toList();
+    if (kinds.isEmpty) return [_empty(searching)];
+    return [
+      if (_newest.isNotEmpty && !_searching) ...[
+        _Banner(notes: _newest, onOpen: _open),
+        const SizedBox(height: 8),
+      ],
+      for (final k in kinds) ...[
+        _SectionHead(
+          title: k.label,
+          more: lists[k]!.length > (k == StoreKind.packages ? 2 : _peek) ? 'همه رو ببین' : null,
+          onMore: () => _setKind(k),
+        ),
+        ..._kindList(k, lists[k]!.take(k == StoreKind.packages ? 2 : _peek).toList()),
+        const SizedBox(height: 8),
+      ],
+    ];
+  }
+
+  List<Widget> _kindList(StoreKind k, List<StoreNote> items) {
+    if (k == StoreKind.packages) {
+      return [for (final p in items) ...[_PackageTile(package: p, onTap: () => _open(p)), const SizedBox(height: 12)]];
+    }
+    return [
+      LayoutBuilder(builder: (context, c) {
+        const gap = 12.0;
+        final w = (c.maxWidth - gap) / 2;
+        return Wrap(spacing: gap, runSpacing: gap, children: [
+          for (final n in items) SizedBox(width: w, child: StoreNoteTile(note: n, onTap: () => _open(n))),
+        ]);
+      }),
+      const SizedBox(height: 12),
+    ];
+  }
 }
 
-class _Chip extends StatelessWidget {
-  const _Chip({required this.label, required this.on, required this.onTap});
+class _SectionHead extends StatelessWidget {
+  const _SectionHead({required this.title, required this.onMore, this.more});
+  final String title;
+  final String? more;
+  final VoidCallback onMore;
 
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 10, 0, 10),
+        child: Row(children: [
+          Expanded(child: NText(title, size: 18, weight: 1000, maxLines: 1)),
+          if (more != null)
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onMore,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(children: [
+                  NText(more!, size: 13, weight: 800, color: AppColors.gray, maxLines: 1),
+                  const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.gray),
+                ]),
+              ),
+            ),
+        ]),
+      );
+}
+
+class _SubjectChip extends StatelessWidget {
+  const _SubjectChip({required this.label, required this.on, required this.onTap});
   final String label;
   final bool on;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 18),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(color: on ? AppColors.black1 : AppColors.whiteSec, borderRadius: BorderRadius.circular(100)),
-        child: NText(label, size: 13.5, weight: on ? 900 : 700, color: on ? Colors.white : AppColors.black1, maxLines: 1),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(horizontal: 13),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: on ? Colors.white : Colors.transparent,
+            borderRadius: BorderRadius.circular(100),
+            border: Border.all(color: on ? AppColors.black1 : const Color(0xFFDADDE3), width: 1.3),
+          ),
+          child: NText(label, size: 12, weight: on ? 900 : 700, color: on ? AppColors.black1 : AppColors.gray, maxLines: 1),
+        ),
+      );
 }
 
 /// The banner: what's new in the store, with the newest covers fanned out.
@@ -340,6 +458,7 @@ class StoreNoteTile extends StatelessWidget {
               Row(children: [
                 Expanded(child: Align(alignment: AlignmentDirectional.centerStart, child: price)),
                 if (note.isExam) const NPill('آزمون', background: kBlueSoft, color: kBlueInk),
+                if (note.isDeck) NPill('${faNum(note.cardCount)} کارت', background: Kit.yellow, color: Kit.yellowInk),
               ]),
             ]),
           ),

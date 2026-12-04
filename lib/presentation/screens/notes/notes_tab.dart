@@ -12,6 +12,7 @@ import 'package:simo_learn/presentation/screens/notes/backpack_tabs.dart';
 import 'package:simo_learn/presentation/screens/notes/box_art.dart';
 import 'package:simo_learn/presentation/screens/notes/box_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/note_detail_screen.dart';
+import 'package:simo_learn/presentation/screens/notes/free_card_sheet.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_note_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_sheets.dart';
@@ -49,8 +50,8 @@ class _NotesScreenState extends State<NotesScreen> with AppTabRevisit {
     _shelfKey.currentState?.load(quiet: true);
   }
 
-  Future<void> _openStore() async {
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const StoreScreen()));
+  Future<void> _openStore([StoreKind kind = StoreKind.all]) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StoreScreen(kind: kind)));
     _shelfKey.currentState?.load(quiet: true);
   }
 
@@ -181,7 +182,7 @@ Future<void> showResourcesHelp(BuildContext context) {
 class _ShelfView extends StatefulWidget {
   const _ShelfView({super.key, required this.onStore});
 
-  final VoidCallback onStore;
+  final void Function([StoreKind kind]) onStore;
 
   @override
   State<_ShelfView> createState() => _ShelfViewState();
@@ -189,6 +190,9 @@ class _ShelfView extends StatefulWidget {
 
 class _ShelfViewState extends State<_ShelfView> {
   List<StoreNote>? _items;
+
+  /// Bought card decks (flashcards only); none from an older server.
+  List<StoreNote> _decks = NotesRepository.cachedMyDecks() ?? const [];
   List<OwnNote> _own = const [];
   bool _failed = false;
   List<CurriculumNode> _tree = NotesRepository.cachedTree();
@@ -272,6 +276,15 @@ class _ShelfViewState extends State<_ShelfView> {
     if (!needBought && !needOwn) return;
     try {
       final bought = needBought ? await Future.wait([repo.myNotes(), repo.myNotes(exams: true)]) : [keptBought, keptExams];
+      var decks = _decks;
+      if (needBought) {
+        try {
+          decks = await repo.myDecks();
+        } catch (error) {
+          // Decks are optional, unless offline.
+          if (isOfflineError(error)) rethrow;
+        }
+      }
       var mine = keptOwn ?? <OwnNote>[];
       if (needOwn) {
         try {
@@ -285,6 +298,7 @@ class _ShelfViewState extends State<_ShelfView> {
       if (mounted) {
         setState(() {
           _items = [...bought[0], ...bought[1]];
+          _decks = decks;
           _own = mine;
         });
       }
@@ -381,6 +395,8 @@ class _ShelfViewState extends State<_ShelfView> {
     final items = all?.where((n) => !n.isExam).toList();
     final exams = all?.where((n) => n.isExam).toList() ?? const <StoreNote>[];
     final own = _own;
+    // «؟» sits beside each tab's heading, like the box page's.
+    final help = _HelpButton(onTap: () => showResourcesHelp(context));
     final count = (items?.length ?? 0) + own.where((n) => !_deleting.containsKey(n.id)).length;
     return RefreshIndicator(
       color: AppColors.black1,
@@ -390,16 +406,10 @@ class _ShelfViewState extends State<_ShelfView> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(24, 20, 24, 120),
         children: [
-          Row(children: [
-            Expanded(
-              child: ListenableBuilder(
-                listenable: NotesStore.instance,
-                builder: (context, _) => BackpackTabBar(tab: _tab, onChanged: _setTab, due: NotesStore.instance.box.dueToday),
-              ),
-            ),
-            const SizedBox(width: 6),
-            _HelpButton(onTap: () => showResourcesHelp(context)),
-          ]),
+          ListenableBuilder(
+            listenable: NotesStore.instance,
+            builder: (context, _) => BackpackTabBar(tab: _tab, onChanged: _setTab, due: NotesStore.instance.box.dueToday),
+          ),
           const SizedBox(height: 20),
           if (_tab == BackpackTab.exams)
             if (_failed)
@@ -407,18 +417,23 @@ class _ShelfViewState extends State<_ShelfView> {
             else if (all == null)
               const Padding(padding: EdgeInsets.all(40), child: Center(child: ReDotsLoader(color: AppColors.black1)))
             else
-              ExamsTab(exams: exams, tree: _tree, onOpen: _openItem, onStore: () => _offlineStop() ? null : widget.onStore())
+              ExamsTab(exams: exams, tree: _tree, onOpen: _openItem, onStore: () => _offlineStop() ? null : widget.onStore(StoreKind.exams), help: help)
           else if (_tab == BackpackTab.cards)
             CardsTab(
               boxCard: const ReviewBoxCard(),
-              notes: items ?? const [],
-              onReview: (id) => _offlineStop() ? null : openReview(context, noteId: id),
+              notes: [...?items, ..._decks],
+              onReview: (deck) => _offlineStop() ? null : openReview(context, noteId: deck.noteId, subject: deck.reviewSubject),
+              onNewCard: () => _offlineStop() ? null : showFreeCardSheet(context),
               onPick: _pickCards,
+              onStore: () => _offlineStop() ? null : widget.onStore(StoreKind.decks),
               onBox: () => _openBox(context),
+              help: help,
             )
           else ...[
             Row(children: [
               const NText('قفسه‌ی من', size: 18, weight: 900, maxLines: 1),
+              const SizedBox(width: 4),
+              help,
               const Spacer(),
               if (_wasOffline)
                 const NPill('آفلاین؛ فقط خوندن', icon: Icons.cloud_off_rounded, background: Color(0xFFF1F1F5), color: Color(0xFF4A4A52))
@@ -1160,8 +1175,8 @@ void _openBox(BuildContext context) {
   Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const BoxScreen()));
 }
 
-Future<void> openReview(BuildContext context, {String? noteId}) async {
-  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ReviewScreen(noteId: noteId)));
+Future<void> openReview(BuildContext context, {String? noteId, String? subject}) async {
+  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ReviewScreen(noteId: noteId, subject: subject)));
   NotesStore.instance.changed();
 }
 

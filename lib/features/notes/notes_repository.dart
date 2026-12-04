@@ -37,6 +37,17 @@ class NotesRepository {
   }
 
   static String _myKey(bool exams) => exams ? 'myNotes:EXAM' : 'myNotes:NOTE';
+  static const _myDecksKey = 'myNotes:DECK';
+
+  /// The card decks bought last time (none from a server without decks).
+  static List<StoreNote>? cachedMyDecks() {
+    final data = _cache.get(_myDecksKey);
+    if (data == null) return null;
+    return [
+      for (final n in (data['myNotes'] as List? ?? const []))
+        if (n is Map<String, dynamic>) StoreNote.fromJson(n),
+    ];
+  }
 
   /// Both bought lists were fetched within [maxAge] and nothing changed since.
   static bool myNotesFresh(Duration maxAge) => _cache.isFresh(_myKey(false), maxAge) && _cache.isFresh(_myKey(true), maxAge);
@@ -48,6 +59,7 @@ class NotesRepository {
     _cache.stale('detail:$noteId');
     _cache.stale(_myKey(false));
     _cache.stale(_myKey(true));
+    _cache.stale(_myDecksKey);
   }
 
   Future<List<StoreNote>> store({String? subject, String? search, bool exams = false}) async {
@@ -64,7 +76,39 @@ query NoteStore(\$subject: String, \$search: String, \$kind: NoteKind) {
   /// A server from before packages refuses their fields, arguments and kind.
   static bool _oldServer(Object e) {
     final t = e.toString();
-    return t.contains('Cannot query field') || t.contains('Unknown argument') || t.contains('PACKAGE');
+    return t.contains('Cannot query field') || t.contains('Unknown argument') || t.contains('PACKAGE') || t.contains('DECK');
+  }
+
+  /// Card decks on sale; empty from servers without decks.
+  Future<List<StoreNote>> decks({String? subject, String? search}) async {
+    try {
+      final data = await _q('''
+query NoteDecks(\$subject: String, \$search: String) {
+  noteStore(subject: \$subject, search: \$search, kind: DECK, limit: 60) { ${StoreNote.fieldsV2} }
+}''', {'subject': subject, 'search': search});
+      return [
+        for (final n in (data['noteStore'] as List? ?? const []))
+          if (n is Map<String, dynamic>) StoreNote.fromJson(n),
+      ];
+    } catch (e) {
+      if (_oldServer(e)) return const [];
+      rethrow;
+    }
+  }
+
+  /// The card decks the student has; empty from servers without decks.
+  Future<List<StoreNote>> myDecks() async {
+    try {
+      final data = await _q('query MyDecks { myNotes(kind: DECK) { ${StoreNote.fieldsV2} } }');
+      _cache.put(_myDecksKey, data);
+      return [
+        for (final n in (data['myNotes'] as List? ?? const []))
+          if (n is Map<String, dynamic>) StoreNote.fromJson(n),
+      ];
+    } catch (e) {
+      if (_oldServer(e)) return const [];
+      rethrow;
+    }
   }
 
   /// Packages on sale; empty from servers without packages.
@@ -269,8 +313,19 @@ mutation SetNoteCardsInBox($noteID: ID!, $keys: [String!], $all: Boolean) {
   /// Today's cards (of one deck when [noteId] is set; [freeDeckId] is the
   /// free cards). [hard]: only the cards the student keeps forgetting, due or
   /// not.
-  Future<List<ReviewItem>> reviewQueue({String? noteId, int limit = 50, bool hard = false}) async {
+  Future<List<ReviewItem>> reviewQueue({String? noteId, int limit = 50, bool hard = false, String? subject}) async {
     Map<String, dynamic> data;
+    if (subject != null) {
+      // One subject's free cards (only servers that group them ask this).
+      data = await _q('''
+query ReviewQueue(\$noteID: ID, \$limit: Int, \$hard: Boolean, \$subject: String) {
+  reviewQueue(noteID: \$noteID, limit: \$limit, hard: \$hard, subject: \$subject) {
+    dueCount
+    items { ${ReviewItem.fieldsV2} }
+  }
+}''', {'noteID': noteId, 'limit': limit, 'hard': hard, 'subject': subject});
+      return _items((data['reviewQueue'] as Map<String, dynamic>? ?? const {})['items']);
+    }
     try {
       data = await _q('''
 query ReviewQueue(\$noteID: ID, \$limit: Int, \$hard: Boolean) {

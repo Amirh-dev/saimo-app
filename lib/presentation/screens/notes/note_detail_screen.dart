@@ -198,10 +198,16 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
       AppAnalytics.instance.notePurchased(widget.noteId, priceToman: price);
     }
     final package = _detail?.note.isPackage ?? false;
-    if (!package) showReToast(context, 'جزوه مال تو شد!', ReToastType.success);
+    final deck = _detail?.note.isDeck ?? false;
+    if (!package && !deck) showReToast(context, 'جزوه مال تو شد!', ReToastType.success);
     NotesStore.instance.changed();
     await _load(force: true);
     final d = _detail;
+    if (deck && d != null && mounted) {
+      // Straight to the pick: which of its cards go into the box.
+      await _pickCards(justBought: true);
+      return;
+    }
     if (!package || d == null || !mounted) return;
     // Every part is the student's now; next, which cards go into the box.
     if (d.items.any((n) => !n.isExam && n.cardCount > 0)) {
@@ -215,7 +221,9 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
     final d = _detail;
     if (d == null || _offlineStop()) return;
     await Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => CardPickScreen(parts: d.items, justBought: justBought),
+      builder: (_) => d.note.isDeck
+          ? CardPickScreen(parts: [d.note], justBought: justBought, title: justBought ? 'فلش‌کارت‌ها مال تو شد' : d.note.title)
+          : CardPickScreen(parts: d.items, justBought: justBought),
     ));
     await _load(force: true);
   }
@@ -245,9 +253,13 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
               child: ListView(
                 padding: EdgeInsets.zero,
                 children: [
-                  _hero(note),
+                  // A package and a deck have their own coloured hero.
+                  if (note != null && (note.isPackage || note.isDeck))
+                    NotesTopBar(title: note.isDeck ? 'فلش‌کارت' : 'بسته')
+                  else
+                    _hero(note),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 18, 24, 32),
+                    padding: EdgeInsets.fromLTRB(24, note != null && (note.isPackage || note.isDeck) ? 4 : 18, 24, 32),
                     child: d == null ? const Padding(padding: EdgeInsets.all(40), child: Center(child: ReDotsLoader(color: AppColors.black1))) : _body(d),
                   ),
                 ],
@@ -291,6 +303,14 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
 
   Widget _body(NoteDetail d) {
     final note = d.note;
+    if (note.isDeck) {
+      return DeckBody(
+        detail: d,
+        onOpen: _openOther,
+        onPick: _pickCards,
+        onReview: () => _offlineStop('مرور اینترنت می‌خواد؛ وقتی وصل شدی بزن.') ? null : openReview(context, noteId: note.id),
+      );
+    }
     if (note.isPackage) {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         PackageBody(detail: d, onOpen: _openOther),
@@ -302,7 +322,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
               BoxIcon(size: 22, color: AppColors.black1),
               SizedBox(width: 10),
               Expanded(child: NText('کارت‌های بسته رو انتخاب کن', size: 14, weight: 700)),
-              Icon(Icons.chevron_left_rounded, color: AppColors.gray),
+              Icon(Icons.chevron_right_rounded, color: AppColors.gray),
             ]),
           ),
         ],
@@ -399,6 +419,16 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
     if (!note.owned && note.comesWithNote && d.packages.isNotEmpty) {
       // Sold only inside a package: the button opens it.
       button = ReButton(text: 'بسته‌ش رو ببین', onPressed: () => _openOther(d.packages.first));
+    } else if (note.isDeck) {
+      if (note.owned) return null;
+      return Container(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+        decoration: const BoxDecoration(
+          color: AppColors.whiteSec,
+          boxShadow: [BoxShadow(color: Color(0x0F000000), blurRadius: 24, offset: Offset(0, -6))],
+        ),
+        child: PackageBuyBar(note: note, buying: _buying, onBuy: _buy, label: 'خرید فلش‌کارت‌ها'),
+      );
     } else if (!note.owned) {
       final free = d.sections.where((s) => s.free).firstOrNull;
       side = Column(

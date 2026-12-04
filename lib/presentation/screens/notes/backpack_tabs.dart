@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
+import 'package:simo_learn/presentation/screens/notes/free_card_sheet.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_kit.dart';
 import 'package:simo_learn/presentation/screens/notes/package_screens.dart';
@@ -127,7 +128,10 @@ List<ExamGroup> groupExams(List<StoreNote> exams, List<CurriculumNode> tree) {
 
 /// «آزمون‌ها»: the student's exam sets, one card per chapter.
 class ExamsTab extends StatelessWidget {
-  const ExamsTab({super.key, required this.exams, required this.tree, required this.onOpen, required this.onStore});
+  const ExamsTab({super.key, required this.exams, required this.tree, required this.onOpen, required this.onStore, this.help});
+
+  /// The «؟» beside the heading.
+  final Widget? help;
 
   final List<StoreNote> exams;
   final List<CurriculumNode> tree;
@@ -141,7 +145,9 @@ class ExamsTab extends StatelessWidget {
       Padding(
         padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
         child: Row(children: [
-          const Expanded(child: NText('آزمون‌های من', size: 18, weight: 1000, maxLines: 1)),
+          const NText('آزمون‌های من', size: 18, weight: 1000, maxLines: 1),
+          if (help != null) ...[const SizedBox(width: 4), help!],
+          const Spacer(),
           GestureDetector(
             onTap: onStore,
             child: Container(
@@ -250,14 +256,24 @@ class _ExamGroupCardState extends State<_ExamGroupCard> {
 /// «فلش‌کارت‌ها»: today's review on top (the box card), then every deck with
 /// its cards, today's count and, for a bought note, the cards not yet picked.
 class CardsTab extends StatelessWidget {
-  const CardsTab({super.key, required this.boxCard, required this.notes, required this.onReview, required this.onPick, required this.onBox});
+  const CardsTab(
+      {super.key, required this.boxCard, required this.notes, required this.onReview, required this.onPick, required this.onBox, this.help, this.onStore, this.onNewCard});
+
+  /// «+ کارت»: a card of the student's own, without a note.
+  final VoidCallback? onNewCard;
+
+  /// Opens the store's card decks.
+  final VoidCallback? onStore;
+
+  /// The «؟» beside the heading.
+  final Widget? help;
 
   /// The Leitner box card (start today's review).
   final Widget boxCard;
 
-  /// The student's bought notes, for cards still to pick.
+  /// The student's bought notes and card decks, for cards still to pick.
   final List<StoreNote> notes;
-  final void Function(String noteId) onReview;
+  final void Function(ReviewBoxNote deck) onReview;
   final ValueChanged<StoreNote> onPick;
   final VoidCallback onBox;
 
@@ -273,12 +289,15 @@ class CardsTab extends StatelessWidget {
         final waiting = notes.where((n) => n.cardsLeft > 0 && !decks.any((d) => d.noteId == n.id)).toList();
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           boxCard,
-          if (decks.isNotEmpty || waiting.isNotEmpty) ...[
+          if (decks.isNotEmpty || waiting.isNotEmpty || onNewCard != null) ...[
             const SizedBox(height: 22),
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
               child: Row(children: [
-                const Expanded(child: NText('دسته‌ها', size: 18, weight: 1000, maxLines: 1)),
+                const NText('دسته‌ها', size: 18, weight: 1000, maxLines: 1),
+                if (help != null) ...[const SizedBox(width: 4), help!],
+                const Spacer(),
+                if (onNewCard != null) NewCardButton(onTap: onNewCard!),
                 if (box.total > 0)
                   GestureDetector(
                     onTap: onBox,
@@ -295,14 +314,15 @@ class CardsTab extends StatelessWidget {
           ],
           for (var i = 0; i < decks.length; i++)
             _Deck(
-              title: decks[i].free ? 'کارت‌های آزاد' : decks[i].title,
-              subject: decks[i].free ? 'آزاد' : decks[i].subject,
+              title: decks[i].displayTitle,
+              subject: decks[i].free ? (decks[i].subject.isEmpty ? 'آزاد' : decks[i].subject) : decks[i].subject,
               colour: decks[i].free ? (AppColors.gray1, Kit.ink) : packagePalette[i % packagePalette.length],
               total: decks[i].total,
               learned: decks[i].learnedShare,
               today: decks[i].due,
               left: byId[decks[i].noteId]?.cardsLeft ?? 0,
-              onReview: () => onReview(decks[i].noteId),
+              deck: byId[decks[i].noteId]?.isDeck ?? false,
+              onReview: () => onReview(decks[i]),
               onPick: byId[decks[i].noteId] == null ? null : () => onPick(byId[decks[i].noteId]!),
             ),
           for (var i = 0; i < waiting.length; i++)
@@ -314,8 +334,23 @@ class CardsTab extends StatelessWidget {
               learned: 0,
               today: 0,
               left: waiting[i].cardsLeft,
+              deck: waiting[i].isDeck,
               onPick: () => onPick(waiting[i]),
             ),
+          if (onStore != null) ...[
+            const SizedBox(height: 6),
+            NCard(
+              onTap: onStore,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: const Row(children: [
+                Icon(SolarIconsBold.bag3, size: 20, color: AppColors.black1),
+                SizedBox(width: 10),
+                Expanded(child: NText('فلش‌کارت‌های آماده', size: 13.5, weight: 900, maxLines: 1)),
+                NText('فروشگاه', size: 12.5, weight: 700, color: AppColors.gray, maxLines: 1),
+                Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.gray),
+              ]),
+            ),
+          ],
         ]);
       },
     );
@@ -333,6 +368,7 @@ class _Deck extends StatelessWidget {
     required this.left,
     this.onReview,
     this.onPick,
+    this.deck = false,
   });
 
   final String title;
@@ -342,6 +378,9 @@ class _Deck extends StatelessWidget {
   final double learned;
   final int today;
   final int left;
+
+  /// A bought card deck, not a note.
+  final bool deck;
   final VoidCallback? onReview;
   final VoidCallback? onPick;
 
@@ -432,7 +471,7 @@ class _Deck extends StatelessWidget {
                   ]),
                 ),
                 const SizedBox(width: 8),
-                Expanded(child: NText('${faNum(left)} کارت این جزوه هنوز تو جعبه نیست', size: 12.5, weight: 800, maxLines: 1)),
+                Expanded(child: NText('${faNum(left)} کارت این ${deck ? 'دسته' : 'جزوه'} هنوز تو جعبه نیست', size: 12.5, weight: 800, maxLines: 1)),
                 const NText('ببین', size: 12.5, weight: 900, maxLines: 1),
                 const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.gray),
               ]),

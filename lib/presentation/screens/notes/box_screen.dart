@@ -5,6 +5,7 @@ import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/presentation/screens/notes/box_art.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_tab.dart';
+import 'package:simo_learn/presentation/screens/notes/free_card_sheet.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/pastel_cover.dart';
 import 'package:simo_learn/presentation/widgets/re_button.dart';
@@ -51,7 +52,10 @@ class _BoxScreenState extends State<BoxScreen> {
               children: [
                 NotesTopBar(
                   title: 'جعبه لایتنر',
-                  trailing: box.total > 0 && box.streakDays > 1 ? _Streak(days: box.streakDays) : null,
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (box.total > 0 && box.streakDays > 1) ...[_Streak(days: box.streakDays), const SizedBox(width: 8)],
+                    NewCardButton(onTap: () => NotesStore.instance.offline ? null : showFreeCardSheet(context)),
+                  ]),
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
@@ -222,10 +226,10 @@ class _TodayNote extends StatelessWidget {
     return Semantics(
       container: true,
       button: !done,
-      label: done ? '${note.title}، امروز تموم شد' : '${note.title}، ${faNum(note.due)} کارت امروز',
+      label: done ? '${note.displayTitle}، امروز تموم شد' : '${note.displayTitle}، ${faNum(note.due)} کارت امروز',
       excludeSemantics: true,
       child: InkWell(
-        onTap: done ? null : () => openReview(context, noteId: note.noteId),
+        onTap: done ? null : () => openReview(context, noteId: note.noteId, subject: note.reviewSubject),
         borderRadius: BorderRadius.circular(16),
         child: Opacity(
           opacity: done ? 0.6 : 1,
@@ -236,7 +240,7 @@ class _TodayNote extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  NText(note.title, size: 14.5, weight: 800, maxLines: 1),
+                  NText(note.displayTitle, size: 14.5, weight: 800, maxLines: 1),
                   NText(note.subject.isNotEmpty ? note.subject : '${faNum(note.total)} کارت', size: 12, weight: 600, color: AppColors.gray, maxLines: 1),
                 ]),
               ),
