@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:simo_learn/data/analytics/analytics_events.dart';
+import 'package:simo_learn/data/analytics/app_analytics.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simo_learn/features/study_hall/hall_aquarium.dart';
@@ -358,6 +360,7 @@ mutation MoveStudyHallBuilding($input: UpdateProfileInput!) {
 
   Future<void> saveAvatar(HallAvatar avatar) async {
     await _request(query: _saveAvatar, variables: {'avatar': jsonEncode(avatar.toJson())});
+    AppAnalytics.instance.hallAvatarSaved();
   }
 
   static const _aquariumFields = r'''
@@ -377,6 +380,7 @@ mutation MoveStudyHallBuilding($input: UpdateProfileInput!) {
       query: 'mutation PickHallFish(\$kind: String!) { pickHallFish(kind: \$kind) { $_aquariumFields } }',
       variables: {'kind': kind},
     );
+    AppAnalytics.instance.aquariumFishPicked(kind);
     return aquariumCache = HallAquarium.fromJson(data['pickHallFish'] as Map<String, dynamic>);
   }
 
@@ -396,5 +400,8 @@ mutation MoveStudyHallBuilding($input: UpdateProfileInput!) {
     await _request(query: _move, variables: {
       'input': {'studyTime': to.apiValue},
     });
+    AppAnalytics.instance
+      ..hallBuildingMoved()
+      ..studentTraits(studyTime: to.apiValue);
   }
 }

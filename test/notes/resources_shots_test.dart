@@ -98,12 +98,16 @@ ReviewBox _box({int due = 12, int reviewed = 0, int total = 100, int spread = 0,
       forecast: const [12, 9, 14, 6, 11, 8, 4],
       notes: total == 0
           ? const []
-          : const [
-              ReviewBoxNote(noteId: 'n1', title: 'تنفس یاخته‌ای', total: 40, due: 5),
-              ReviewBoxNote(noteId: 'n2', title: 'مثلثات از صفر', total: 30, due: 4),
-              ReviewBoxNote(noteId: 'n3', title: 'محلول‌ها', total: 30, due: 3),
+          : [
+              ReviewBoxNote(
+                  noteId: 'n1', title: 'تنفس یاخته‌ای', subject: 'زیست', cover: 'preset:blobs', total: 40, due: reviewed > 0 ? 0 : 5,
+                  reviewedToday: reviewed > 0 ? 5 : 0, levels: const [11, 6, 5, 4, 14]),
+              ReviewBoxNote(noteId: 'n2', title: 'مثلثات از صفر', subject: 'ریاضی', cover: 'preset:stripe', total: 30, due: due == 0 ? 0 : 4, levels: const [7, 6, 4, 3, 10]),
+              ReviewBoxNote(noteId: 'n3', title: 'محلول‌ها', subject: 'شیمی', cover: 'preset:stars', total: 30, due: due == 0 ? 0 : 3, levels: const [4, 6, 3, 3, 14]),
             ],
     );
+
+final _shotKey = GlobalKey();
 
 void main() {
   setUpAll(loadAppFonts);
@@ -119,7 +123,7 @@ void main() {
       }
     });
     await tester.pump();
-    final boundary = tester.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+    final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(_shotKey));
     final bytes = await tester.runAsync(() async {
       final image = await boundary.toImage(pixelRatio: 2);
       final data = await image.toByteData(format: ui.ImageByteFormat.png);
@@ -135,7 +139,11 @@ void main() {
     addTearDown(tester.view.reset);
     // Real soft shadows in the screenshots (tests draw them solid).
     if (const String.fromEnvironment('SHOT_DIR').isNotEmpty) debugDisableShadows = false;
-    await tester.pumpWidget(MaterialApp(home: RepaintBoundary(child: Directionality(textDirection: TextDirection.rtl, child: page))));
+    // Around the navigator, so sheets are in the shot too.
+    await tester.pumpWidget(MaterialApp(
+      builder: (_, child) => RepaintBoundary(key: _shotKey, child: child!),
+      home: Directionality(textDirection: TextDirection.rtl, child: page),
+    ));
     await tester.pumpAndSettle();
   }
 
@@ -152,7 +160,8 @@ void main() {
       NotesStore.instance.attach(_FakeRepo(empty: empty), own: _FakeOwn(empty: empty));
       NotesStore.instance.set(box);
       await show(tester, const AppTabsShell(tabs: [NotesScreen()], titles: null), height: 1100);
-      expect(find.text('جزوه و آزمون'), findsWidgets);
+      // With cards due today the backpack opens on «فلش‌کارت‌ها», else on the shelf.
+      expect(find.text(box.dueToday > 0 ? 'دسته‌ها' : 'قفسه‌ی من'), findsWidgets);
       await shoot(tester, name);
     });
   }
@@ -172,9 +181,70 @@ void main() {
     await shoot(tester, 'box');
   });
 
+  for (final (name, box, expectText) in [
+    ('box-midway', _box(due: 7, reviewed: 5), '۵ از ۱۲ کارت رو مرور کردی'),
+    ('box-spread', _box(due: 16, spread: 84), '۸۴ کارت از روزهای قبل مونده بود؛ پخششون کردیم تو ۳ روز، از امروز.'),
+    ('box-done', _box(due: 0, reviewed: 12), 'امروز تمومه!'),
+    ('box-rest', _box(due: 0), 'امروز استراحت'),
+    ('box-empty', _box(due: 0, total: 0), 'جعبه‌ت هنوز خالیه'),
+  ]) {
+    testWidgets('box page: $name', (tester) async {
+      NotesStore.instance.attach(_FakeRepo());
+      NotesStore.instance.set(box);
+      await show(tester, const BoxScreen(), height: 1250);
+      expect(find.text(expectText), findsOneWidget);
+      await shoot(tester, name);
+    });
+  }
+
+  testWidgets('box page: notes, learned share and button', (tester) async {
+    NotesStore.instance.attach(_FakeRepo());
+    NotesStore.instance.set(_box());
+    await show(tester, const BoxScreen(), height: 1250);
+    expect(find.text('۱۲ کارت از ۳ جزوه'), findsOneWidget);
+    expect(find.text('زیست'), findsOneWidget);
+    expect(find.text('۳۸ از ۱۰۰ کارت'), findsOneWidget);
+    expect(find.text('۳۸٪'), findsOneWidget);
+    expect(find.text('شروع مرور (۱۲ کارت)'), findsOneWidget);
+    expect(find.text('فردا ۹ کارت'), findsOneWidget);
+    expect(find.bySemanticsLabel('تنفس یاخته‌ای، ۵ کارت امروز'), findsOneWidget);
+    await shoot(tester, 'box');
+  });
+
+  testWidgets('box page: a finished note shows «تموم», the button says continue', (tester) async {
+    NotesStore.instance.attach(_FakeRepo());
+    NotesStore.instance.set(_box(due: 7, reviewed: 5));
+    await show(tester, const BoxScreen(), height: 1250);
+    expect(find.text('تموم'), findsOneWidget);
+    expect(find.text('ادامه مرور (۷ کارت)'), findsOneWidget);
+    await shoot(tester, 'box-midway');
+  });
+
+  testWidgets('box page: «؟» explains the box', (tester) async {
+    NotesStore.instance.attach(_FakeRepo());
+    NotesStore.instance.set(_box());
+    await show(tester, const BoxScreen(), height: 1250);
+    await tester.tap(find.bySemanticsLabel('جعبه چطوری کار می‌کنه؟'));
+    await tester.pumpAndSettle();
+    expect(find.text('یادت نبود'), findsOneWidget);
+    await shoot(tester, 'box-help');
+  });
+
+  testWidgets('box page: tapping a compartment lists its notes', (tester) async {
+    NotesStore.instance.attach(_FakeRepo());
+    NotesStore.instance.set(_box());
+    await show(tester, const BoxScreen(), height: 1250);
+    await tester.tap(find.bySemanticsLabel('خونه ۱: ۲۲ کارت'));
+    await tester.pumpAndSettle();
+    expect(find.text('خونه اول'), findsOneWidget);
+    expect(find.text('۱۱ کارت'), findsOneWidget);
+    expect(find.text('۷ کارت'), findsOneWidget);
+    await shoot(tester, 'box-compartment');
+  });
+
   testWidgets('box page with a lot of cards', (tester) async {
     NotesStore.instance.attach(_FakeRepo());
-    NotesStore.instance.set(_box(levels: const [1240, 386, 97, 0, 15320]));
+    NotesStore.instance.set(_box(total: 17043, levels: const [1240, 386, 97, 0, 15320]));
     await show(tester, const BoxScreen(), height: 1250);
     expect(find.text('۱٫۲ هزار'), findsOneWidget);
     expect(find.text('۱۵ هزار'), findsOneWidget);

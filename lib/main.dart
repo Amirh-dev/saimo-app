@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:simo_learn/app/app.dart';
 import 'package:simo_learn/data/activity/app_activity_reporter.dart';
+import 'package:simo_learn/data/analytics/app_analytics.dart';
+import 'package:simo_learn/data/analytics/firebase_analytics_backend.dart';
 import 'package:simo_learn/data/activity/error_reporting.dart';
 import 'package:simo_learn/data/app_update/app_update_check.dart';
 import 'package:simo_learn/data/app_update/store_update_check.dart';
@@ -44,12 +46,24 @@ Future<void> main() async {
 
   // Push setup talks to Google, which can be slow or blocked on some
   // networks, so it runs alongside the first screen instead of before it.
+  // Analytics starts with Firebase; until then its events wait in a queue,
+  // and they are dropped if Firebase never starts on this run.
+  var analyticsStarted = false;
   unawaited(
-    NotificationService.instance.initialize(
-      initializeFirebase: () => Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
-      ),
-    ),
+    NotificationService.instance
+        .initialize(
+          initializeFirebase: () async {
+            final app = await Firebase.initializeApp(
+              options: DefaultFirebaseOptions.currentPlatform,
+            );
+            analyticsStarted = true;
+            unawaited(_startAnalytics());
+            return app;
+          },
+        )
+        .whenComplete(() {
+      if (!analyticsStarted) AppAnalytics.instance.disable();
+    }),
   );
 
   final tokenStorage = await TokenStorage.create();
@@ -180,4 +194,13 @@ Future<void> main() async {
       ),
     ),
   );
+}
+
+Future<void> _startAnalytics() async {
+  try {
+    AppAnalytics.instance.attach(await FirebaseAnalyticsBackend.create());
+  } catch (error) {
+    debugPrint('Analytics setup failed: $error');
+    AppAnalytics.instance.disable();
+  }
 }

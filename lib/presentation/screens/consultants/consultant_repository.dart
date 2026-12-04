@@ -1,3 +1,5 @@
+import 'package:simo_learn/data/analytics/analytics_events.dart';
+import 'package:simo_learn/data/analytics/app_analytics.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/features/profile/user_major.dart';
 import 'package:simo_learn/presentation/screens/consultants/consultant_models.dart';
@@ -375,7 +377,9 @@ class ConsultantRepository {
     if (raw is! Map<String, dynamic>) {
       throw const GraphQLRawException('بررسی کد تخفیف ناموفق بود');
     }
-    return DiscountPreview.fromJson(raw);
+    final preview = DiscountPreview.fromJson(raw);
+    AppAnalytics.instance.discountChecked(raw['status']?.toString() ?? '');
+    return preview;
   }
 
   /// Sends a counseling request, creating a PENDING subscription. Returns its

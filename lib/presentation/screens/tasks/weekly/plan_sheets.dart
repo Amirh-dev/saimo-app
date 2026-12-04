@@ -339,6 +339,7 @@ Future<void> showQuickAddSheet(
   Future<List<String>> Function(String title)? suggestTags,
   TagCatalog Function() tagCatalog = _noTags,
   bool initialTimed = true,
+  bool firstTask = false,
 }) {
   return _showPlanSheet<void>(
     context,
@@ -348,6 +349,7 @@ Future<void> showQuickAddSheet(
       suggestTags: suggestTags,
       tagCatalog: tagCatalog,
       initialTimed: initialTimed,
+      firstTask: firstTask,
       onSubmit: onSubmit,
       onMoreOptions: onMoreOptions,
     ),
@@ -361,6 +363,7 @@ class _QuickAddSheet extends StatefulWidget {
     required this.suggestTags,
     required this.tagCatalog,
     required this.initialTimed,
+    required this.firstTask,
     required this.onSubmit,
     required this.onMoreOptions,
   });
@@ -370,6 +373,10 @@ class _QuickAddSheet extends StatefulWidget {
   final Future<List<String>> Function(String title)? suggestTags;
   final TagCatalog Function() tagCatalog;
   final bool initialTimed;
+
+  /// A new student's first task: only a title and a duration, the rest
+  /// behind «بیشتر», and the sheet closes once the task is in.
+  final bool firstTask;
   final Future<String?> Function(QuickTaskDraft draft) onSubmit;
   final ValueChanged<QuickTaskDraft> onMoreOptions;
 
@@ -382,6 +389,7 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
 
   late Jalali _day = widget.initialDay;
   late bool _timed = widget.initialTimed;
+  late bool _simple = widget.firstTask;
   int _minutes = kDefaultTaskMinutes;
   bool _weekly = false;
   final Set<String> _weekdays = {};
@@ -444,6 +452,11 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
     });
     final error = await widget.onSubmit(_draft(title));
     if (!mounted) return;
+    if (error == null && widget.firstTask) {
+      HapticFeedback.lightImpact();
+      Navigator.of(context).pop();
+      return;
+    }
 
     setState(() {
       _submitting = false;
@@ -501,6 +514,11 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
     });
   }
 
+  void _showEverything() {
+    HapticFeedback.selectionClick();
+    setState(() => _simple = false);
+  }
+
   void _openFullForm() {
     final draft = _draft(_title.text.trim());
     Navigator.of(context).pop();
@@ -513,6 +531,7 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
     Widget enter(Widget child) =>
         TaskFormEntrance(index: section++, child: child);
 
+    if (_simple) return _buildSimple();
     return PlanSheetFrame(
       key: const ValueKey('quick-add-sheet'),
       title: 'تسک جدید',
@@ -674,6 +693,78 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
     );
   }
 
+  /// The first task: a title, its tags in one line, a duration, and «بیشتر»
+  /// for everything else. Short enough to stay above the keyboard.
+  Widget _buildSimple() {
+    var section = 0;
+    Widget enter(Widget child) =>
+        TaskFormEntrance(index: section++, child: child);
+
+    return PlanSheetFrame(
+      key: const ValueKey('quick-add-sheet'),
+      title: 'اولین تسکت',
+      subtitle: 'برای ${dayLabel(_day)}',
+      footer: PlanPillButton(
+        key: const ValueKey('quick-add-submit'),
+        text: 'ثبت تسک',
+        icon: Icons.check_rounded,
+        isLoading: _submitting,
+        onTap: _submit,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          enter(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TaskTextField(
+                  fieldKey: const ValueKey('quick-add-title'),
+                  controller: _title,
+                  focusNode: _titleFocus,
+                  autofocus: true,
+                  hint: 'عنوان تسک، مثلاً «حل تمرین فصل ۳»',
+                  textInputAction: TextInputAction.done,
+                  error: _titleError,
+                  errorTick: _titleErrorTick,
+                  onSubmitted: (_) => _submit(),
+                ),
+                _SimpleTagLine(selection: _tags, onTap: _showEverything),
+              ],
+            ),
+          ),
+          enter(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const TaskSectionLabel('چند دقیقه؟'),
+                TaskDurationPicker(
+                  options: _minuteOptions,
+                  selected: _minutes,
+                  keyPrefix: 'quick-add',
+                  onChanged: (minutes) => setState(() => _minutes = minutes),
+                ),
+                const _PlayNote(),
+              ],
+            ),
+          ),
+          enter(
+            Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: _MoreRow(onTap: _showEverything),
+            ),
+          ),
+          TaskFormError(
+            message: _error,
+            messageKey: const ValueKey('quick-add-error'),
+          ),
+          const SizedBox(height: 4),
+        ],
+      ),
+    );
+  }
+
   /// Pinned under the scrolling fields, so «ثبت تسک» never needs a scroll.
   Widget _buildActions() {
     return TaskFormActions(
@@ -690,6 +781,178 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
         icon: Icons.check_rounded,
         isLoading: _submitting,
         onTap: _submit,
+      ),
+    );
+  }
+}
+
+/// The tags the title picked, in one quiet line; a tap opens the full sheet
+/// to change them. Nothing shows until a tag is picked.
+class _SimpleTagLine extends StatelessWidget {
+  const _SimpleTagLine({required this.selection, required this.onTap});
+
+  final TagSelection selection;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: selection,
+      builder: (context, _) {
+        final tags = selection.selected;
+        return AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: tags.isEmpty
+              ? const SizedBox(width: double.infinity)
+              : GestureDetector(
+                  key: const ValueKey('quick-add-simple-tags'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onTap,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 10, right: 6),
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        const ReText('تگ:',
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.gray),
+                        for (final tag in tags) _TagPill(tag),
+                      ],
+                    ),
+                  ),
+                ),
+        );
+      },
+    );
+  }
+}
+
+class _TagPill extends StatelessWidget {
+  const _TagPill(this.tag);
+
+  final String tag;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 30,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: AppColors.whiteSec,
+        borderRadius: BorderRadius.circular(15),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.black1.withValues(alpha: 0.08),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 16,
+            height: 16,
+            decoration: const BoxDecoration(
+                color: AppColors.black1, shape: BoxShape.circle),
+            child: const Icon(Icons.check_rounded,
+                size: 11, color: AppColors.white),
+          ),
+          const SizedBox(width: 6),
+          ReText(tag,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w800,
+              color: AppColors.black1),
+        ],
+      ),
+    );
+  }
+}
+
+/// What a timed task is, in one line under the durations.
+class _PlayNote extends StatelessWidget {
+  const _PlayNote();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 10, right: 4, left: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 18,
+            height: 18,
+            margin: const EdgeInsets.only(top: 1),
+            decoration: const BoxDecoration(
+                color: AppColors.black1, shape: BoxShape.circle),
+            child: const Icon(Icons.play_arrow_rounded,
+                size: 13, color: AppColors.white),
+          ),
+          const SizedBox(width: 6),
+          const Expanded(
+            child: ReText(
+              'با دکمه‌ی پخش شروع می‌شه و تو آمار مطالعه‌ت حساب می‌شه.',
+              key: ValueKey('quick-add-play-note'),
+              textAlign: TextAlign.right,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.gray,
+              overflow: TextOverflow.visible,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// «بیشتر»: the folded choices, named so the student knows they exist.
+class _MoreRow extends StatelessWidget {
+  const _MoreRow({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      key: const ValueKey('quick-add-simple-more'),
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        height: 46,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        decoration: BoxDecoration(
+          color: AppColors.gray2.withValues(alpha: 0.5),
+          borderRadius: BorderRadius.circular(23),
+        ),
+        child: const Row(
+          children: [
+            Expanded(
+              child: ReText(
+                'روز دیگه، تکرار هفتگی، چک‌لیست',
+                textAlign: TextAlign.right,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.gray,
+              ),
+            ),
+            SizedBox(width: 8),
+            ReText('بیشتر',
+                fontSize: 13,
+                fontWeight: FontWeight.w900,
+                color: AppColors.black1),
+            SizedBox(width: 2),
+            Icon(Icons.keyboard_arrow_down_rounded,
+                size: 18, color: AppColors.black1),
+          ],
+        ),
       ),
     );
   }

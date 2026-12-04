@@ -261,20 +261,47 @@ void main() {
     expect(_key('onboarding-task-hint'), findsOneWidget);
     expect(find.text('اولین تسک زمان‌دار امروز رو بساز'), findsOneWidget);
 
-    // The hint does what the button does.
+    // The hint does what the button does, with the short first-task sheet.
     await tester.tap(_key('onboarding-task-hint'));
     await tester.pumpAndSettle();
     expect(_key('quick-add-sheet'), findsOneWidget);
+    expect(find.text('اولین تسکت'), findsOneWidget);
+    expect(_key('quick-add-simple-more'), findsOneWidget);
+    expect(_key('quick-add-type-timed'), findsNothing);
     await tester.enterText(_key('quick-add-title'), 'زیست، فصل ۱');
     await tester.pump();
     await tester.tap(_key('quick-add-submit'));
-    await tester.pumpAndSettle();
-    expect(repository.createdInputs, hasLength(1));
+    // The play hint breathes, so the screen never settles.
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(repository.createdInputs.single['type'], 'TIMED');
+    expect(repository.createdInputs.single['durationM'], 45);
 
-    Navigator.of(tester.element(_key('quick-add-sheet'))).pop();
-    await tester.pumpAndSettle();
+    // The sheet closed itself and the play button is pointed at.
+    expect(_key('quick-add-sheet'), findsNothing);
+    expect(find.text('اولین تسکت ساخته شد'), findsOneWidget);
     expect(_key('onboarding-task-hint'), findsNothing);
     expect(onboarding.planned, isTrue);
+    expect(_key('onboarding-play-hint'), findsOneWidget);
+    expect(_key('play-hint-ring'), findsOneWidget);
+    // Nothing was started for them.
+    expect(repository.updates, isEmpty);
+
+    // Tapping the bubble just puts it away.
+    await tester.tap(_key('onboarding-play-hint'));
+    await tester.pumpAndSettle();
+    expect(_key('onboarding-play-hint'), findsNothing);
+    expect(_key('play-hint-ring'), findsNothing);
+  });
+
+  testWidgets('only the first task gets the short sheet', (tester) async {
+    OnboardingStore.instance.reset();
+    await _pumpTasksScreen(tester);
+    await tester.tap(_key('tasks-add-button'));
+    await tester.pumpAndSettle();
+    expect(find.text('تسک جدید'), findsOneWidget);
+    expect(_key('quick-add-simple-more'), findsNothing);
   });
 
   testWidgets('no hint for someone who did not just register', (tester) async {

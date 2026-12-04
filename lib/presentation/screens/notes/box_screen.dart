@@ -10,8 +10,8 @@ import 'package:simo_learn/presentation/screens/notes/pastel_cover.dart';
 import 'package:simo_learn/presentation/widgets/re_button.dart';
 import 'package:simo_learn/utils/_utils.dart';
 
-/// The Leitner box: today's cards by note, the week ahead, and how the
-/// compartments work. There is no list of cards: tapping goes to review.
+/// The Leitner box: today's cards by note, the box with what's learned, and
+/// the week ahead. There is no list of cards: tapping goes to review.
 class BoxScreen extends StatefulWidget {
   const BoxScreen({super.key});
 
@@ -32,13 +32,16 @@ class _BoxScreenState extends State<BoxScreen> {
       listenable: NotesStore.instance,
       builder: (context, _) {
         final box = NotesStore.instance.box;
-        final today = box.notes.where((n) => n.due > 0).toList();
+        final due = box.dueToday;
         return NotesPage(
-          bottom: box.dueToday == 0
+          bottom: due == 0 || box.total == 0
               ? null
               : Padding(
                   padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-                  child: ReButton(text: 'شروع مرور امروز', onPressed: () => openReview(context)),
+                  child: ReButton(
+                    text: '${box.reviewedToday > 0 ? 'ادامه مرور' : 'شروع مرور'} (${faNum(due)} کارت)',
+                    onPressed: () => openReview(context),
+                  ),
                 ),
           child: RefreshIndicator(
             color: AppColors.black1,
@@ -46,53 +49,21 @@ class _BoxScreenState extends State<BoxScreen> {
             child: ListView(
               padding: const EdgeInsets.only(bottom: 32),
               children: [
-                const NotesTopBar(title: 'جعبه لایتنر'),
+                NotesTopBar(
+                  title: 'جعبه لایتنر',
+                  trailing: box.total > 0 && box.streakDays > 1 ? _Streak(days: box.streakDays) : null,
+                ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    if (box.total == 0)
-                      const NMessage(
-                        title: 'جعبه‌ت خالیه',
-                        body: 'تو جزوه‌ها دکمه جعبه‌ی کنار چیزهای مهم رو بزن، یا سوال‌هایی که غلط زدی رو بنداز این‌جا.',
-                        iconWidget: BoxIcon(size: 30),
-                      )
-                    else ...[
-                      _Heading('کارت‌های امروز', box.dueToday > 0 ? '${faNum(box.dueToday)} کارت، حدود ${faNum(box.minutesToday)} دقیقه' : null),
-                      const SizedBox(height: 12),
-                      if (today.isEmpty)
-                        NCard(
-                          radius: 28,
-                          child: NText(
-                            box.reviewedToday > 0
-                                ? 'امروز همه رو مرور کردی. فردا ${faNum(box.tomorrow)} کارت داری.'
-                                : 'امروز کارتی نداری. فردا ${faNum(box.tomorrow)} کارت داری.',
-                            size: 13.5,
-                            weight: 600,
-                            color: AppColors.gray,
-                            height: 1.8,
-                          ),
-                        )
-                      else
-                        NCard(
-                          radius: 28,
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                          child: Column(children: [
-                            for (var i = 0; i < today.length; i++) ...[
-                              if (i > 0) const Divider(height: 1, color: AppColors.gray2),
-                              _TodayNote(note: today[i]),
-                            ],
-                          ]),
-                        ),
-                      const SizedBox(height: 26),
-                      _Heading('هفته پیش رو', 'میانگین روزی ${faNum((box.forecast.fold<int>(0, (a, b) => a + b) / 7).round())} کارت'),
-                      const SizedBox(height: 12),
-                      _Forecast(forecast: box.forecast),
-                      const SizedBox(height: 26),
-                      const _Heading('خونه‌های جعبه', null),
-                      const SizedBox(height: 12),
-                      _Compartments(levels: box.levels),
-                    ],
-                  ]),
+                  child: box.total == 0
+                      ? const _EmptyBox()
+                      : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          if (due > 0) _Today(box: box) else _DayOver(box: box),
+                          const SizedBox(height: 26),
+                          _Box(box: box),
+                          const SizedBox(height: 26),
+                          _Week(forecast: box.forecast),
+                        ]),
                 ),
               ],
             ),
@@ -104,16 +75,138 @@ class _BoxScreenState extends State<BoxScreen> {
 }
 
 class _Heading extends StatelessWidget {
-  const _Heading(this.title, this.trailing);
+  const _Heading(this.title, {this.trailing, this.help});
 
   final String title;
   final String? trailing;
+  final VoidCallback? help;
 
   @override
   Widget build(BuildContext context) {
     return Row(children: [
-      Expanded(child: NText(title, size: 18, weight: 900, maxLines: 1)),
+      NText(title, size: 18, weight: 900, maxLines: 1),
+      if (help != null) ...[
+        const SizedBox(width: 8),
+        Semantics(
+          container: true,
+          button: true,
+          label: 'جعبه چطوری کار می‌کنه؟',
+          excludeSemantics: true,
+          child: GestureDetector(
+            onTap: help,
+            behavior: HitTestBehavior.opaque,
+            child: Padding(
+              padding: const EdgeInsets.all(9),
+              child: Container(
+                width: 26,
+                height: 26,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: AppColors.white, shape: BoxShape.circle, border: Border.all(color: AppColors.gray2, width: 1.5)),
+                child: const NText('؟', size: 13.5, weight: 1000, color: AppColors.gray, align: TextAlign.center, maxLines: 1),
+              ),
+            ),
+          ),
+        ),
+      ],
+      const Spacer(),
       if (trailing != null) NText(trailing!, size: 12.5, weight: 600, color: AppColors.gray, maxLines: 1),
+    ]);
+  }
+}
+
+class _Streak extends StatelessWidget {
+  const _Streak({required this.days});
+
+  final int days;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      container: true,
+      label: '${faNum(days)} روز پشت سر هم مرور کردی',
+      excludeSemantics: true,
+      child: Container(
+        height: 34,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(color: AppColors.primary.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(100)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.local_fire_department_rounded, size: 18, color: AppColors.primary),
+          const SizedBox(width: 4),
+          NText('${faNum(days)} روز', size: 13, weight: 900, color: AppColors.primary, maxLines: 1),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Today's cards, note by note, with how far the student got.
+class _Today extends StatelessWidget {
+  const _Today({required this.box});
+
+  final ReviewBox box;
+
+  @override
+  Widget build(BuildContext context) {
+    final due = box.dueToday;
+    final reviewed = box.reviewedToday;
+    final all = due + reviewed;
+    final waiting = box.notes.where((n) => n.due > 0).toList();
+    final done = box.notes.where((n) => n.doneToday).toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _Heading('امروز', trailing: 'حدود ${faNum(box.minutesToday)} دقیقه'),
+      const SizedBox(height: 12),
+      NCard(
+        radius: 28,
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (reviewed > 0) ...[
+            Row(children: [
+              Expanded(child: NText('${faNum(reviewed)} از ${faNum(all)} کارت رو مرور کردی', size: 14.5, weight: 900, maxLines: 1)),
+              NText('${faNum((reviewed * 100 / all).round())}٪', size: 13, weight: 900, color: AppColors.gray, maxLines: 1),
+            ]),
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(100),
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(end: reviewed / all),
+                duration: const Duration(milliseconds: 400),
+                builder: (_, v, __) => LinearProgressIndicator(value: v, minHeight: 8, backgroundColor: AppColors.gray1, color: AppColors.black1),
+              ),
+            ),
+          ] else
+            NText(
+              waiting.length > 1 ? '${faNum(due)} کارت از ${faNum(waiting.length)} جزوه' : '${faNum(due)} کارت',
+              size: 14.5,
+              weight: 900,
+              maxLines: 1,
+            ),
+          if (box.spread > 0 && box.spreadDays > 1) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(18)),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Icon(Icons.event_note_rounded, size: 20, color: AppColors.black1),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: NText(
+                    '${faNum(box.spread)} کارت از روزهای قبل مونده بود؛ پخششون کردیم تو ${faNum(box.spreadDays)} روز، از امروز.',
+                    size: 12.5,
+                    weight: 600,
+                    color: AppColors.dark9Color,
+                    height: 1.8,
+                  ),
+                ),
+              ]),
+            ),
+          ],
+          const SizedBox(height: 8),
+          for (final n in [...waiting, ...done]) ...[
+            const Divider(height: 1, color: AppColors.gray2),
+            _TodayNote(note: n),
+          ],
+        ]),
+      ),
     ]);
   }
 }
@@ -125,36 +218,227 @@ class _TodayNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: () => openReview(context, noteId: note.noteId),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Row(children: [
-          BookCover(title: note.title, width: 34, showLabel: false),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              NText(note.title, size: 14.5, weight: 800, maxLines: 1),
-              NText('${faNum(note.total)} کارت تو جعبه', size: 12, weight: 500, color: AppColors.gray, maxLines: 1),
+    final done = note.due == 0;
+    return Semantics(
+      container: true,
+      button: !done,
+      label: done ? '${note.title}، امروز تموم شد' : '${note.title}، ${faNum(note.due)} کارت امروز',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: done ? null : () => openReview(context, noteId: note.noteId),
+        borderRadius: BorderRadius.circular(16),
+        child: Opacity(
+          opacity: done ? 0.6 : 1,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(children: [
+              BookCover(cover: note.cover, title: note.title, subject: note.subject, width: 34, showLabel: false),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  NText(note.title, size: 14.5, weight: 800, maxLines: 1),
+                  NText(note.subject.isNotEmpty ? note.subject : '${faNum(note.total)} کارت', size: 12, weight: 600, color: AppColors.gray, maxLines: 1),
+                ]),
+              ),
+              if (done)
+                Container(
+                  height: 36,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(color: kRightSoft, borderRadius: BorderRadius.circular(100)),
+                  child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.check_rounded, size: 18, color: kRightInk),
+                    SizedBox(width: 4),
+                    NText('تموم', size: 13, weight: 900, color: kRightInk, maxLines: 1),
+                  ]),
+                )
+              else
+                Container(
+                  height: 36,
+                  constraints: const BoxConstraints(minWidth: 64),
+                  padding: const EdgeInsetsDirectional.only(start: 14, end: 7),
+                  decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(100)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    NText(faNum(note.due), size: 14, weight: 900, color: Colors.white, maxLines: 1),
+                    const SizedBox(width: 6),
+                    Container(
+                      width: 22,
+                      height: 22,
+                      decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                      // Points left in RTL, the way the student reads.
+                      child: Transform.flip(flipX: true, child: const Icon(Icons.play_arrow_rounded, size: 18, color: AppColors.black1)),
+                    ),
+                  ]),
+                ),
             ]),
           ),
-          Container(
-            constraints: const BoxConstraints(minWidth: 44),
-            height: 32,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(100)),
-            child: NText(faNum(note.due), size: 13.5, weight: 900, align: TextAlign.center, maxLines: 1),
-          ),
-        ]),
+        ),
       ),
     );
   }
 }
 
-/// The next seven days as capsules: today dark, the busiest day blue.
-class _Forecast extends StatelessWidget {
-  const _Forecast({required this.forecast});
+/// Nothing left today: done (box with a check) or a day off (box with a lid).
+class _DayOver extends StatelessWidget {
+  const _DayOver({required this.box});
+
+  final ReviewBox box;
+
+  @override
+  Widget build(BuildContext context) {
+    final done = box.reviewedToday > 0;
+    final tomorrow = box.tomorrow;
+    return Semantics(
+      container: true,
+      label: done ? 'امروز تموم شد. ${faNum(box.reviewedToday)} کارت مرور کردی.' : 'امروز کارتی برای مرور نیست.',
+      child: _Paper(
+        child: IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(20, 16, 0, 16),
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  NText(done ? 'امروز تمومه!' : 'امروز استراحت', size: 20, weight: 1000, maxLines: 1),
+                  const SizedBox(height: 2),
+                  NText(done ? '${faNum(box.reviewedToday)} کارت مرور کردی.' : 'چیزی نوبتش نیست.', size: 13, weight: 600, color: AppColors.gray, height: 1.8),
+                  const SizedBox(height: 10),
+                  Container(
+                    height: 32,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(color: AppColors.white, borderRadius: BorderRadius.circular(100), boxShadow: notesSoftShadow),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.wb_sunny_rounded, size: 16, color: AppColors.black1),
+                      const SizedBox(width: 6),
+                      NText(tomorrow > 0 ? 'فردا ${faNum(tomorrow)} کارت' : 'فردا خبری نیست', size: 12.5, weight: 900, maxLines: 1),
+                    ]),
+                  ),
+                ]),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 6),
+              child: SizedBox(height: 178, child: BoxArt(key: ValueKey(done), state: done ? BoxArtState.done : BoxArtState.rest)),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Cream notebook paper with a soft shadow (the box's background).
+class _Paper extends StatelessWidget {
+  const _Paper({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFDF8),
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: const Color(0xFFECEBE4)),
+        boxShadow: const [BoxShadow(color: Color(0x12191932), blurRadius: 26, offset: Offset(0, 10))],
+      ),
+      child: CustomPaint(painter: const NotebookPaper(), child: child),
+    );
+  }
+}
+
+/// The box: what's learned so far, then the five compartments with their
+/// counts. Tapping a compartment says which notes are in it.
+class _Box extends StatelessWidget {
+  const _Box({required this.box});
+
+  final ReviewBox box;
+
+  static const _learned = Color(0xFF1C9A62);
+
+  @override
+  Widget build(BuildContext context) {
+    final counts = [for (var i = 0; i < 5; i++) i < box.levels.length ? box.levels[i] : 0];
+    final learned = counts[4];
+    // The compartments hold every card; trust them if the total lags behind.
+    final total = [box.total, counts.fold<int>(0, (a, b) => a + b)].reduce((a, b) => a > b ? a : b);
+    final share = total == 0 ? 0.0 : (learned / total).clamp(0.0, 1.0);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      // The «؟» has a padded 44 px tap area, so less space under this heading.
+      _Heading('جعبه‌ت', trailing: '${faNum(total)} کارت', help: () => showBoxHelp(context)),
+      const SizedBox(height: 4),
+      _Paper(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 18, 10, 14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Semantics(
+              container: true,
+              label: '${faNum(learned)} از ${faNum(total)} کارت رو یاد گرفتی',
+              excludeSemantics: true,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const NText('یاد گرفتی', size: 12.5, weight: 700, color: AppColors.gray, maxLines: 1),
+                        NText('${faNum(learned)} از ${faNum(total)} کارت', size: 17, weight: 1000, maxLines: 1),
+                      ]),
+                    ),
+                    NText('${faNum((share * 100).floor())}٪', size: 24, weight: 1000, color: kRightInk, maxLines: 1),
+                  ]),
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(100),
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(end: share),
+                      duration: const Duration(milliseconds: 600),
+                      builder: (_, v, __) => LinearProgressIndicator(value: v, minHeight: 8, backgroundColor: const Color(0xFFEDEBE3), color: _learned),
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+            const SizedBox(height: 10),
+            BoxCompartments(levels: counts, onTap: (i) => showCompartment(context, box, i)),
+            // Each count right under its own compartment, following the box's slant.
+            ExcludeSemantics(
+              child: LayoutBuilder(builder: (context, c) {
+                final w = c.maxWidth, h = w * 340 / 961;
+                // As wide as the gap between compartments, so counts never touch.
+                final slot = w * 0.17;
+                return SizedBox(
+                  height: 50,
+                  child: Stack(clipBehavior: Clip.none, children: [
+                    for (var i = 0; i < 5; i++)
+                      Positioned(
+                        left: BoxCompartments.spots[i].$1 * w - slot / 2,
+                        width: slot,
+                        top: 4 + (BoxCompartments.spots[i].$2 - BoxCompartments.spots[0].$2) * h * 0.9,
+                        child: Column(children: [
+                          // A big count is shortened («۱٫۲ هزار») and still shrinks to fit.
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: NText(shortCount(counts[i]),
+                                size: 19, weight: 1000, color: i == 4 ? kRightInk : AppColors.black1, align: TextAlign.center, maxLines: 1),
+                          ),
+                          if (i == 4) const NText('یاد گرفتم', size: 10.5, weight: 800, color: kRightInk, align: TextAlign.center, maxLines: 1),
+                        ]),
+                      ),
+                  ]),
+                );
+              }),
+            ),
+          ]),
+        ),
+      ),
+    ]);
+  }
+}
+
+/// The next seven days: short gray bars, today dark, the busiest day a
+/// darker gray with a bold count.
+class _Week extends StatelessWidget {
+  const _Week({required this.forecast});
 
   final List<int> forecast;
 
@@ -168,6 +452,16 @@ class _Forecast extends StatelessWidget {
     DateTime.friday: 'ج'
   };
 
+  static const _weekdayName = {
+    DateTime.saturday: 'شنبه',
+    DateTime.sunday: 'یکشنبه',
+    DateTime.monday: 'دوشنبه',
+    DateTime.tuesday: 'سه‌شنبه',
+    DateTime.wednesday: 'چهارشنبه',
+    DateTime.thursday: 'پنجشنبه',
+    DateTime.friday: 'جمعه'
+  };
+
   @override
   Widget build(BuildContext context) {
     final days = [for (var i = 0; i < 7; i++) i < forecast.length ? forecast[i] : 0];
@@ -177,115 +471,204 @@ class _Forecast extends StatelessWidget {
       if (days[i] == most && days[i] > 0 && busiest < 0) busiest = i;
     }
     final now = DateTime.now();
-    return NCard(
-      radius: 28,
-      padding: const EdgeInsets.fromLTRB(12, 16, 12, 14),
-      child: Row(children: [
-        for (var i = 0; i < 7; i++)
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 3),
-              child: Column(children: [
-                Container(
-                  height: 120,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFAFAFB),
-                    borderRadius: BorderRadius.circular(100),
-                    border: Border.all(color: const Color(0xFFEEEFF3)),
-                  ),
-                  padding: const EdgeInsets.all(2),
-                  child: Column(children: [
-                    const SizedBox(height: 6),
-                    NText(faNum(days[i]), size: 12.5, weight: 900, color: const Color(0xFF4A4A52), align: TextAlign.center, maxLines: 1),
-                    const Spacer(),
-                    TweenAnimationBuilder<double>(
-                      tween: Tween(end: days[i] / most),
-                      duration: const Duration(milliseconds: 500),
-                      builder: (_, v, __) => Container(
-                        height: days[i] == 0 ? 0 : 22 + 66 * v,
-                        decoration: BoxDecoration(
-                          color: i == 0 ? AppColors.black1 : (i == busiest ? AppColors.secondary : const Color(0xFFC7D0FA)),
-                          borderRadius: BorderRadius.circular(100),
-                        ),
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _Heading('هفته پیش رو', trailing: days[1] > 0 ? 'فردا ${faNum(days[1])} کارت' : 'فردا خبری نیست'),
+      const SizedBox(height: 12),
+      NCard(
+        radius: 28,
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          for (var i = 0; i < 7; i++)
+            Expanded(
+              child: Semantics(
+                container: true,
+                label: '${i == 0 ? 'امروز' : _weekdayName[now.add(Duration(days: i)).weekday]}، ${faNum(days[i])} کارت',
+                excludeSemantics: true,
+                child: Column(children: [
+                  NText(faNum(days[i]),
+                      size: 12,
+                      weight: i == 0 || i == busiest ? 1000 : 700,
+                      color: i == 0 || i == busiest ? AppColors.black1 : AppColors.gray,
+                      align: TextAlign.center,
+                      maxLines: 1),
+                  const SizedBox(height: 4),
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(end: days[i] / most),
+                    duration: const Duration(milliseconds: 500),
+                    builder: (_, v, __) => Container(
+                      width: 22,
+                      height: 8 + 44 * v,
+                      decoration: BoxDecoration(
+                        color: i == 0 ? AppColors.black1 : (i == busiest ? const Color(0xFF9EA2AF) : const Color(0xFFDDDFE6)),
+                        borderRadius: BorderRadius.circular(100),
                       ),
                     ),
-                  ]),
-                ),
-                const SizedBox(height: 8),
-                Container(
-                  height: 30,
-                  constraints: const BoxConstraints(minWidth: 30),
-                  alignment: Alignment.center,
-                  padding: EdgeInsets.symmetric(horizontal: i == 0 ? 6 : 0),
-                  decoration: BoxDecoration(
-                    color: i == 0 ? AppColors.black1 : Colors.transparent,
-                    shape: i == 0 ? BoxShape.rectangle : BoxShape.circle,
-                    borderRadius: i == 0 ? BorderRadius.circular(100) : null,
-                    border: i == 0 ? null : Border.all(color: AppColors.gray2),
                   ),
-                  child: NText(i == 0 ? 'امروز' : _weekday[now.add(Duration(days: i)).weekday]!,
-                      size: i == 0 ? 10.5 : 11.5, weight: 800, color: i == 0 ? Colors.white : AppColors.gray, align: TextAlign.center, maxLines: 1),
-                ),
-              ]),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 24,
+                    child: Center(
+                      child: i == 0
+                          ? Container(
+                              height: 24,
+                              padding: const EdgeInsets.symmetric(horizontal: 7),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(100)),
+                              child: const NText('امروز', size: 10, weight: 800, color: Colors.white, maxLines: 1),
+                            )
+                          : NText(_weekday[now.add(Duration(days: i)).weekday]!, size: 12, weight: 800, color: AppColors.gray, maxLines: 1),
+                    ),
+                  ),
+                ]),
+              ),
             ),
-          ),
-      ]),
+        ]),
+      ),
+    ]);
+  }
+}
+
+class _EmptyBox extends StatelessWidget {
+  const _EmptyBox();
+
+  @override
+  Widget build(BuildContext context) {
+    return _Paper(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 30, 24, 24),
+        child: Column(children: [
+          const SizedBox(height: 150, child: Center(child: BoxArt(state: BoxArtState.empty))),
+          const SizedBox(height: 18),
+          const NText('جعبه‌ت هنوز خالیه', size: 19, weight: 1000, align: TextAlign.center),
+          const SizedBox(height: 6),
+          const NText('تو جزوه‌ها دکمه جعبه‌ی کنار چیزهای مهم رو بزن، یا یه بلاک از جزوه‌ت رو «کارتش کن» تا بیاد این‌جا.',
+              size: 13, weight: 500, color: AppColors.gray, align: TextAlign.center, height: 1.9),
+          const SizedBox(height: 18),
+          ReButton(text: 'برو سراغ جزوه‌ها', onPressed: () => Navigator.of(context).maybePop()),
+        ]),
+      ),
     );
   }
 }
 
-/// The box itself, on notebook paper: a stack per compartment as big as
-/// the count in it, the exact numbers underneath.
-class _Compartments extends StatelessWidget {
-  const _Compartments({required this.levels});
-
-  final List<int> levels;
-
-  @override
-  Widget build(BuildContext context) {
-    final counts = [for (var i = 0; i < 5; i++) i < levels.length ? levels[i] : 0];
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFFDF8),
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: const Color(0xFFECEBE4)),
-        boxShadow: const [BoxShadow(color: Color(0x12191932), blurRadius: 26, offset: Offset(0, 10))],
+Widget _sheetHandle() => Center(
+      child: Container(
+        width: 40,
+        height: 5,
+        margin: const EdgeInsets.only(bottom: 18),
+        decoration: BoxDecoration(color: AppColors.gray2, borderRadius: BorderRadius.circular(100)),
       ),
-      child: CustomPaint(
-        painter: const NotebookPaper(),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 14, 10, 18),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            BoxCompartments(levels: counts),
-            const SizedBox(height: 10),
-            // Under each compartment its count; compartment I is on the right.
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Row(children: [
-                for (var i = 0; i < 5; i++)
-                  Expanded(
-                    child: Column(children: [
-                      // A big count is shortened («۱٫۲ هزار») and still shrinks to fit.
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: NText(shortCount(counts[i]),
-                            size: 19, weight: 1000, color: i == 4 ? kRightInk : AppColors.black1, align: TextAlign.center, maxLines: 1),
-                      ),
-                      NText(i == 4 ? 'یاد گرفتم' : 'کارت', size: 10.5, weight: 700, color: AppColors.gray, align: TextAlign.center, maxLines: 1),
-                    ]),
-                  ),
-              ]),
-            ),
-            const SizedBox(height: 12),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 12),
-              child: NText('یادت بود؟ کارت می‌ره خونه بعد و دیرتر برمی‌گرده. یادت نبود؟ آخر همون مرور یه بار دیگه میاد، بعد فردا.',
-                  size: 12, weight: 500, color: AppColors.gray, height: 1.9),
-            ),
-          ]),
+    );
+
+Future<void> _sheet(BuildContext context, List<Widget> children) => showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.white,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
+      builder: (context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+          ),
         ),
       ),
     );
-  }
+
+/// The «؟» beside «جعبه‌ت»: how cards move through the box.
+Future<void> showBoxHelp(BuildContext context) {
+  Widget row(IconData icon, Color ink, Color bg, String title, String body) => Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            width: 44,
+            height: 44,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16)),
+            child: Icon(icon, color: ink),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              NText(title, size: 14.5, weight: 900),
+              NText(body, size: 12.5, weight: 500, color: AppColors.gray, height: 1.8),
+            ]),
+          ),
+        ]),
+      );
+  return _sheet(context, [
+    _sheetHandle(),
+    const NText('جعبه چطوری کار می‌کنه؟', size: 18, weight: 1000),
+    const SizedBox(height: 16),
+    row(Icons.check_rounded, kRightInk, kRightSoft, 'یادت بود', 'کارت می‌ره خونه بعد و دیرتر برمی‌گرده.'),
+    row(Icons.replay_rounded, kWrongInk, kWrongSoft, 'یادت نبود', 'آخر همون مرور یه بار دیگه میاد، بعد فردا.'),
+    row(Icons.emoji_events_rounded, const Color(0xFF1C9A62), kRightSoft, 'خونه آخر', 'کارتی که برسه این‌جا رو یاد گرفتی؛ گاهی برای یادآوری برمی‌گرده.'),
+    const SizedBox(height: 6),
+    ReButton(text: 'فهمیدم', background: AppColors.black1, onPressed: () => Navigator.of(context).pop()),
+  ]);
+}
+
+const _compartmentNames = ['خونه اول', 'خونه دوم', 'خونه سوم', 'خونه چهارم', 'یاد گرفتم'];
+const _compartmentAbout = [
+  'تازه‌ها و اونایی که یادت نبود؛ زود برمی‌گردن.',
+  'تازه داری یادشون می‌گیری؛ چند روز بعد برمی‌گردن.',
+  'نصفه راهن؛ هر چند روز یه بار برمی‌گردن.',
+  'تقریبا یادشون گرفتی؛ دیر به دیر برمی‌گردن.',
+  'اینا رو یاد گرفتی؛ فقط گاهی برای یادآوری برمی‌گردن.',
+];
+
+/// One compartment: how many cards it holds and from which notes.
+Future<void> showCompartment(BuildContext context, ReviewBox box, int index) {
+  final count = index < box.levels.length ? box.levels[index] : 0;
+  final notes = [
+    for (final n in box.notes)
+      if (n.levels.length > index && n.levels[index] > 0) n
+  ]..sort((a, b) => b.levels[index].compareTo(a.levels[index]));
+  final learned = index == 4;
+  return _sheet(context, [
+    _sheetHandle(),
+    Row(children: [
+      Container(
+        height: 30,
+        constraints: const BoxConstraints(minWidth: 34),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: learned ? const Color(0xFF1C9A62) : const Color(0xFFFFFDF6),
+          borderRadius: BorderRadius.circular(9),
+          boxShadow: const [BoxShadow(color: Color(0x335A4632), blurRadius: 2, offset: Offset(0, 1))],
+        ),
+        child: learned
+            ? const Icon(Icons.check_rounded, size: 20, color: Colors.white)
+            : NText(faNum(index + 1), size: 17, weight: 1000, color: const Color(0xFF5A4632), maxLines: 1),
+      ),
+      const SizedBox(width: 10),
+      Expanded(child: NText(_compartmentNames[index], size: 18, weight: 1000, maxLines: 1)),
+      NText('${faNum(count)} کارت', size: 13, weight: 700, color: AppColors.gray, maxLines: 1),
+    ]),
+    const SizedBox(height: 6),
+    NText(count == 0 ? 'این خونه فعلا خالیه.' : _compartmentAbout[index], size: 12.5, weight: 500, color: AppColors.gray, height: 1.8),
+    const SizedBox(height: 10),
+    Flexible(
+      child: SingleChildScrollView(
+        child: Column(children: [
+          for (final n in notes) ...[
+            const Divider(height: 1, color: AppColors.gray2),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Row(children: [
+                BookCover(cover: n.cover, title: n.title, subject: n.subject, width: 30, showLabel: false),
+                const SizedBox(width: 12),
+                Expanded(child: NText(n.title, size: 14, weight: 800, maxLines: 1)),
+                NText('${faNum(n.levels[index])} کارت', size: 13, weight: 800, maxLines: 1),
+              ]),
+            ),
+          ],
+        ]),
+      ),
+    ),
+    const SizedBox(height: 8),
+    ReButton(text: 'باشه', background: AppColors.black1, onPressed: () => Navigator.of(context).pop()),
+  ]);
 }

@@ -75,4 +75,16 @@ void main() {
     NotesStore.instance.clear();
     expect(NotesStore.instance.loaded, isFalse);
   });
+
+  test('box notes read subject, cover, levels and reviews today (and old servers)', () {
+    final box = ReviewBox.fromJson({
+      'dueToday': 0, 'total': 9, 'levels': [1, 2, 3, 1, 2], 'notes': [
+        {'noteID': 'a', 'title': 'الف', 'subject': 'زیست', 'cover': 'preset:stars', 'total': 9, 'due': 0, 'levels': [1, 2, 3, 1, 2], 'reviewedToday': 4},
+        {'noteID': 'b', 'title': 'ب', 'total': 1, 'due': 1},
+      ],
+    });
+    final a = box.notes[0], b = box.notes[1];
+    expect([a.subject, a.cover, a.levels, a.reviewedToday, a.doneToday], ['زیست', 'preset:stars', [1, 2, 3, 1, 2], 4, true]);
+    expect([b.subject, b.cover, b.levels, b.reviewedToday, b.doneToday], ['', null, [0, 0, 0, 0, 0], 0, false]);
+  });
 }

@@ -65,10 +65,15 @@ class OwnCard {
     this.cloze = const [],
     this.masks = const [],
     this.image = '',
+    this.ask = '',
   });
 
   final String id;
   final String format;
+
+  /// The question in the student's own words: it stays on the card while
+  /// the rest follows the block.
+  final String ask;
   final String param;
   final ReviewKind kind;
   final String front;
@@ -92,7 +97,18 @@ class OwnCard {
   }
 
   OwnCard copyWith({String? id}) =>
-      OwnCard(id: id ?? this.id, format: format, kind: kind, param: param, front: front, back: back, cloze: cloze, masks: masks, image: image);
+      OwnCard(id: id ?? this.id, format: format, kind: kind, param: param, front: front, back: back, cloze: cloze, masks: masks, image: image, ask: ask);
+
+  /// Only question-and-answer cards can be reworded.
+  bool get canReword => kind == ReviewKind.basic && image.isEmpty;
+
+  /// This card asking [question] instead; an empty one goes back to the
+  /// made-up question on the next rebuild.
+  OwnCard withAsk(String question) {
+    final q = question.trim();
+    if (!canReword) return this;
+    return OwnCard(id: id, format: format, kind: kind, param: param, front: q.isEmpty ? front : q, back: back, cloze: cloze, masks: masks, image: image, ask: q);
+  }
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -110,6 +126,7 @@ class OwnCard {
             for (final m in masks) {'x': m.x, 'y': m.y, 'w': m.w, 'h': m.h, if (m.label != null) 'label': m.label, 'target': m.target},
           ],
         if (image.isNotEmpty) 'image': image,
+        if (ask.isNotEmpty) 'ask': ask,
       };
 
   factory OwnCard.fromJson(Map<String, dynamic> j) => OwnCard(
@@ -140,6 +157,7 @@ class OwnCard {
               ),
         ],
         image: j['image'] as String? ?? '',
+        ask: j['ask'] as String? ?? '',
       );
 }
 
@@ -343,7 +361,48 @@ class OwnNotesRepository {
     return data == null ? null : OwnNote.fromJson(data);
   }
 
-  static void _keep(OwnNote note) => _cache.put('own:${note.id}', note.toJson());
+  static void _keep(OwnNote note) {
+    _cache.put('own:${note.id}', note.toJson());
+    _setDraft(note.id, false);
+  }
+
+  static const _draftsKey = 'ownDrafts';
+
+  static List<String> _drafts() => [for (final id in (_cache.get(_draftsKey)?['ids'] as List? ?? const [])) '$id'];
+
+  static void _setDraft(String id, bool pending) {
+    final ids = _drafts();
+    if (ids.contains(id) == pending) return;
+    pending ? ids.add(id) : ids.remove(id);
+    _cache.put(_draftsKey, {'ids': ids});
+  }
+
+  /// Keeps a note changed on the phone that the server doesn't have yet
+  /// (offline, or the save failed); it's sent with [syncDrafts].
+  static void keepDraft(OwnNote note) {
+    _cache.put('own:${note.id}', note.toJson());
+    _setDraft(note.id, true);
+  }
+
+  /// Whether the kept copy of note [id] has changes the server lacks.
+  static bool hasDraft(String id) => _drafts().contains(id);
+
+  /// Sends the notes changed on the phone while saving failed.
+  Future<void> syncDrafts({Set<String> skip = const {}}) async {
+    for (final id in _drafts()) {
+      if (skip.contains(id)) continue;
+      final note = cached(id);
+      if (note == null) {
+        _setDraft(id, false);
+        continue;
+      }
+      try {
+        await save(note);
+      } catch (_) {
+        return;
+      }
+    }
+  }
 
   Future<List<OwnNote>> list() async {
     final data = await _q('query OwnNotes { ownNotes { ${OwnNote.fields} } }');
@@ -359,6 +418,16 @@ class OwnNotesRepository {
     final note = OwnNote.fromJson(data['ownNote'] as Map<String, dynamic>);
     _keep(note);
     return note;
+  }
+
+  /// Where each card of a note stands in the box, by card id. Older servers
+  /// don't have it: the flashcards tab then shows no filters.
+  Future<Map<String, OwnCardState>> cardStates(String id) async {
+    final data = await _q(r'query OwnCardStates($id: ID!) { ownCardStates(id: $id) { key level due hard } }', {'id': id});
+    return {
+      for (final m in (data['ownCardStates'] as List? ?? const []))
+        if (m is Map<String, dynamic>) '${m['key']}': OwnCardState.fromJson(m),
+    };
   }
 
   Future<OwnNote> create({required String title, String subject = '', String cover = '', List<OwnBlock> blocks = const []}) async {
@@ -379,16 +448,35 @@ class OwnNotesRepository {
     return note;
   }
 
+  /// The server doesn't know an argument yet (an older deploy).
+  static bool _unknownArg(Object e) => e.toString().contains('Unknown argument');
+
+  static String _sentState(OwnNote note) => jsonEncode([note.title, note.blocksJson()]);
+
   /// Saves the whole note. [reset] are cards whose answer changed and should
-  /// start over in the box.
-  Future<void> save(OwnNote note, {List<String> reset = const []}) async {
-    final data = await _q(
-      r'mutation SaveOwnNote($id: ID!, $title: String!, $subject: String, $cover: String, $blocks: String!, $reset: [String!]) { saveOwnNote(id: $id, title: $title, subject: $subject, cover: $cover, blocksJSON: $blocks, resetCards: $reset) { id updatedAt } }',
-      {'id': note.id, 'title': note.title, 'subject': note.subject, 'cover': note.cover, 'blocks': note.blocksJson(), 'reset': reset},
-    );
+  /// start over in the box. Cards of deleted blocks stay in the box (they are
+  /// copies); [unbox] are cards the student switched off, which leave it.
+  Future<void> save(OwnNote note, {List<String> reset = const [], List<String> unbox = const []}) async {
+    final sent = _sentState(note);
+    final vars = {'id': note.id, 'title': note.title, 'subject': note.subject, 'cover': note.cover, 'blocks': note.blocksJson(), 'reset': reset};
+    Map<String, dynamic> data;
+    try {
+      data = await _q(
+        r'mutation SaveOwnNote($id: ID!, $title: String!, $subject: String, $cover: String, $blocks: String!, $reset: [String!], $unbox: [String!]) { saveOwnNote(id: $id, title: $title, subject: $subject, cover: $cover, blocksJSON: $blocks, resetCards: $reset, keepCards: true, unboxCards: $unbox) { id updatedAt } }',
+        {...vars, 'unbox': unbox},
+      );
+    } on Object catch (e) {
+      if (!_unknownArg(e)) rethrow;
+      // A server from before card copies (Dec 2026).
+      data = await _q(
+        r'mutation SaveOwnNote($id: ID!, $title: String!, $subject: String, $cover: String, $blocks: String!, $reset: [String!]) { saveOwnNote(id: $id, title: $title, subject: $subject, cover: $cover, blocksJSON: $blocks, resetCards: $reset) { id updatedAt } }',
+        vars,
+      );
+    }
     final updated = (data['saveOwnNote'] as Map<String, dynamic>?)?['updatedAt'] as String?;
     if (updated != null) note.updatedAt = updated;
-    _keep(note);
+    // Changed again while this was on its way: still a draft.
+    _sentState(note) == sent ? _keep(note) : keepDraft(note);
     _cache.stale(_listKey);
     _cache.stale('box');
   }
@@ -410,8 +498,14 @@ class OwnNotesRepository {
     return note;
   }
 
+  /// Deletes the note; its cards stay in the box under its name.
   Future<void> delete(String id) async {
-    await _q(r'mutation DeleteOwnNote($id: ID!) { deleteOwnNote(id: $id) }', {'id': id});
+    try {
+      await _q(r'mutation DeleteOwnNote($id: ID!) { deleteOwnNote(id: $id, keepCards: true) }', {'id': id});
+    } on Object catch (e) {
+      if (!_unknownArg(e)) rethrow;
+      await _q(r'mutation DeleteOwnNote($id: ID!) { deleteOwnNote(id: $id) }', {'id': id});
+    }
     _cache.remove('own:$id');
     _cache.stale(_listKey);
     _cache.stale('box');
@@ -448,6 +542,19 @@ class OwnNotesRepository {
     }
     throw const OwnNoteException('لطفاً دوباره وارد حسابت شو.');
   }
+}
+
+/// One card's place in the box: compartment 1-5, asked today, and forgotten
+/// lately.
+class OwnCardState {
+  const OwnCardState({this.level = 1, this.due = false, this.hard = false});
+
+  final int level;
+  final bool due;
+  final bool hard;
+
+  factory OwnCardState.fromJson(Map<String, dynamic> j) =>
+      OwnCardState(level: (j['level'] as num?)?.toInt() ?? 1, due: j['due'] == true, hard: j['hard'] == true);
 }
 
 class OwnNoteException implements Exception {

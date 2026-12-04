@@ -1,3 +1,5 @@
+import 'package:simo_learn/data/analytics/analytics_events.dart';
+import 'package:simo_learn/data/analytics/app_analytics.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 
 /// An app page a message's button can open. Values match the backend's
@@ -157,10 +159,15 @@ mutation MarkAnnouncementsSeen {
 ''');
   }
 
-  Future<void> reportOpened(String id, AnnouncementVia via) =>
-      _report(id, 'OPENED', via == AnnouncementVia.push ? 'PUSH' : 'HOME');
+  Future<void> reportOpened(String id, AnnouncementVia via) {
+    AppAnalytics.instance.announcementOpened(via.name);
+    return _report(id, 'OPENED', via == AnnouncementVia.push ? 'PUSH' : 'HOME');
+  }
 
-  Future<void> reportClicked(String id) => _report(id, 'CLICKED', null);
+  Future<void> reportClicked(String id) {
+    AppAnalytics.instance.announcementClicked();
+    return _report(id, 'CLICKED', null);
+  }
 
   Future<void> _report(String id, String event, String? via) async {
     await _graphql.rawRequest(

@@ -455,6 +455,27 @@ class _NoteResultScreenState extends State<NoteResultScreen> {
     }
   }
 
+  /// Opens the note section a question points to (only sent for notes the
+  /// student owns).
+  Future<void> _seeInNote(NoteSectionLink link) async {
+    final repo = NotesStore.instance.repository;
+    if (repo == null) return;
+    if (NotesStore.instance.offline) {
+      showReToast(context, 'درسنامه‌ها آنلاین باز میشن؛ وقتی وصل شدی بزن.', ReToastType.info);
+      return;
+    }
+    try {
+      final detail = await repo.detail(link.noteId);
+      if (!mounted) return;
+      final known = detail.sections.any((s) => s.key == link.sectionKey && !s.locked);
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => NoteReaderScreen(detail: detail, sectionKey: known ? link.sectionKey : detail.nextSection?.key),
+      ));
+    } catch (_) {
+      if (mounted) showReToast(context, 'جزوه باز نشد. دوباره امتحان کن.', ReToastType.error);
+    }
+  }
+
   void _openPage(String url, String title) {
     Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => NoteReaderScreen(detail: widget.detail, directUrl: url, directTitle: title),
@@ -512,6 +533,7 @@ class _NoteResultScreenState extends State<NoteResultScreen> {
                 onToggleBox: () => _toggleBox(item),
                 onReport: () => showNoteReportSheet(context, noteId: widget.detail.note.id, questionKey: item.question.key),
                 onSolution: item.solutionUrl == null ? null : () => _openPage(item.solutionUrl!, 'پاسخ تشریحی'),
+                onSeeInNote: item.question.seeInNote == null ? null : () => _seeInNote(item.question.seeInNote!),
               ),
               const SizedBox(height: 10),
             ],
@@ -538,6 +560,7 @@ class _NoteResultScreenState extends State<NoteResultScreen> {
                   onToggleBox: () => _toggleBox(item),
                   onReport: () => showNoteReportSheet(context, noteId: widget.detail.note.id, questionKey: item.question.key),
                   onSolution: item.solutionUrl == null ? null : () => _openPage(item.solutionUrl!, 'پاسخ تشریحی'),
+                  onSeeInNote: item.question.seeInNote == null ? null : () => _seeInNote(item.question.seeInNote!),
                 ),
                 const SizedBox(height: 10),
               ],
@@ -626,13 +649,14 @@ class _RingPainter extends CustomPainter {
 }
 
 class _AnswerCard extends StatelessWidget {
-  const _AnswerCard({required this.item, required this.inBox, required this.onToggleBox, required this.onReport, this.onSolution});
+  const _AnswerCard({required this.item, required this.inBox, required this.onToggleBox, required this.onReport, this.onSolution, this.onSeeInNote});
 
   final NoteAnswerResult item;
   final bool inBox;
   final VoidCallback onToggleBox;
   final VoidCallback onReport;
   final VoidCallback? onSolution;
+  final VoidCallback? onSeeInNote;
 
   @override
   Widget build(BuildContext context) {
@@ -672,6 +696,8 @@ class _AnswerCard extends StatelessWidget {
               onTap: onToggleBox,
             ),
             if (onSolution != null) _SmallAction(icon: SolarIconsOutline.documentText, label: 'پاسخ تشریحی', onTap: onSolution!),
+            if (onSeeInNote != null)
+              _SmallAction(icon: SolarIconsOutline.notebook, label: 'تو جزوه ببین: ${item.question.seeInNote!.sectionTitle}', onTap: onSeeInNote!),
           ]),
         ],
       ),
@@ -717,7 +743,7 @@ class _SmallAction extends StatelessWidget {
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           box ? const BoxIcon(size: 16, color: AppColors.black1) : Icon(icon, size: 16, color: on ? kRightInk : AppColors.black1),
           const SizedBox(width: 6),
-          NText(label, size: 12, weight: 700, color: on ? kRightInk : AppColors.black1, maxLines: 1),
+          Flexible(child: NText(label, size: 12, weight: 700, color: on ? kRightInk : AppColors.black1, maxLines: 1)),
         ]),
       ),
     );

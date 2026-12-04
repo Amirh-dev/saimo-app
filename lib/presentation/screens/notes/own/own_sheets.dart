@@ -135,22 +135,33 @@ Future<OwnBlockType?> showAddBlockSheet(BuildContext context) => _sheet<OwnBlock
 
 /// What the student chose in the card sheet.
 class CardChoice {
-  const CardChoice(this.format, {this.question = ''});
+  const CardChoice(this.format, {this.question = '', this.picks = const [], this.boxes = const []});
 
   final CardFormat format;
   final String question;
+
+  /// «جای خالی»: the words to hide, as the card maker takes them.
+  final List<String> picks;
+
+  /// A picture's hidden places.
+  final List<ReviewMask> boxes;
 }
 
-/// «از این … چه کارتی بسازم؟»: the formats that suit the block, each with
-/// its card drawn; tapping the drawn card flips it, like in review.
-Future<CardChoice?> showCardFormatSheet(BuildContext context, OwnBlock block, {String heading = ''}) =>
-    _sheet<CardChoice>(context, (context) => _CardFormatSheet(block: block, heading: heading));
+/// «از این … چه کارتی بسازم؟»: every kind of card is made the same way, in
+/// this one sheet: pick the kind, fill in what it needs (a question, the words
+/// to hide, the places on the picture), watch the card, «بساز». Tapping the
+/// drawn card flips it, like in review.
+/// [removed] collects the ids of the block's cards the student took out
+/// while the sheet was open (they can bring one back before closing it).
+Future<CardChoice?> showCardFormatSheet(BuildContext context, OwnBlock block, {String heading = '', Set<String>? removed}) =>
+    _sheet<CardChoice>(context, (context) => _CardFormatSheet(block: block, heading: heading, removed: removed ?? {}));
 
 class _CardFormatSheet extends StatefulWidget {
-  const _CardFormatSheet({required this.block, required this.heading});
+  const _CardFormatSheet({required this.block, required this.heading, required this.removed});
 
   final OwnBlock block;
   final String heading;
+  final Set<String> removed;
 
   @override
   State<_CardFormatSheet> createState() => _CardFormatSheetState();
@@ -161,6 +172,24 @@ class _CardFormatSheetState extends State<_CardFormatSheet> {
   int _index = 0;
   bool _flipped = false;
   final _question = TextEditingController();
+
+  /// «جای خالی»: chosen words, by position in [pickText]; starts with the
+  /// blanks the block's card already has.
+  late final Set<int> _picked = wordsFromPicks(
+    pickText(widget.block),
+    widget.block.cards.where((c) => _formats.any((f) => f.input == FormatInput.pick && f.key == c.format)).map((c) => c.param),
+  ).toSet();
+
+  /// A picture's places, drawn on its own screen; starts with the card's.
+  late List<ReviewMask> _boxes =
+      widget.block.cards.where((c) => _formats.any((f) => f.input == FormatInput.boxes && f.key == c.format)).firstOrNull?.masks ?? const [];
+
+  Future<void> _draw() async {
+    final url = widget.block.imageUrl;
+    if (url == null) return;
+    final boxes = await Navigator.of(context).push<List<ReviewMask>>(MaterialPageRoute(builder: (_) => BoxDrawScreen(imageUrl: url, initial: _boxes)));
+    if (boxes != null && mounted) setState(() => _boxes = boxes);
+  }
 
   @override
   void dispose() {
@@ -174,10 +203,10 @@ class _CardFormatSheetState extends State<_CardFormatSheet> {
     final b = widget.block;
     switch (f.input) {
       case FormatInput.pick:
-        final words = wordsOf(pickText(b));
-        if (words.length < 3) return null;
-        final w = words.reduce((a, c) => c.word.length > a.word.length ? c : a).word;
-        return makeCards(b, f, picks: [w]).firstOrNull;
+        final text = pickText(b);
+        final made = _picked.isEmpty ? null : makeCards(b, f, picks: picksFromWords(text, _picked)).firstOrNull;
+        // Nothing chosen yet: the sentence itself, pale, as a hint.
+        return made ?? OwnCard(id: 'p', format: f.key, kind: ReviewKind.basic, front: plainText(text), back: '');
       case FormatInput.question:
         return OwnCard(
             id: 'p',
@@ -186,16 +215,31 @@ class _CardFormatSheetState extends State<_CardFormatSheet> {
             front: _question.text.trim().isEmpty ? 'سوالی که خودت می‌نویسی' : _question.text.trim(),
             back: plainText(b.text));
       case FormatInput.boxes:
-        return OwnCard(id: 'p', format: f.key, kind: ReviewKind.basic, front: 'یه جای عکس پوشیده‌ست', back: 'همون چیزی که زیرش بود');
+        return OwnCard(
+            id: 'p',
+            format: f.key,
+            kind: ReviewKind.basic,
+            front: _boxes.isEmpty ? 'جاهایی از عکس که پوشیده میشن' : '${faNum(_boxes.length)} جای عکس پوشیده‌ست',
+            back: 'همون چیزی که زیرش بود');
       case FormatInput.none:
         return makeCards(b, f, heading: widget.heading).firstOrNull;
     }
   }
 
-  int _count(CardFormat f) {
-    if (f.input != FormatInput.none) return 1;
-    return makeCards(widget.block, f, heading: widget.heading).length;
-  }
+  int _count(CardFormat f) => switch (f.input) {
+        FormatInput.pick => picksFromWords(pickText(widget.block), _picked).length,
+        FormatInput.boxes => _boxes.isEmpty ? 0 : 1,
+        FormatInput.question => 1,
+        FormatInput.none => makeCards(widget.block, f, heading: widget.heading).length,
+      };
+
+  /// Whether the preview is only a stand-in until something is filled in.
+  bool _hint(CardFormat f) => switch (f.input) {
+        FormatInput.question => _question.text.trim().isEmpty,
+        FormatInput.pick => _picked.isEmpty,
+        FormatInput.boxes => _boxes.isEmpty,
+        FormatInput.none => false,
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -204,14 +248,9 @@ class _CardFormatSheetState extends State<_CardFormatSheet> {
     final count = _count(f);
     final canMake = switch (f.input) {
       FormatInput.question => _question.text.trim().isNotEmpty,
-      FormatInput.none => count > 0,
-      _ => true,
+      _ => count > 0,
     };
-    final cta = switch (f.input) {
-      FormatInput.pick => 'کلمه‌ها رو انتخاب کن',
-      FormatInput.boxes => 'روی عکس بکش',
-      _ => count > 1 ? '${faNum(count)} کارت بساز' : 'بساز',
-    };
+    final cta = count > 1 ? '${faNum(count)} کارت بساز' : 'بساز';
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
       child: SingleChildScrollView(
@@ -219,6 +258,14 @@ class _CardFormatSheetState extends State<_CardFormatSheet> {
           const _Grab(),
           NText('از این ${widget.block.type.label} چه کارتی بسازم؟', size: 18, weight: 1000),
           const NText('کارت رو بزن تا مثل مرور برگرده.', size: 12.5, weight: 600, color: AppColors.gray),
+          if (widget.block.cards.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            _MadeCards(
+              cards: widget.block.cards,
+              removed: widget.removed,
+              onToggle: (c) => setState(() => widget.removed.contains(c.id) ? widget.removed.remove(c.id) : widget.removed.add(c.id)),
+            ),
+          ],
           const SizedBox(height: 14),
           Row(children: [
             for (var i = 0; i < _formats.length; i++) ...[
@@ -265,26 +312,90 @@ class _CardFormatSheetState extends State<_CardFormatSheet> {
               ),
             ),
           ],
-          const SizedBox(height: 12),
-          if (card != null)
-            GestureDetector(
-              onTap: () => setState(() => _flipped = !_flipped),
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 320),
-                transitionBuilder: (child, a) => AnimatedBuilder(
-                  animation: a,
-                  child: child,
-                  builder: (context, child) => Transform(
-                    alignment: Alignment.center,
-                    transform: Matrix4.rotationY((1 - a.value) * math.pi / 2),
-                    child: child,
-                  ),
+          if (f.input == FormatInput.pick) ...[
+            const SizedBox(height: 12),
+            _WordPicker(
+              text: pickText(widget.block),
+              picked: _picked,
+              onTap: (i) => setState(() {
+                _picked.contains(i) ? _picked.remove(i) : _picked.add(i);
+                _flipped = false;
+              }),
+            ),
+          ],
+          if (f.input == FormatInput.boxes) ...[
+            const SizedBox(height: 12),
+            Semantics(
+              button: true,
+              container: true,
+              child: GestureDetector(
+                onTap: _draw,
+                child: Container(
+                  height: 56,
+                  decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(18)),
+                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    const Icon(Icons.crop_free_rounded, size: 20, color: AppColors.black1),
+                    const SizedBox(width: 8),
+                    NText(_boxes.isEmpty ? 'جاهایی که پوشیده بشن رو روی عکس بکش' : '${faNum(_boxes.length)} جا کشیدی؛ بزن تا عوضش کنی',
+                        size: 13.5, weight: 800, maxLines: 1),
+                  ]),
                 ),
-                child: _FlipFace(key: ValueKey('${f.key}$_flipped'), card: card, back: _flipped),
               ),
             ),
+          ],
+          const SizedBox(height: 12),
+          if (card != null)
+            // A preview, not something to fill in: the card sits on its own
+            // gray stage with a heading.
+            Container(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
+              decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(26)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(4, 0, 4, 10),
+                  child: Row(children: [
+                    Icon(Icons.visibility_outlined, size: 17, color: Color(0xFF4A4A52)),
+                    SizedBox(width: 6),
+                    NText('پیش‌نمایش کارت', size: 13, weight: 900, color: Color(0xFF4A4A52), maxLines: 1),
+                    Spacer(),
+                    NText('تو مرور این‌جوری می‌بینیش', size: 11.5, weight: 700, color: AppColors.gray, maxLines: 1),
+                  ]),
+                ),
+                GestureDetector(
+                  onTap: () => setState(() => _flipped = !_flipped),
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 320),
+                    transitionBuilder: (child, a) => AnimatedBuilder(
+                      animation: a,
+                      child: child,
+                      builder: (context, child) => Transform(
+                        alignment: Alignment.center,
+                        transform: Matrix4.rotationY((1 - a.value) * math.pi / 2),
+                        child: child,
+                      ),
+                    ),
+                    child: _FlipFace(
+                        key: ValueKey('${f.key}$_flipped'),
+                        card: card,
+                        back: _flipped,
+                        // Nothing filled in yet: the card is only a hint.
+                        hint: _hint(f)),
+                  ),
+                ),
+              ]),
+            ),
           const SizedBox(height: 14),
-          ReButton(text: cta, onPressed: canMake ? () => Navigator.of(context).pop(CardChoice(f, question: _question.text.trim())) : null),
+          ReButton(
+            text: cta,
+            onPressed: canMake
+                ? () => Navigator.of(context).pop(CardChoice(
+                      f,
+                      question: _question.text.trim(),
+                      picks: f.input == FormatInput.pick ? picksFromWords(pickText(widget.block), _picked) : const [],
+                      boxes: f.input == FormatInput.boxes ? _boxes : const [],
+                    ))
+                : null,
+          ),
           const SizedBox(height: 6),
           const NText('خودکار میره تو جعبه لایتنر', size: 11.5, weight: 700, color: AppColors.gray, align: TextAlign.center),
         ]),
@@ -293,8 +404,213 @@ class _CardFormatSheetState extends State<_CardFormatSheet> {
   }
 }
 
+/// «جای خالی»: the block's words as chips; the chosen ones get hidden.
+/// Words side by side make one blank.
+class _WordPicker extends StatelessWidget {
+  const _WordPicker({required this.text, required this.picked, required this.onTap});
+
+  final String text;
+  final Set<int> picked;
+  final ValueChanged<int> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final words = wordsOf(text);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(18)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const NText('روی کلمه‌هایی که باید پوشیده شن بزن', size: 12, weight: 800, color: AppColors.gray),
+        const SizedBox(height: 8),
+        Wrap(spacing: 5, runSpacing: 6, textDirection: TextDirection.rtl, children: [
+          for (var i = 0; i < words.length; i++)
+            Semantics(
+              button: true,
+              selected: picked.contains(i),
+              container: true,
+              child: GestureDetector(
+                onTap: () => onTap(i),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 140),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: picked.contains(i) ? Kit.peach : Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: picked.contains(i) ? AppColors.primary : const Color(0xFFE4E4EC), width: picked.contains(i) ? 2 : 1),
+                  ),
+                  child: Text(words[i].word, textDirection: TextDirection.rtl, style: Kit.style(size: 14.5, weight: 700, height: 1.7)),
+                ),
+              ),
+            ),
+        ]),
+      ]),
+    );
+  }
+}
+
+/// The cards a block already has, each with a way to take it out of the box
+/// (and bring it back while the sheet is open).
+class _MadeCards extends StatelessWidget {
+  const _MadeCards({required this.cards, required this.removed, required this.onToggle});
+
+  final List<OwnCard> cards;
+  final Set<String> removed;
+  final ValueChanged<OwnCard> onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final left = cards.where((c) => !removed.contains(c.id)).length;
+    return Container(
+      padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 6, 6),
+      decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(18)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        NText(left > 0 ? 'تو جعبه: ${faNum(left)} کارت' : 'کارتی ازش تو جعبه نمی‌مونه', size: 12, weight: 800, color: AppColors.gray),
+        for (final c in cards)
+          Row(children: [
+            Expanded(
+              child: Text(
+                c.question.replaceAll('\n', ' '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textDirection: TextDirection.rtl,
+                style: Kit.style(size: 13.5, weight: 700, height: 1.6).copyWith(
+                  color: removed.contains(c.id) ? AppColors.gray : null,
+                  decoration: removed.contains(c.id) ? TextDecoration.lineThrough : null,
+                ),
+              ),
+            ),
+            Semantics(
+              button: true,
+              label: removed.contains(c.id) ? 'برگردون' : 'از جعبه درش بیار',
+              excludeSemantics: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onToggle(c),
+                child: SizedBox(
+                  height: 44,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: Center(
+                      widthFactor: 1,
+                      child: removed.contains(c.id)
+                          ? const NText('برگردون', size: 12, weight: 900, maxLines: 1)
+                          : const Icon(Icons.close_rounded, size: 18, color: Color(0xFF9A9AA3)),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ]),
+      ]),
+    );
+  }
+}
+
+/// Where a picture comes from.
+Future<ImageSource?> showImageSourceSheet(BuildContext context) => _sheet<ImageSource>(
+      context,
+      (context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const _Grab(),
+          const NText('عکس از کجا بیاد؟', size: 18, weight: 1000),
+          const SizedBox(height: 14),
+          Row(children: [
+            for (final (source, icon, label) in [
+              (ImageSource.camera, Icons.photo_camera_outlined, 'دوربین'),
+              (ImageSource.gallery, Icons.photo_library_outlined, 'گالری'),
+            ]) ...[
+              if (source == ImageSource.gallery) const SizedBox(width: 10),
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  label: label,
+                  excludeSemantics: true,
+                  child: GestureDetector(
+                    onTap: () => Navigator.of(context).pop(source),
+                    child: Container(
+                      height: 96,
+                      decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(20)),
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Icon(icon, size: 28, color: AppColors.black1),
+                        const SizedBox(height: 8),
+                        NText(label, size: 14, weight: 900, maxLines: 1),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ]),
+        ]),
+      ),
+    );
+
+/// «سوالش رو خودم بنویسم»: the card's question in the student's words.
+/// Returns the new question ('' = back to the made-up one), or null.
+Future<String?> showRewordSheet(BuildContext context, OwnCard card) => _sheet<String>(context, (context) => _RewordSheet(card: card));
+
+class _RewordSheet extends StatefulWidget {
+  const _RewordSheet({required this.card});
+
+  final OwnCard card;
+
+  @override
+  State<_RewordSheet> createState() => _RewordSheetState();
+}
+
+class _RewordSheetState extends State<_RewordSheet> {
+  late final _text = TextEditingController(text: widget.card.front);
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const _Grab(),
+        const NText('سوال کارت', size: 18, weight: 1000),
+        const NText('هر جور خودت راحتی بپرس؛ جواب و سابقه مرورش همونه.', size: 12.5, weight: 600, color: AppColors.gray),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(18)),
+          child: TextField(
+            controller: _text,
+            autofocus: true,
+            maxLines: null,
+            maxLength: 300,
+            textDirection: TextDirection.rtl,
+            style: Kit.style(size: 14.5, weight: 700, height: 1.7),
+            decoration:
+                InputDecoration(border: InputBorder.none, counterText: '', hintText: 'سوال', hintStyle: Kit.style(size: 14, color: Kit.ghost, height: 1.7)),
+            onChanged: (_) => setState(() {}),
+          ),
+        ),
+        const SizedBox(height: 8),
+        NText('جواب: ${widget.card.answer.replaceAll('\n', '، ')}', size: 12.5, weight: 700, color: kRightInk, maxLines: 3),
+        const SizedBox(height: 14),
+        ReButton(text: 'ذخیره', onPressed: _text.text.trim().isEmpty ? null : () => Navigator.of(context).pop(_text.text.trim())),
+        if (widget.card.ask.isNotEmpty)
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(''),
+            child: const NText('برگرده به سوال خودکار', size: 12.5, weight: 800, color: AppColors.gray),
+          ),
+      ]),
+    );
+  }
+}
+
 class _FlipFace extends StatelessWidget {
-  const _FlipFace({super.key, required this.card, required this.back});
+  const _FlipFace({super.key, required this.card, required this.back, this.hint = false});
+
+  /// The front is a stand-in until the student writes the question.
+  final bool hint;
 
   final OwnCard card;
   final bool back;
@@ -321,7 +637,7 @@ class _FlipFace extends StatelessWidget {
             textDirection: TextDirection.rtl,
             style: Kit.style(size: 16, weight: 800, height: 1.9),
           )
-        : NText(card.front, size: 16, weight: 800, align: TextAlign.center, height: 1.8);
+        : NText(card.front, size: 16, weight: hint ? 600 : 800, color: hint ? Kit.ghost : AppColors.black1, align: TextAlign.center, height: 1.8);
     return Container(
       width: double.infinity,
       constraints: const BoxConstraints(minHeight: 130),
@@ -443,18 +759,23 @@ List<OwnSection> sectionsOf(List<OwnBlock> blocks) {
 }
 
 /// «بخش‌های جزوه»: jump to a section, or drag it with all its blocks.
+/// [current] is the section being worked in; [onAdd] starts a new one.
 Future<void> showSectionsSheet(BuildContext context,
-    {required List<OwnBlock> blocks, required void Function(int blockIndex) onJump, required void Function(int from, int to) onMove}) {
+    {required List<OwnBlock> blocks,
+    required void Function(int blockIndex) onJump,
+    required void Function(int from, int to) onMove,
+    int? current,
+    VoidCallback? onAdd}) {
   return _sheet<void>(context, (context) {
+    var here = current;
     return StatefulBuilder(builder: (context, setState) {
       final sections = sectionsOf(blocks);
-      const dots = [Kit.pink, Kit.blue, Kit.yellow, Kit.mint, Kit.lilac];
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const _Grab(),
-          const NText('بخش‌های جزوه', size: 18, weight: 1000),
-          const NText('بزنی میری همون‌جا؛ بکشی کل بخش با همه بلاک‌هاش جابه‌جا میشه.', size: 12.5, weight: 600, color: AppColors.gray),
+          const NText('بخش‌های جزوه', size: 19, weight: 1000),
+          const NText('بزن تا بری اون‌جا؛ بکش تا جاش عوض شه.', size: 12.5, weight: 600, color: AppColors.gray),
           const SizedBox(height: 12),
           Flexible(
             child: ReorderableListView(
@@ -463,37 +784,39 @@ Future<void> showSectionsSheet(BuildContext context,
               // [to] is the section's place once it has been taken out.
               onReorderItem: (from, to) {
                 onMove(from, to);
-                setState(() {});
+                setState(() => here = null);
               },
               children: [
                 for (var i = 0; i < sections.length; i++)
                   Padding(
                     key: ValueKey('s$i${sections[i].title}'),
-                    padding: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.only(bottom: 4),
                     child: ReorderableDelayedDragStartListener(
                       index: i,
-                      child: GestureDetector(
-                        onTap: () {
-                          Navigator.of(context).pop();
-                          onJump(sections[i].start);
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(18)),
-                          child: Row(children: [
-                            Container(width: 12, height: 12, decoration: BoxDecoration(color: dots[i % 5], borderRadius: BorderRadius.circular(4))),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                NText(sections[i].title, size: 14, weight: 900, maxLines: 1),
-                                NText('${faNum(sections[i].end - sections[i].start)} بلاک، ${faNum(sections[i].cards)} کارت',
-                                    size: 11.5, weight: 700, color: AppColors.gray, maxLines: 1),
-                              ]),
-                            ),
-                            ReorderableDragStartListener(
-                                index: i,
-                                child: const Padding(padding: EdgeInsets.all(6), child: Icon(Icons.drag_indicator_rounded, color: Color(0xFFB5B5BD)))),
-                          ]),
+                      child: Semantics(
+                        button: true,
+                        container: true,
+                        child: GestureDetector(
+                          onTap: () {
+                            Navigator.of(context).pop();
+                            onJump(sections[i].start);
+                          },
+                          child: Container(
+                            height: 56,
+                            padding: const EdgeInsetsDirectional.fromSTEB(4, 0, 14, 0),
+                            decoration: BoxDecoration(color: here == i ? AppColors.gray1 : Colors.transparent, borderRadius: BorderRadius.circular(18)),
+                            child: Row(children: [
+                              ReorderableDragStartListener(
+                                  index: i,
+                                  child: Semantics(
+                                    label: 'بکش تا جاش عوض شه',
+                                    child: const SizedBox(width: 40, height: 48, child: Icon(Icons.drag_indicator_rounded, color: Color(0xFFB5B5BD))),
+                                  )),
+                              const SizedBox(width: 4),
+                              Expanded(child: NText(sections[i].title, size: 15, weight: here == i ? 1000 : 800, maxLines: 1)),
+                              if (sections[i].cards > 0) NText('${faNum(sections[i].cards)} کارت', size: 12.5, weight: 900, color: kRightInk, maxLines: 1),
+                            ]),
+                          ),
                         ),
                       ),
                     ),
@@ -501,11 +824,61 @@ Future<void> showSectionsSheet(BuildContext context,
               ],
             ),
           ),
+          if (onAdd != null) ...[
+            const SizedBox(height: 10),
+            Semantics(
+              button: true,
+              container: true,
+              child: GestureDetector(
+                onTap: () {
+                  Navigator.of(context).pop();
+                  onAdd();
+                },
+                child: Container(
+                  height: 52,
+                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFDDDDE6), width: 1.5)),
+                  child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Icon(Icons.add_rounded, size: 20, color: AppColors.gray),
+                    SizedBox(width: 6),
+                    NText('بخش تازه', size: 14, weight: 800, color: AppColors.gray, maxLines: 1),
+                  ]),
+                ),
+              ),
+            ),
+          ],
         ]),
       );
     });
   });
 }
+
+/// The editor's «⋯»: 0 the note's sections, 1 copy the whole note.
+Future<int?> showMoreSheet(BuildContext context) => _sheet<int>(
+      context,
+      (context) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const _Grab(),
+          _ActionRow(icon: Icons.format_list_bulleted_rounded, label: 'بخش‌های جزوه', onTap: () => Navigator.of(context).pop(0)),
+          _ActionRow(icon: Icons.copy_rounded, label: 'کپی کل جزوه', onTap: () => Navigator.of(context).pop(1)),
+        ]),
+      ),
+    );
+
+/// A card's «⋯» in the flashcards tab: 0 go to its block, 1 write its
+/// question, 2 take it out of the box.
+Future<int?> showCardMenuSheet(BuildContext context, {required bool canReword}) => _sheet<int>(
+      context,
+      (context) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const _Grab(),
+          _ActionRow(icon: Icons.description_outlined, label: 'برو سر بلاکش', onTap: () => Navigator.of(context).pop(0)),
+          if (canReword) _ActionRow(icon: Icons.edit_outlined, label: 'سوالش رو خودم بنویسم', onTap: () => Navigator.of(context).pop(1)),
+          _ActionRow(icon: Icons.close_rounded, label: 'از جعبه درش بیار', color: AppColors.errorColor, onTap: () => Navigator.of(context).pop(2)),
+        ]),
+      ),
+    );
 
 const kOwnSubjects = ['زیست', 'شیمی', 'فیزیک', 'ریاضی', 'ادبیات', 'عربی', 'دینی', 'زبان'];
 

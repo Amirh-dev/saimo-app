@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:simo_learn/features/notes/notes_models.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simo_learn/features/notes/notes_cache.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/features/notes/own_card_formats.dart';
@@ -52,8 +54,6 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
   _Save _save = _Save.saved;
   Timer? _saveTimer;
   final Set<String> _resets = {};
-  final Set<String> _dismissed = {};
-  String? _suggest;
   final Map<String, GlobalKey> _keys = {};
   final _title = KitTextController();
   final _scroll = ScrollController();
@@ -65,47 +65,96 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
   String? _autofocusId;
   Timer? _autofocusTimer;
 
-  // Choosing words to hide.
-  OwnBlock? _picking;
-  CardFormat? _pickFormat;
-  final List<String> _picked = [];
+  // Saving: one request at a time; a failed one is tried again, and the
+  // note is kept on the phone meanwhile.
+  bool _saving = false;
+  bool _saveAgain = false;
+  int _retries = 0;
+  Timer? _retryTimer;
+
+  /// While an undo card is up for a delete, saving waits: the server would
+  /// otherwise drop the cards and their review history.
+  int _holds = 0;
+  bool _heldSave = false;
+
+  // Undo / redo: the whole note after each pause in changes.
+  final List<String> _undo = [];
+  final List<String> _redo = [];
+  String? _snap;
+  Timer? _snapTimer;
+  final Map<String, String> _imageUrls = {};
+
+  /// The card toggle's one-time hint: shown until it's understood (or the
+  /// toggle is used), and only under the first toggle in the note.
+  bool _toggleHint = false;
+
+  /// A block just opened from the flashcards tab, outlined for a moment.
+  String? _flash;
+  Timer? _flashTimer;
+  String? _hintFor;
+  static const _hintKey = 'own_card_toggle_hint_seen';
+
+  /// The empty text block showing the «/» menu, and what was typed after «/».
+  String? _slashFor;
+  String _slashQuery = '';
+
+  /// The cards' places in the box (null until loaded, or on older servers),
+  /// and the flashcards tab's filter: all, today, hard.
+  Map<String, OwnCardState>? _states;
+  int _filter = 0;
 
   @override
   void initState() {
     super.initState();
     NotesStore.instance.addListener(_storeChanged);
-    if (NotesStore.instance.offline) _editing = false;
+    NotesStore.instance.openOwnNotes.add(widget.noteId);
     final given = widget.initial;
     if (given != null) {
       _note = given;
       _title.text = given.title;
+      _snapNow();
     } else {
       _load();
     }
+    _loadHint();
   }
 
-  /// Offline the note can be read but not changed.
+  Future<void> _loadHint() async {
+    try {
+      final seen = (await SharedPreferences.getInstance()).getBool(_hintKey) ?? false;
+      if (!seen && mounted) setState(() => _toggleHint = true);
+    } catch (_) {
+      // No storage: no hint.
+    }
+  }
+
+  void _hintSeen() {
+    if (!_toggleHint) return;
+    setState(() => _toggleHint = false);
+    SharedPreferences.getInstance().then((p) => p.setBool(_hintKey, true)).ignore();
+  }
+
   bool get _offline => NotesStore.instance.offline;
 
   void _storeChanged() {
     if (mounted) setState(() {});
   }
 
-  void _startEditing() {
-    if (_offline) {
-      showReToast(context, 'آفلاینی؛ وقتی اینترنت وصل شد می‌تونی ویرایشش کنی.', ReToastType.info);
-      return;
-    }
-    setState(() => _editing = true);
-  }
+  void _startEditing() => setState(() => _editing = true);
 
   @override
   void dispose() {
-    if (_saveTimer?.isActive ?? false) {
-      _saveTimer!.cancel();
+    // Leaving commits whatever an undo card was holding back.
+    _holds = 0;
+    _retryTimer?.cancel();
+    _snapTimer?.cancel();
+    if ((_saveTimer?.isActive ?? false) || _heldSave || _save == _Save.failed) {
+      _saveTimer?.cancel();
       unawaited(_flush());
     }
     _autofocusTimer?.cancel();
+    _flashTimer?.cancel();
+    NotesStore.instance.openOwnNotes.remove(widget.noteId);
     NotesStore.instance.removeListener(_storeChanged);
     _title.dispose();
     _scroll.dispose();
@@ -126,6 +175,12 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
         _note = kept;
         _title.text = kept.title;
       });
+      _snapNow();
+    }
+    // Changes made on this phone that never reached the server win: send them.
+    if (kept != null && OwnNotesRepository.hasDraft(widget.noteId)) {
+      unawaited(_flush());
+      return;
     }
     final listed = widget.listed?.updatedAt ?? '';
     if (kept != null && listed.isNotEmpty && kept.updatedAt == listed) return;
@@ -138,6 +193,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
         _note = n;
         _title.text = n.title;
       });
+      _snapNow();
     } catch (error) {
       NotesStore.instance.reportResult(error);
       if (mounted && _note == null) setState(() => _failed = true);
@@ -148,25 +204,134 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
 
   void _changed() {
     setState(() => _save = _Save.saving);
+    final note = _note;
+    if (note != null) {
+      final title = _title.text.trim();
+      if (title.isNotEmpty) note.title = title;
+      OwnNotesRepository.keepDraft(note);
+    }
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(milliseconds: 1200), _flush);
+    _snapTimer?.cancel();
+    _snapTimer = Timer(const Duration(milliseconds: 700), _commitSnap);
   }
 
   Future<void> _flush() async {
+    _saveTimer?.cancel();
+    _retryTimer?.cancel();
     final note = _note, repo = NotesStore.instance.own;
     if (note == null || repo == null) return;
+    if (_holds > 0) {
+      _heldSave = true;
+      return;
+    }
+    if (_saving) {
+      _saveAgain = true;
+      return;
+    }
+    _saving = true;
+    _heldSave = false;
     final title = _title.text.trim();
     if (title.isNotEmpty) note.title = title;
     final resets = _resets.toList();
     try {
       await repo.save(note, reset: resets);
       _resets.removeAll(resets);
+      _retries = 0;
       NotesStore.instance.reportResult(null);
-      if (mounted) setState(() => _save = _Save.saved);
+      if (mounted && !_saveAgain && !(_saveTimer?.isActive ?? false)) setState(() => _save = _Save.saved);
     } catch (error) {
       NotesStore.instance.reportResult(error);
-      if (mounted) setState(() => _save = _Save.failed);
+      if (mounted) {
+        setState(() => _save = _Save.failed);
+        // 3, 6, 12, 24, then every 30 seconds.
+        _retryTimer = Timer(Duration(seconds: math.min(30, 3 << math.min(_retries, 4))), _flush);
+        _retries++;
+      }
+    } finally {
+      _saving = false;
+      if (_saveAgain) {
+        _saveAgain = false;
+        unawaited(_flush());
+      }
     }
+  }
+
+  void _hold() => _holds++;
+
+  void _release() {
+    if (_holds > 0) _holds--;
+    if (_holds == 0 && _heldSave) {
+      _heldSave = false;
+      unawaited(_flush());
+    }
+  }
+
+  // ---------------------------------------------------------------- undo
+
+  String _state() => jsonEncode({
+        't': _title.text,
+        'b': [for (final b in _blocks) b.toJson()],
+      });
+
+  void _rememberImages() {
+    for (final b in _blocks) {
+      if (b.image.isNotEmpty && b.imageUrl != null) _imageUrls[b.image] = b.imageUrl!;
+    }
+  }
+
+  /// The note as it is now is where undo starts.
+  void _snapNow() {
+    _snapTimer?.cancel();
+    if (_note == null) return;
+    _snap = _state();
+    _rememberImages();
+  }
+
+  /// After a pause in changes: one undo step.
+  void _commitSnap() {
+    _snapTimer?.cancel();
+    if (_note == null) return;
+    final now = _state();
+    if (_snap != null && now != _snap) {
+      _undo.add(_snap!);
+      if (_undo.length > 80) _undo.removeAt(0);
+      _redo.clear();
+    }
+    _snap = now;
+    _rememberImages();
+    if (mounted) setState(() {});
+  }
+
+  void _restore(String state) {
+    FocusScope.of(context).unfocus();
+    final j = jsonDecode(state) as Map<String, dynamic>;
+    setState(() {
+      _note!.blocks = [
+        for (final m in (j['b'] as List)) OwnBlock.fromJson(m as Map<String, dynamic>)..imageUrl = _imageUrls[(m['image'] as String?) ?? ''],
+      ];
+      _title.text = j['t'] as String? ?? '';
+      _selected = null;
+      _field = null;
+      _insertAt = null;
+    });
+    _snap = state;
+    HapticFeedback.selectionClick();
+    _changed();
+  }
+
+  void _undoStep() {
+    _commitSnap();
+    if (_undo.isEmpty) return;
+    _redo.add(_snap!);
+    _restore(_undo.removeLast());
+  }
+
+  void _redoStep() {
+    _commitSnap();
+    if (_redo.isEmpty) return;
+    _undo.add(_snap!);
+    _restore(_redo.removeLast());
   }
 
   // ---------------------------------------------------------------- blocks
@@ -221,26 +386,18 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
 
   Future<({String key, String url})?> _pickImage() async {
     final repo = NotesStore.instance.own;
-    final file = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 85);
+    final source = await showImageSourceSheet(context);
+    if (source == null) return null;
+    final file = await ImagePicker().pickImage(source: source, maxWidth: 1600, imageQuality: 85);
     if (file == null || repo == null) return null;
     try {
-      return await repo.uploadImage(await file.readAsBytes());
+      final up = await repo.uploadImage(await file.readAsBytes());
+      _imageUrls[up.key] = up.url;
+      return up;
     } catch (e) {
       if (mounted) showReToast(context, '$e', ReToastType.error);
       return null;
     }
-  }
-
-  void _move(OwnBlock b, int step) {
-    final i = _blocks.indexOf(b), j = i + step;
-    if (i < 0 || j < 0 || j >= _blocks.length) return;
-    HapticFeedback.selectionClick();
-    setState(() {
-      _blocks.removeAt(i);
-      _blocks.insert(j, b);
-    });
-    _jumpTo(b.id);
-    _changed();
   }
 
   void _delete(OwnBlock b) {
@@ -252,20 +409,60 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     });
     _changed();
     final cards = b.cards.length;
-    _snack(
-      '${b.type.label} پاک شد',
-      cards > 0 ? '${faNum(cards)} کارتش هم از جعبه رفت' : null,
-      'برگردون',
-      () {
-        setState(() => _blocks.insert(i.clamp(0, _blocks.length), b));
-        _changed();
+    if (cards > 0) _hold();
+    showUndoBar(
+      context,
+      title: cards > 0 ? '«${b.type.label}» پاک شد، با ${faNum(cards)} کارتش' : '«${b.type.label}» پاک شد',
+      leading: const Icon(Icons.delete_outline_rounded, color: AppColors.black1, size: 22),
+      action: 'برگردون',
+      onAction: () {
+        if (mounted) {
+          setState(() => _blocks.insert(i.clamp(0, _blocks.length), b));
+          _changed();
+        }
+        if (cards > 0) _release();
       },
+      onClosed: cards > 0 ? _release : null,
     );
   }
 
+  /// Takes one card out of the box; the undo card can bring it back with its
+  /// review history, so saving waits for it.
+  void _removeCard(OwnBlock b, OwnCard c) {
+    final i = b.cards.indexOf(c);
+    if (i < 0) return;
+    setState(() => b.cards.removeAt(i));
+    _changed();
+    _hold();
+    _snack('کارت از جعبه رفت', null, 'برگردون', () {
+      if (mounted) {
+        setState(() => b.cards.insert(i.clamp(0, b.cards.length), c));
+        _changed();
+      }
+      _release();
+    }, onClosed: _release);
+  }
+
+  Future<void> _reword(OwnBlock b, OwnCard c) async {
+    final q = await showRewordSheet(context, c);
+    if (q == null || !mounted) return;
+    setState(() {
+      final i = b.cards.indexWhere((x) => x.id == c.id);
+      if (i < 0) return;
+      if (q.isEmpty) {
+        // Back to the made-up question: rebuild it from the block.
+        b.cards[i] = OwnCard(id: c.id, format: c.format, kind: c.kind, param: c.param, front: c.front, back: c.back, image: c.image);
+        b.cards = rebuildCards(b, heading: _heading(b));
+      } else {
+        b.cards[i] = c.withAsk(q);
+      }
+    });
+    _changed();
+  }
+
   /// A dark bar at the bottom with one action, instead of «مطمئنی؟».
-  void _snack(String title, String? sub, String action, VoidCallback onAction) =>
-      showUndoBar(context, title: title, sub: sub, action: action, onAction: onAction);
+  void _snack(String title, String? sub, String action, VoidCallback onAction, {VoidCallback? onClosed}) =>
+      showUndoBar(context, title: title, sub: sub, action: action, onAction: onAction, onClosed: onClosed);
 
   /// Types a block can turn into while keeping what's written.
   List<OwnBlockType> _convertible(OwnBlock b) {
@@ -342,26 +539,24 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
       return;
     }
     FocusScope.of(context).unfocus();
-    final choice = await showCardFormatSheet(context, b, heading: _heading(b));
-    if (choice == null || !mounted) return;
+    final removed = <String>{};
+    final choice = await showCardFormatSheet(context, b, heading: _heading(b), removed: removed);
+    if (!mounted) return;
+    if (removed.isNotEmpty) {
+      setState(() => b.cards.removeWhere((c) => removed.contains(c.id)));
+      _changed();
+      if (choice == null) {
+        showReToast(context, removed.length > 1 ? '${faNum(removed.length)} کارت از جعبه رفت.' : 'کارتش از جعبه رفت.', ReToastType.info);
+      }
+    }
+    if (choice == null) return;
     final f = choice.format;
     switch (f.input) {
+      // Every kind is filled in on the sheet; here it only becomes cards.
       case FormatInput.pick:
-        setState(() {
-          _picking = b;
-          _pickFormat = f;
-          _picked
-            ..clear()
-            ..addAll(b.cards.where((c) => c.format == f.key).map((c) => c.param));
-        });
-        _jumpTo(b.id);
+        _setCards(b, f, makeCards(b, f, picks: choice.picks));
       case FormatInput.boxes:
-        if (b.imageUrl == null) return;
-        final prior = b.cards.where((c) => c.format == f.key).firstOrNull?.masks ?? const <ReviewMask>[];
-        final boxes =
-            await Navigator.of(context).push<List<ReviewMask>>(MaterialPageRoute(builder: (_) => BoxDrawScreen(imageUrl: b.imageUrl!, initial: prior)));
-        if (boxes == null || !mounted) return;
-        _setCards(b, f, makeCards(b, f, boxes: boxes));
+        _setCards(b, f, makeCards(b, f, boxes: choice.boxes));
       case FormatInput.question:
         _setCards(b, f, [...b.cards.where((c) => c.format == f.key), ...makeCards(b, f, question: choice.question)], replace: false);
       case FormatInput.none:
@@ -373,18 +568,10 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     setState(() {
       b.cards = [...b.cards.where((c) => c.format != f.key), ...cards];
       if (!replace) b.cards = {for (final c in b.cards) c.id: c}.values.toList();
-      _suggest = null;
     });
     HapticFeedback.mediumImpact();
     _changed();
     showReToast(context, cards.length > 1 ? '${faNum(cards.length)} کارت رفت تو جعبه.' : 'کارتش رفت تو جعبه.', ReToastType.success);
-  }
-
-  void _finishPicking() {
-    final b = _picking, f = _pickFormat;
-    if (b == null || f == null) return;
-    setState(() => _picking = null);
-    _setCards(b, f, makeCards(b, f, picks: _picked));
   }
 
   /// A field of [b] lost focus: its cards follow the new text, and a block
@@ -402,22 +589,60 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
       final again = await askStartOver(context, before: before[changed.first.id]!, after: changed.first.answer);
       if (again) _resets.addAll(changed.map((c) => c.id));
     }
-    final f = formatsFor(b.type).firstOrNull;
-    if (_picking == null && b.cards.isEmpty && !b.isEmpty && f != null && !_dismissed.contains(b.id) && b.type != OwnBlockType.p) {
-      setState(() => _suggest = b.id);
-    }
     _changed();
   }
 
-  Future<void> _acceptSuggestion(OwnBlock b) async {
+  /// Can this block become a card at all?
+  bool _cardable(OwnBlock b) => b.type != OwnBlockType.h2 && formatsFor(b.type).isNotEmpty;
+
+  /// «کارتش کن» under a block: its usual card straight away when that needs
+  /// nothing more, otherwise the card sheet to choose how.
+  Future<void> _quickCard(OwnBlock b) async {
+    if (b.isEmpty) {
+      showReToast(context, 'اول یه چیزی توش بنویس.', ReToastType.info);
+      return;
+    }
     final f = formatsFor(b.type).first;
-    if (f.input == FormatInput.none && makeCards(b, f, heading: _heading(b)).isNotEmpty) {
-      _setCards(b, f, makeCards(b, f, heading: _heading(b)));
+    final made = f.input == FormatInput.none ? makeCards(b, f, heading: _heading(b)) : const <OwnCard>[];
+    if (made.isNotEmpty) {
+      FocusScope.of(context).unfocus();
+      _setCards(b, f, made);
     } else {
-      setState(() => _suggest = null);
       await _makeCards(b);
     }
   }
+
+  /// The toggle under a block: on makes its usual card, off takes all its
+  /// cards out (with «برگردون», which keeps their review history).
+  Future<void> _toggleCards(OwnBlock b) async {
+    _hintSeen();
+    if (b.cards.isEmpty) {
+      await _quickCard(b);
+      return;
+    }
+    final gone = [...b.cards];
+    setState(() => b.cards = []);
+    _changed();
+    _hold();
+    _snack(gone.length > 1 ? '${faNum(gone.length)} کارتش از جعبه رفت' : 'کارتش از جعبه رفت', null, 'برگردون', () {
+      if (mounted) {
+        setState(() => b.cards = gone);
+        _changed();
+      }
+      _release();
+    }, onClosed: _release);
+  }
+
+  /// A block's card count: to the flashcards tab.
+  void _openCards() {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _tab = 1;
+      _slashFor = null;
+    });
+    _loadStates();
+  }
+
 
   // ---------------------------------------------------------------- paste
 
@@ -449,16 +674,73 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     );
   }
 
-  void _shortcut(OwnBlock b, OwnBlockType to) {
+  /// «- », «۱. », «# » or a choice from the «/» menu: the empty block
+  /// becomes a fresh one of that type, ready to type in.
+  Future<void> _replaceWith(OwnBlock b, OwnBlockType to) async {
+    final i = _blocks.indexOf(b);
+    if (i < 0) return;
+    setState(() => _slashFor = null);
+    if (to == OwnBlockType.figure) {
+      setState(() => _blocks.removeAt(i));
+      await _insertBlock(to, at: i);
+      return;
+    }
+    final fresh = OwnBlock.empty(to);
     setState(() {
-      b.type = to;
-      b.text = '';
-      b.items = [''];
+      _blocks[i] = fresh;
+      _selected = fresh.id;
+      _autofocusId = fresh.id;
     });
+    _autofocusTimer?.cancel();
+    _autofocusTimer = Timer(const Duration(milliseconds: 600), () => _autofocusId = null);
+    HapticFeedback.selectionClick();
     _changed();
   }
 
-  // ---------------------------------------------------------------- template
+  void _slash(OwnBlock b, String? query) {
+    if (query == null) {
+      if (_slashFor == b.id) setState(() => _slashFor = null);
+      return;
+    }
+    setState(() {
+      _slashFor = b.id;
+      _slashQuery = query;
+    });
+  }
+
+  // ---------------------------------------------------------------- copy
+
+  /// A block as plain text, for the clipboard.
+  String _plain(OwnBlock b) {
+    final parts = <String>[
+      if (b.term.trim().isNotEmpty) '${b.term.trim()}:',
+      if (b.text.trim().isNotEmpty) b.text.trim(),
+      for (final (i, it) in b.items.where((x) => x.trim().isNotEmpty).indexed)
+        b.type == OwnBlockType.steps ? '${faNum(i + 1)}. ${it.trim()}' : '- ${it.trim()}',
+      for (final r in b.rows) r.join(' | '),
+      for (final c in b.cols) [c.title, c.text].where((x) => x.trim().isNotEmpty).join(': '),
+      if (b.sub.trim().isNotEmpty) b.sub.trim(),
+    ];
+    return plainText(parts.join(b.type == OwnBlockType.def ? ' ' : '\n'));
+  }
+
+  Future<void> _copy(String text) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (mounted) showReToast(context, 'کپی شد.', ReToastType.success);
+  }
+
+  // ---------------------------------------------------------------- card states
+
+  Future<void> _loadStates() async {
+    final repo = NotesStore.instance.own;
+    if (repo == null || _offline) return;
+    try {
+      final states = await repo.cardStates(widget.noteId);
+      if (mounted) setState(() => _states = states);
+    } catch (_) {
+      // An older server: the tab shows no filters.
+    }
+  }
 
   // ---------------------------------------------------------------- sections
 
@@ -479,59 +761,115 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
   @override
   Widget build(BuildContext context) {
     final note = _note;
-    return Scaffold(
-      backgroundColor: _tab == 0 ? Kit.paper : AppColors.gray1,
-      body: Directionality(
-        textDirection: TextDirection.rtl,
-        child: SafeArea(
-          bottom: false,
-          child: _failed
-              ? NMessage(title: 'جزوه باز نشد', body: 'اینترنتت رو چک کن.', action: 'دوباره امتحان کن', onAction: _load)
-              : note == null
-                  ? const Center(child: ReDotsLoader(color: AppColors.black1))
-                  : Stack(children: [
-                      Positioned.fill(
-                        child: Column(children: [
-                          _top(note),
-                          _segment(note),
-                          Expanded(child: _tab == 0 ? _noteTab(note) : _cardsTab(note)),
-                        ]),
-                      ),
-                      ..._bottom(note),
-                    ]),
+    final theme = Theme.of(context);
+    return Theme(
+      // Text handles and selection in the app's orange, like the cursor.
+      data: theme.copyWith(
+        textSelectionTheme: theme.textSelectionTheme.copyWith(
+          cursorColor: AppColors.primary,
+          selectionColor: const Color(0x55FFB599),
+          selectionHandleColor: AppColors.primary,
+        ),
+      ),
+      child: Scaffold(
+        backgroundColor: Kit.paper,
+        body: Directionality(
+          textDirection: TextDirection.rtl,
+          child: SafeArea(
+            bottom: false,
+            child: _failed
+                ? NMessage(title: 'جزوه باز نشد', body: 'اینترنتت رو چک کن.', action: 'دوباره امتحان کن', onAction: _load)
+                : note == null
+                    ? const Center(child: ReDotsLoader(color: AppColors.black1))
+                    : Stack(children: [
+                        Positioned.fill(
+                          child: Column(children: [
+                            _top(note),
+                            _segment(note),
+                            Expanded(child: _tab == 0 ? _noteTab(note) : _cardsTab(note)),
+                          ]),
+                        ),
+                        ..._bottom(note),
+                      ]),
+          ),
         ),
       ),
     );
   }
 
   Widget _top(OwnNote note) {
-    final status = switch (_save) {
-      _Save.saved => 'ذخیره شد',
-      _Save.saving => 'داره ذخیره میشه…',
-      _Save.failed => 'ذخیره نشد؛ دوباره امتحان می‌کنم',
+    final (IconData? icon, String status, Color color) = switch (_save) {
+      _Save.saved => (Icons.check_rounded, 'ذخیره شد', kRightInk),
+      _Save.saving => (null, 'ذخیره…', AppColors.gray),
+      _Save.failed => (Icons.cloud_off_rounded, 'فقط رو گوشیت', Kit.yellowInk),
     };
+    final canUndo = _undo.isNotEmpty || (_snapTimer?.isActive ?? false);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
       child: Row(children: [
-        if (!_editing) ...[
-          NRoundButton(label: 'برگشت', icon: Icons.arrow_back_rounded, onTap: () => Navigator.of(context).maybePop()),
-          const SizedBox(width: 10),
-        ],
+        NRoundButton(label: 'برگشت', icon: Icons.arrow_back_rounded, onTap: () => Navigator.of(context).maybePop()),
+        const SizedBox(width: 10),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            NText(_editing ? 'ویرایش جزوه' : note.title, size: 15, weight: 900, maxLines: 1),
-            Row(children: [
-              Icon(_save == _Save.failed ? Icons.cloud_off_rounded : Icons.check_rounded, size: 13, color: _save == _Save.failed ? kWrongInk : kRightInk),
-              const SizedBox(width: 3),
-              NText(status, size: 11.5, weight: 700, color: AppColors.gray, maxLines: 1),
-            ]),
+            NText(_editing ? (_title.text.trim().isEmpty ? 'جزوه بی‌اسم' : _title.text.trim()) : note.title, size: 15, weight: 900, maxLines: 1),
+            Semantics(
+              liveRegion: true,
+              child: Row(children: [
+                if (icon != null) ...[Icon(icon, size: 13, color: color), const SizedBox(width: 3)],
+                Flexible(child: NText(status, size: 11.5, weight: 700, color: color, maxLines: 1)),
+              ]),
+            ),
           ]),
         ),
+        if (!_editing && _tab == 0)
+          Semantics(
+            button: true,
+            container: true,
+            child: Pressable(
+              onTap: _startEditing,
+              child: Container(
+                height: 44,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(100),
+                  border: Border.all(color: const Color(0xFFDDDDE6), width: 1.5),
+                ),
+                child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.edit_outlined, size: 17, color: AppColors.black1),
+                  SizedBox(width: 6),
+                  NText('ویرایش', size: 13, weight: 900, maxLines: 1),
+                ]),
+              ),
+            ),
+          ),
         if (_editing && _tab == 0) ...[
+          // Undo and redo point the way they do everywhere, not mirrored.
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              IconButton(
+                tooltip: 'دوباره',
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 44),
+                padding: EdgeInsets.zero,
+                onPressed: _redo.isEmpty ? null : _redoStep,
+                icon: Icon(Icons.redo_rounded, color: _redo.isEmpty ? AppColors.gray2 : AppColors.black1),
+              ),
+              IconButton(
+                tooltip: 'یه قدم برگرد',
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 44),
+                padding: EdgeInsets.zero,
+                onPressed: canUndo ? _undoStep : null,
+                icon: Icon(Icons.undo_rounded, color: canUndo ? AppColors.black1 : AppColors.gray2),
+              ),
+            ]),
+          ),
           IconButton(
-            tooltip: 'بخش‌ها',
-            onPressed: () => showSectionsSheet(context, blocks: _blocks, onJump: (i) => _jumpTo(_blocks[i].id), onMove: _moveSection),
-            icon: const Icon(Icons.format_list_bulleted_rounded, color: AppColors.black1),
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 44),
+            padding: EdgeInsets.zero,
+            tooltip: 'بیشتر',
+            onPressed: _more,
+            icon: const Icon(Icons.more_horiz_rounded, color: AppColors.black1),
           ),
           Semantics(
             button: true,
@@ -541,14 +879,14 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
                 setState(() {
                   _editing = false;
                   _selected = null;
-                  _picking = null;
+                  _slashFor = null;
                 });
                 _saveTimer?.cancel();
                 _flush();
               },
               child: Container(
                 height: 44,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(100)),
                 child: const NText('تموم شد', size: 13, weight: 900, color: Colors.white, maxLines: 1),
@@ -560,12 +898,46 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     );
   }
 
+  /// «⋯»: the note's sections, and copying the whole note.
+  Future<void> _more() async {
+    FocusScope.of(context).unfocus();
+    final choice = await showMoreSheet(context);
+    if (!mounted || choice == null) return;
+    switch (choice) {
+      case 0:
+        _openSections();
+      case 1:
+        await _copy(_blocks.where((b) => !b.isEmpty).map(_plain).where((t) => t.trim().isNotEmpty).join('\n\n'));
+    }
+  }
+
+  void _openSections() {
+    final at = _blocks.indexWhere((b) => b.id == _selected);
+    final sections = sectionsOf(_blocks);
+    final current = at < 0 ? null : sections.indexWhere((x) => at >= x.start && at < x.end);
+    showSectionsSheet(
+      context,
+      blocks: _blocks,
+      current: current,
+      onJump: (i) {
+        setState(() => _selected = _blocks[i].id);
+        _jumpTo(_blocks[i].id);
+      },
+      onMove: _moveSection,
+      onAdd: () => _insertBlock(OwnBlockType.h2, at: _blocks.length),
+    );
+  }
+
   Widget _segment(OwnNote note) {
     Widget tab(int i, Widget icon, String label, {int? count}) => Expanded(
           child: GestureDetector(
             onTap: () {
               FocusScope.of(context).unfocus();
-              setState(() => _tab = i);
+              setState(() {
+                _tab = i;
+                _slashFor = null;
+              });
+              if (i == 1) _loadStates();
             },
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
@@ -605,6 +977,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     var headings = 0;
     final firstText = _blocks.indexWhere((b) => b.type == OwnBlockType.p);
     final children = <Widget>[];
+    _hintFor = _toggleHint && !_editing ? _blocks.where((b) => _cardable(b) && !b.isEmpty).firstOrNull?.id : null;
     for (var i = 0; i < _blocks.length; i++) {
       final b = _blocks[i];
       if (!_editing && b.isEmpty) continue;
@@ -643,6 +1016,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
           setState(() {
             _selected = null;
             _insertAt = null;
+            _slashFor = null;
           });
         },
         // One list for editing and for picking words, so the place stays.
@@ -652,13 +1026,10 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
                 padding: padding,
                 header: header,
                 buildDefaultDragHandles: false,
-                footer: _picking == null
-                    ? _NextBlockRow(
-                        onWrite: () => _insertBlock(OwnBlockType.p, at: _blocks.length),
-                        onType: (t) => _insertBlock(t, at: _blocks.length),
-                        onMore: () => _insertMore(_blocks.length),
-                      )
-                    : null,
+                footer: _NextBlockRow(
+                  onWrite: () => _insertBlock(OwnBlockType.p, at: _blocks.length),
+                  onMore: () => _insertMore(_blocks.length),
+                ),
                 proxyDecorator: (child, _, a) => AnimatedBuilder(
                   animation: a,
                   child: child,
@@ -684,31 +1055,32 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
 
   Widget _blockTile(OwnBlock b, int index, int headingIndex, {required bool isLead}) {
     final selected = _editing && _selected == b.id;
+    final working = _editing;
+    final typing = selected && _field != null;
     final view = OwnBlockView(
       key: _keyFor(b.id),
       block: b,
-      editing: _editing && _picking == null,
+      editing: working,
       headingIndex: headingIndex,
       isLead: isLead,
-      picking: identical(_picking, b),
-      picked: identical(_picking, b) ? _picked.toSet() : const {},
-      onPickWord: (w) => setState(() => _picked.contains(w) ? _picked.remove(w) : _picked.add(w)),
       autofocus: _autofocusId == b.id,
+      selected: selected,
       onChanged: _changed,
-      onFieldFocus: (c) {
-        if (c != null) {
-          setState(() {
-            _field = c;
-            _selected = b.id;
-            _suggest = null;
-          });
-        } else {
-          setState(() => _field = null);
-          _blockEdited(b);
-        }
+      onFieldFocus: (c) => setState(() {
+        _field = c;
+        _selected = b.id;
+          _insertAt = null;
+      }),
+      onFieldBlur: (c) {
+        if (identical(_field, c)) setState(() => _field = null);
+      },
+      onLeave: () {
+        if (_slashFor == b.id) setState(() => _slashFor = null);
+        _blockEdited(b);
       },
       onPaste: (text) => _pasted(b, text),
-      onShortcut: (t) => _shortcut(b, t),
+      onShortcut: (t) => _replaceWith(b, t),
+      onSlash: b.type == OwnBlockType.p ? (q) => _slash(b, q) : null,
       onPickImage: () async {
         final p = await _pickImage();
         if (p == null) return;
@@ -718,85 +1090,67 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
         _changed();
       },
     );
-    final marked = b.cards.isNotEmpty
-        ? Stack(clipBehavior: Clip.none, children: [
-            view,
-            PositionedDirectional(
-              top: -10,
-              end: 2,
-              child: Container(
-                height: 24,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                decoration: BoxDecoration(color: kRightSoft, borderRadius: BorderRadius.circular(100), border: Border.all(color: Colors.white, width: 1.5)),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  const BoxIcon(size: 13, color: kRightInk),
-                  const SizedBox(width: 3),
-                  NText('${faNum(b.cards.length)} کارت', size: 11, weight: 900, color: kRightInk, maxLines: 1),
-                ]),
-              ),
-            ),
-          ])
-        : view;
-    final gap = _editing && _picking == null && index < _blocks.length - 1;
     Widget tile = Padding(
-      padding: EdgeInsets.only(bottom: gap ? 0 : 18),
+      padding: const EdgeInsets.only(bottom: 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-          Expanded(
-            child: GestureDetector(
-              onTap: _editing ? () => setState(() => _selected = b.id) : null,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                padding: const EdgeInsets.all(5),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: selected ? AppColors.secondary : Colors.transparent, width: 2),
-                ),
-                child: marked,
-              ),
-            ),
+        // Reading: the card button sits above the block, on the left, never
+        // over its text. Cards are only made while reading.
+        if (!_editing && _cardable(b) && !b.isEmpty) ...[
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: _CardToggle(count: b.cards.length, onTap: () => _toggleCards(b), onLongPress: () => _makeCards(b)),
           ),
-          if (_editing && _picking == null)
-            ReorderableDragStartListener(
-              index: index,
-              child: Semantics(
-                label: 'بکش تا جابه‌جا بشه',
-                child: SizedBox(
-                  width: 30,
-                  height: 48,
-                  child: Icon(Icons.drag_indicator_rounded, size: 20, color: selected ? AppColors.secondary : const Color(0xFFB5B5BD)),
-                ),
-              ),
-            ),
-        ]),
-        if (_suggest == b.id && _picking == null) ...[
-          const SizedBox(height: 4),
-          _Suggestion(
-            block: b,
-            onYes: () => _acceptSuggestion(b),
-            onNo: () => setState(() {
-              _dismissed.add(b.id);
-              _suggest = null;
-            }),
-          ),
+          if (_hintFor == b.id) _ToggleHint(onOk: _hintSeen),
         ],
-        if (gap)
+        GestureDetector(
+          onTap: _editing ? () => setState(() => _selected = b.id) : null,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: const EdgeInsets.all(5),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: selected || _flash == b.id ? AppColors.primary : Colors.transparent, width: 2),
+            ),
+            child: view,
+          ),
+        ),
+        // Writing: only the card count, under the block.
+        if (_editing && b.cards.isNotEmpty)
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: _CardBadge(count: b.cards.length, onTap: _openCards),
+          ),
+        if (_slashFor == b.id && working)
+          _SlashMenu(
+            query: _slashQuery,
+            onPick: (t) => _replaceWith(b, t),
+          ),
+        if (selected && !typing && working && _insertAt != index + 1)
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(Icons.drag_indicator_rounded, size: 16, color: Color(0xFFB5B5BD)),
+              SizedBox(width: 4),
+              NText('نگه دار و بکش تا جاش عوض شه', size: 12, weight: 700, color: AppColors.gray, maxLines: 1),
+            ]),
+          ),
+        // «+» only under the block being worked on.
+        if (selected && working && _slashFor != b.id)
           _BlockGap(
             open: _insertAt == index + 1,
             onOpen: () {
               FocusScope.of(context).unfocus();
               HapticFeedback.selectionClick();
-              setState(() {
-                _insertAt = _insertAt == index + 1 ? null : index + 1;
-                _selected = null;
-              });
+              setState(() => _insertAt = _insertAt == index + 1 ? null : index + 1);
             },
             onType: (t) => _insertBlock(t, at: index + 1),
             onMore: () => _insertMore(index + 1),
           ),
       ]),
     );
-    if (_editing && _picking == null) tile = ReorderableDelayedDragStartListener(index: index, child: tile);
+    // Long press drags the block, except in the block being typed in: there
+    // it selects text and pastes.
+    if (working && !typing) tile = ReorderableDelayedDragStartListener(index: index, child: tile);
     return tile;
   }
 
@@ -826,55 +1180,17 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
           ),
       ];
     }
-    if (_picking != null) {
-      return [
-        Positioned(
-          left: 16,
-          right: 16,
-          bottom: 24,
-          child: Container(
-            padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 10, 10),
-            decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(22)),
-            child: Row(children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  NText(_picked.isEmpty ? 'روی کلمه‌ها بزن' : '${faNum(_picked.length)} جای خالی', size: 13, weight: 800, color: Colors.white, maxLines: 1),
-                  const NText('هر کدوم یه کارت جدا میشه', size: 11, weight: 600, color: Color(0xFFB9B9C2), maxLines: 1),
-                ]),
-              ),
-              TextButton(onPressed: () => setState(() => _picking = null), child: const NText('بی‌خیال', size: 12.5, weight: 800, color: Color(0xFFB9B9C2))),
-              GestureDetector(
-                onTap: _picked.isEmpty ? null : _finishPicking,
-                child: Container(
-                  height: 42,
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(color: _picked.isEmpty ? const Color(0x33FFFFFF) : AppColors.primary, borderRadius: BorderRadius.circular(100)),
-                  child:
-                      NText(_picked.length > 1 ? '${faNum(_picked.length)} کارت بساز' : 'کارتش کن', size: 13.5, weight: 900, color: Colors.white, maxLines: 1),
-                ),
-              ),
-            ]),
-          ),
-        ),
-      ];
-    }
-    if (!_editing) {
-      return [
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 28,
-          child: Center(
-            child: _offline ? const _OfflineNote() : _Fab(icon: const Icon(Icons.edit_outlined, color: Colors.white), label: 'ویرایش', onTap: _startEditing),
-          ),
-        ),
-      ];
-    }
+    // Reading: «ویرایش» is in the top bar, where «تموم شد» shows later.
+    if (!_editing) return const [];
     final field = _field;
     if (field != null) {
-      // Writing: the text tools sit above the keyboard.
+      // Writing: formatting | type | close the keyboard. Cards are made
+      // while reading; deleting lives in the block's own bar.
       final b = _blocks.where((x) => x.id == _selected).firstOrNull;
+      const divider = Padding(
+        padding: EdgeInsetsDirectional.only(end: 6),
+        child: SizedBox(height: 24, child: VerticalDivider(width: 1, thickness: 1, color: Color(0xFFE4E4EC))),
+      );
       return [
         Positioned(
           left: 0,
@@ -884,43 +1200,38 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
             decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: Color(0xFFEEEFF3)))),
             child: Row(children: [
-              // The text tools scroll if the screen is narrow; delete and
-              // done always stay in reach.
               Expanded(
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(children: [
                     _Tool(label: 'پررنگ', child: const NText('B', size: 15, weight: 1000), onTap: () => field.toggle('**')),
                     _Tool(
-                        label: 'هایلایت', child: const Icon(Icons.border_color_outlined, size: 17, color: Color(0xFFB58A00)), onTap: () => field.toggle('==')),
-                    if (b != null && b.type != OwnBlockType.h2)
+                      label: 'هایلایت',
+                      onTap: () => field.toggle('=='),
+                      child: Container(width: 20, height: 14, decoration: BoxDecoration(color: Kit.yellowBrush, borderRadius: BorderRadius.circular(4))),
+                    ),
+                    if (b != null && _convertible(b).isNotEmpty) divider,
+                    if (b != null && _convertible(b).isNotEmpty)
                       _Tool(
-                        background: kRightSoft,
-                        onTap: () => _makeCards(b),
+                        label: 'نوع بلاک',
+                        onTap: () {
+                          FocusScope.of(context).unfocus();
+                          _chooseType(b);
+                        },
                         child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                          BoxIcon(size: 16, color: kRightInk),
-                          SizedBox(width: 5),
-                          NText('کارتش کن', size: 12.5, weight: 800, color: kRightInk, maxLines: 1),
+                          Icon(Icons.swap_horiz_rounded, size: 18, color: AppColors.black1),
+                          SizedBox(width: 4),
+                          NText('نوع', size: 12.5, weight: 800, maxLines: 1),
                         ]),
                       ),
                   ]),
                 ),
               ),
-              if (b != null)
-                _Tool(
-                  label: 'پاک کردن این بلاک',
-                  background: kWrongSoft,
-                  onTap: () {
-                    FocusScope.of(context).unfocus();
-                    _delete(b);
-                  },
-                  child: const Icon(Icons.delete_outline_rounded, size: 19, color: kWrongInk),
-                ),
               _Tool(
                   label: 'بستن کیبورد',
                   background: AppColors.black1,
                   onTap: () => FocusScope.of(context).unfocus(),
-                  child: const Icon(Icons.check_rounded, size: 18, color: Colors.white)),
+                  child: const Icon(Icons.keyboard_hide_outlined, size: 20, color: Colors.white)),
             ]),
           ),
         ),
@@ -929,6 +1240,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     final selected = _blocks.where((x) => x.id == _selected).firstOrNull;
     if (selected != null) {
       // A block is selected: its tools sit at the bottom, under the thumb.
+      // Moving it is a long press and drag, so no up and down buttons.
       final i = _blocks.indexOf(selected);
       return [
         Positioned(
@@ -943,11 +1255,8 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
               boxShadow: const [BoxShadow(color: Color(0x4D23232B), blurRadius: 26, offset: Offset(0, 12))],
             ),
             child: Row(children: [
-              _CtxButton(icon: const Icon(Icons.arrow_upward_rounded), label: 'بالا', onTap: i > 0 ? () => _move(selected, -1) : null),
-              _CtxButton(icon: const Icon(Icons.arrow_downward_rounded), label: 'پایین', onTap: i < _blocks.length - 1 ? () => _move(selected, 1) : null),
               _CtxButton(icon: const Icon(Icons.swap_horiz_rounded), label: 'نوع', onTap: _convertible(selected).isEmpty ? null : () => _chooseType(selected)),
-              if (selected.type != OwnBlockType.h2)
-                _CtxButton(icon: const BoxIcon(size: 19, color: Color(0xFF7BE3AB)), label: 'کارت', highlight: true, onTap: () => _makeCards(selected)),
+              _CtxButton(icon: const Icon(Icons.copy_rounded), label: 'کپی', onTap: selected.isEmpty ? null : () => _copy(_plain(selected))),
               _CtxButton(icon: const Icon(Icons.add_rounded), label: 'بعدش', onTap: () => _addBlock(at: i + 1)),
               _CtxButton(
                   icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFFF9B9B)),
@@ -965,14 +1274,360 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
   }
 
   Widget _cardsTab(OwnNote note) {
-    final rows = <(OwnBlock, OwnCard)>[
-      for (final b in _blocks)
-        for (final c in b.cards) (b, c)
+    final states = _states;
+    // A card the box doesn't know yet was just made: it's asked today.
+    bool due(OwnCard c) => states?[c.id]?.due ?? true;
+    bool hard(OwnCard c) => states?[c.id]?.hard ?? false;
+    final sections = sectionsOf(_blocks);
+    final all = <(String, OwnBlock, OwnCard)>[
+      for (final sec in sections)
+        for (final b in _blocks.sublist(sec.start, sec.end))
+          for (final c in b.cards) (sections.length > 1 || _blocks.any((x) => x.type == OwnBlockType.h2) ? sec.title : '', b, c)
     ];
-    final box = NotesStore.instance.box;
-    final mine = box.notes.where((n) => n.noteId == note.id).toList();
-    final inBox = mine.fold<int>(0, (s, n) => s + n.total);
-    final due = mine.fold<int>(0, (s, n) => s + n.due);
+    final today = all.where((r) => due(r.$3)).length;
+    final hardCount = all.where((r) => hard(r.$3)).length;
+    final shown = switch (states == null ? 0 : _filter) {
+      1 => all.where((r) => due(r.$3)).toList(),
+      2 => all.where((r) => hard(r.$3)).toList(),
+      _ => all,
+    };
+    final children = <Widget>[];
+    if (all.isEmpty) {
+      children.add(Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), boxShadow: notesSoftShadow),
+        child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          NText('هنوز کارتی نساختی', size: 15, weight: 900),
+          SizedBox(height: 4),
+          NText('تو جزوه، دکمه‌ی «کارت» زیر هر بلاک رو روشن کن؛ کارتش خودش میاد این‌جا و تو جعبه لایتنر.',
+              size: 13, weight: 600, color: AppColors.gray, height: 1.8),
+        ]),
+      ));
+    } else {
+      if (states != null) {
+        Widget chip(int i, String label, int n) {
+          final on = _filter == i;
+          return Semantics(
+            button: true,
+            selected: on,
+            container: true,
+            child: GestureDetector(
+              onTap: () => setState(() => _filter = i),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                height: 40,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                decoration: BoxDecoration(color: on ? AppColors.black1 : Colors.white, borderRadius: BorderRadius.circular(100)),
+                child: Center(
+                    widthFactor: 1, child: NText('$label ${faNum(n)}', size: 13.5, weight: 900, color: on ? Colors.white : AppColors.black1, maxLines: 1)),
+              ),
+            ),
+          );
+        }
+
+        children.add(Wrap(spacing: 8, runSpacing: 8, children: [
+          chip(0, 'همه', all.length),
+          chip(1, 'امروز', today),
+          chip(2, 'سخت‌ها', hardCount),
+        ]));
+        children.add(const SizedBox(height: 8));
+      }
+      if (shown.isEmpty) {
+        children.add(Padding(
+          padding: const EdgeInsets.symmetric(vertical: 24),
+          child: NText(_filter == 1 ? 'امروز کارتی از این جزوه نوبتش نیست.' : 'کارت سختی نداری. آفرین!',
+              size: 13.5, weight: 700, color: AppColors.gray, align: TextAlign.center),
+        ));
+      }
+      String? last;
+      for (final (title, b, c) in shown) {
+        if (title.isNotEmpty && title != last) {
+          children.add(Padding(
+            padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
+            child: NText(title, size: 15, weight: 1000, color: const Color(0xFF6B6B74), maxLines: 1),
+          ));
+        } else {
+          children.add(const SizedBox(height: 10));
+        }
+        last = title;
+        children.add(_CardTile(
+          block: b,
+          card: c,
+          due: states != null && due(c),
+          onOpen: () => _openBlock(b),
+          onMore: () => _cardMenu(b, c),
+        ));
+      }
+    }
+    return KitPaper(
+      child: ListView(padding: const EdgeInsets.fromLTRB(16, 14, 16, 120), children: children),
+    );
+  }
+
+  /// From a card to the block it came from, in the note.
+  /// The note stays as it was (reading, or writing); the block blinks orange.
+  void _openBlock(OwnBlock b) {
+    setState(() {
+      _tab = 0;
+      if (_editing) _selected = b.id;
+      _flash = b.id;
+    });
+    _flashTimer?.cancel();
+    _flashTimer = Timer(const Duration(milliseconds: 1600), () {
+      if (mounted) setState(() => _flash = null);
+    });
+    _jumpTo(b.id);
+  }
+
+  Future<void> _cardMenu(OwnBlock b, OwnCard c) async {
+    final choice = await showCardMenuSheet(context, canReword: c.canReword);
+    if (!mounted || choice == null) return;
+    switch (choice) {
+      case 0:
+        _openBlock(b);
+      case 1:
+        await _reword(b, c);
+      case 2:
+        _removeCard(b, c);
+    }
+  }
+}
+
+/// Under a block while writing: «۲ کارت», to the flashcards tab.
+class _CardBadge extends StatelessWidget {
+  const _CardBadge({this.count, required this.onTap});
+
+  final int? count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final made = count != null;
+    final label = made ? '${faNum(count!)} کارت' : 'کارتش کن';
+    return Semantics(
+      button: true,
+      container: true,
+      label: label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Container(
+            height: 30,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: made ? kRightSoft : Colors.white,
+              borderRadius: BorderRadius.circular(100),
+              border: made ? null : Border.all(color: const Color(0xFFBFE6CF), width: 1.2),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (made) const BoxIcon(size: 14, color: kRightInk) else const Icon(Icons.add_rounded, size: 16, color: kRightInk),
+              const SizedBox(width: 4),
+              NText(label, size: 12, weight: 900, color: kRightInk, maxLines: 1),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Under a block, while reading: a small round button, filled when the block
+/// is in the flashcards (and the Leitner box), white when it isn't. A long
+/// press picks another kind of card.
+class _CardToggle extends StatelessWidget {
+  const _CardToggle({required this.count, required this.onTap, required this.onLongPress});
+
+  final int count;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = count > 0;
+    const duration = Duration(milliseconds: 180);
+    return Semantics(
+      button: true,
+      container: true,
+      toggled: on,
+      label: on ? 'کارت، روشن' : 'کارت، خاموش',
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        onLongPress: onLongPress,
+        behavior: HitTestBehavior.opaque,
+        // A 44 point target around a small round button: filled or white.
+        child: SizedBox(
+          width: 44,
+          height: 38,
+          child: Center(
+            child: AnimatedContainer(
+              duration: duration,
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: on ? kRightInk : Colors.white,
+                shape: BoxShape.circle,
+                border: Border.all(color: on ? kRightInk : const Color(0xFFDADAE2), width: 1.5),
+              ),
+              child: Center(child: BoxIcon(size: 15, color: on ? Colors.white : const Color(0xFFA9A9B2))),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Shown once, under the first toggle: what the toggle does.
+class _ToggleHint extends StatelessWidget {
+  const _ToggleHint({required this.onOk});
+
+  final VoidCallback onOk;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        // A small arrow up to the toggle (at the end side, on the left).
+        Padding(
+          padding: const EdgeInsets.only(left: 14),
+          child: CustomPaint(size: const Size(16, 8), painter: _ArrowUp()),
+        ),
+        Container(
+          padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 8, 12),
+          decoration: BoxDecoration(
+            color: AppColors.black1,
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: const [BoxShadow(color: Color(0x3323232B), blurRadius: 20, offset: Offset(0, 8))],
+          ),
+          child: Row(children: [
+            const Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                NText('این دکمه کارتش می‌کنه', size: 13.5, weight: 900, color: Colors.white),
+                NText('روشنش کنی این بلاک میره تو فلش‌کارت‌ها و جعبه لایتنر.', size: 11.5, weight: 600, color: Color(0xFFB9B9C2), height: 1.7),
+              ]),
+            ),
+            TextButton(onPressed: onOk, child: const NText('فهمیدم', size: 13, weight: 900, color: Color(0xFFFFB599))),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+class _ArrowUp extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(0, size.height)
+      ..lineTo(size.width / 2, 0)
+      ..lineTo(size.width, size.height)
+      ..close();
+    canvas.drawPath(path, Paint()..color = AppColors.black1);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+const _typeHints = {
+  OwnBlockType.p: 'پاراگراف معمولی',
+  OwnBlockType.h2: 'اسم یه بخش',
+  OwnBlockType.def: 'واژه یعنی…',
+  OwnBlockType.key: 'جمله یا فرمول مهم',
+  OwnBlockType.tip: 'یه نکته‌ی کوتاه',
+  OwnBlockType.warn: 'جایی که تو تست گول می‌خوری',
+  OwnBlockType.steps: 'قدم به قدم، با شماره',
+  OwnBlockType.ul: 'چند تا مورد',
+  OwnBlockType.summary: 'جمع‌بندی آخر بخش',
+  OwnBlockType.figure: 'عکس جزوه یا کتاب',
+  OwnBlockType.table: 'سطر و ستون',
+  OwnBlockType.compare: 'این در برابر اون',
+};
+
+/// The «/» menu under an empty block: the block types, narrowed by what's
+/// typed after «/».
+class _SlashMenu extends StatelessWidget {
+  const _SlashMenu({required this.query, required this.onPick});
+
+  final String query;
+  final ValueChanged<OwnBlockType> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final q = query.trim();
+    final types = [
+      for (final t in OwnBlockType.values)
+        if (q.isEmpty || t.label.contains(q) || (_typeHints[t] ?? '').contains(q)) t
+    ]..sort((a, b) => (b.label.startsWith(q) ? 1 : 0) - (a.label.startsWith(q) ? 1 : 0));
+    return Container(
+      margin: const EdgeInsetsDirectional.only(top: 6, start: 40),
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: const [
+          BoxShadow(color: Color(0x2119192D), blurRadius: 30, offset: Offset(0, 12)),
+          BoxShadow(color: Color(0x0F19192D), blurRadius: 6, offset: Offset(0, 2)),
+        ],
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (types.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: NText('نوعی به اسم «$q» نداریم', size: 13, weight: 700, color: AppColors.gray),
+          ),
+        for (final (i, t) in types.take(6).indexed)
+          Semantics(
+            button: true,
+            container: true,
+            label: t.label,
+            excludeSemantics: true,
+            child: GestureDetector(
+              onTap: () => onPick(t),
+              behavior: HitTestBehavior.opaque,
+              child: Container(
+                height: 48,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(color: i == 0 && q.isNotEmpty ? AppColors.gray1 : Colors.transparent, borderRadius: BorderRadius.circular(14)),
+                child: Row(children: [
+                  Container(width: 22, height: 22, decoration: BoxDecoration(color: _typeSwatch(t), borderRadius: BorderRadius.circular(7))),
+                  const SizedBox(width: 10),
+                  NText(t.label, size: 14.5, weight: 900, maxLines: 1),
+                  const SizedBox(width: 8),
+                  Expanded(child: NText(_typeHints[t] ?? '', size: 12.5, weight: 600, color: AppColors.gray, maxLines: 1)),
+                ]),
+              ),
+            ),
+          ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(12, 6, 12, 6),
+          child: NText('میانبُر: «- » فهرست، «۱. » مراحل، «# » تیتر', size: 11.5, weight: 700, color: AppColors.gray, maxLines: 1),
+        ),
+      ]),
+    );
+  }
+}
+
+/// One card in the flashcards tab: its kind, the question and the answer.
+class _CardTile extends StatelessWidget {
+  const _CardTile({required this.block, required this.card, required this.due, required this.onOpen, required this.onMore});
+
+  final OwnBlock block;
+  final OwnCard card;
+  final bool due;
+  final VoidCallback onOpen;
+  final VoidCallback onMore;
+
+  @override
+  Widget build(BuildContext context) {
     const tags = {
       OwnBlockType.def: (Kit.lilac, Kit.lilacInk),
       OwnBlockType.key: (Kit.yellow, Kit.yellowInk),
@@ -980,124 +1635,35 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
       OwnBlockType.tip: (Kit.blue, Kit.blueInk),
       OwnBlockType.warn: (Kit.pink, Kit.pinkInk),
     };
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 120),
-      children: [
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration:
-              BoxDecoration(color: const Color(0xFFFDFDFE), borderRadius: BorderRadius.circular(28), border: Border.all(color: const Color(0xFFEEEFF3))),
-          child: Row(children: [
-            Container(
-              width: 56,
-              height: 56,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(18)),
-              child: const BoxIcon(size: 30),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  NText(faNum(inBox > 0 ? inBox : note.cards), size: 24, weight: 1000, maxLines: 1),
-                  const SizedBox(width: 5),
-                  const Padding(
-                      padding: EdgeInsets.only(bottom: 4), child: NText('کارت تو جعبه', size: 13, weight: 800, color: Color(0xFF4A4A52), maxLines: 1)),
-                ]),
-                NText(due > 0 ? '${faNum(due)} تاش امروز نوبت مروره' : 'امروز کارتی از این جزوه نیست',
-                    size: 12, weight: 700, color: AppColors.gray, maxLines: 1),
-              ]),
-            ),
+    final (fill, ink) = tags[block.type] ?? (Kit.mint, Kit.mintInk);
+    Widget pill(String text, Color bg, Color fg) => Container(
+          height: 26,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(100)),
+          child: Center(widthFactor: 1, child: NText(text, size: 11.5, weight: 900, color: fg, maxLines: 1)),
+        );
+    final answer = card.answer.replaceAll('\n', ' ').trim();
+    return GestureDetector(
+      onTap: onOpen,
+      child: Container(
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 6, 14),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), boxShadow: notesSoftShadow),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            pill(block.type.label, fill, ink),
+            if (card.ask.isNotEmpty) ...[const SizedBox(width: 6), pill('سوال خودم', AppColors.gray1, const Color(0xFF4A4A52))],
+            if (due) ...[const SizedBox(width: 6), pill('امروز', AppColors.gray1, AppColors.black1)],
+            const Spacer(),
+            _RowIcon(label: 'بیشتر', icon: Icons.more_horiz_rounded, color: const Color(0xFF6B6B74), onTap: onMore),
           ]),
-        ),
-        const SizedBox(height: 14),
-        NText(rows.isEmpty ? 'هنوز کارتی نساختی' : 'کارت‌ها از بلاک‌های جزوه ساخته میشن؛ بزنی میری سر همون بلاک', size: 12, weight: 800, color: AppColors.gray),
-        const SizedBox(height: 10),
-        if (rows.isEmpty)
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
-            child: const NText('تو جزوه روی هر بلاک بزن و «کارت» رو انتخاب کن؛ کارتش خودش میاد این‌جا و تو جعبه لایتنر.',
-                size: 13, weight: 600, color: AppColors.gray, height: 1.8),
-          ),
-        for (final (b, c) in rows) ...[
-          GestureDetector(
-            onTap: () {
-              setState(() {
-                _tab = 0;
-                if (!_offline) {
-                  _editing = true;
-                  _selected = b.id;
-                }
-              });
-              _jumpTo(b.id);
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), boxShadow: notesSoftShadow),
-              child: Row(children: [
-                Container(
-                  width: 40,
-                  height: 36,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(color: (tags[b.type] ?? (Kit.mint, Kit.mintInk)).$1, borderRadius: BorderRadius.circular(12)),
-                  child: c.kind == ReviewKind.cloze
-                      ? Icon(Icons.space_bar_rounded, size: 18, color: (tags[b.type] ?? (Kit.mint, Kit.mintInk)).$2)
-                      : NText(b.type.label, size: 10.5, weight: 900, color: (tags[b.type] ?? (Kit.mint, Kit.mintInk)).$2, align: TextAlign.center, maxLines: 1),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    NText(c.question.replaceAll('\n', ' '), size: 13.5, weight: 700, maxLines: 1),
-                    FormatName(formatByKey(b.type, c.format)?.label ?? b.type.label, size: 11, weight: 700, color: AppColors.gray),
-                  ]),
-                ),
-              ]),
-            ),
-          ),
-          const SizedBox(height: 10),
-        ],
-      ],
-    );
-  }
-}
-
-class _Suggestion extends StatelessWidget {
-  const _Suggestion({required this.block, required this.onYes, required this.onNo});
-
-  final OwnBlock block;
-  final VoidCallback onYes;
-  final VoidCallback onNo;
-
-  @override
-  Widget build(BuildContext context) {
-    final f = formatsFor(block.type).firstOrNull;
-    final sample = f == null || f.input != FormatInput.none ? null : makeCards(block, f).firstOrNull;
-    return Container(
-      padding: const EdgeInsetsDirectional.fromSTEB(10, 8, 6, 8),
-      decoration: BoxDecoration(color: kRightSoft, borderRadius: BorderRadius.circular(16)),
-      child: Row(children: [
-        const BoxIcon(size: 18, color: kRightInk),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const NText('کارتش کنم؟', size: 12.5, weight: 900, color: kRightInk),
-            NText(sample != null ? 'بعداً تو جعبه لایتنر ازت می‌پرسیم «${sample.question.split('\n').first}»' : 'هر روز به موقع ازت می‌پرسیم تا یادت بمونه.',
-                size: 11, weight: 600, color: const Color(0xFF3D8F63), maxLines: 2),
-          ]),
-        ),
-        GestureDetector(
-          onTap: onYes,
-          child: Container(
-            height: 34,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(100)),
-            child: const NText('آره', size: 12.5, weight: 900, color: kRightInk, maxLines: 1),
-          ),
-        ),
-        IconButton(onPressed: onNo, icon: const Icon(Icons.close_rounded, size: 18, color: Color(0xFF6FB48E)), tooltip: 'نه'),
-      ]),
+          const SizedBox(height: 4),
+          NText(card.question.replaceAll('\n', ' '), size: 15, weight: 900, maxLines: 3, height: 1.7),
+          if (answer.isNotEmpty) ...[
+            const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Divider(height: 1, color: Color(0xFFEDEDF2))),
+            NText(answer, size: 13.5, weight: 600, color: const Color(0xFF4A4A52), maxLines: 3, height: 1.8),
+          ],
+        ]),
+      ),
     );
   }
 }
@@ -1106,11 +1672,14 @@ class _Suggestion extends StatelessWidget {
 const _quickTypes = [OwnBlockType.p, OwnBlockType.def, OwnBlockType.key, OwnBlockType.tip, OwnBlockType.figure];
 
 Color _typeSwatch(OwnBlockType t) => switch (t) {
+      OwnBlockType.h2 => Kit.pink,
       OwnBlockType.def => Kit.lilac,
       OwnBlockType.key => Kit.yellow,
       OwnBlockType.tip => Kit.mint,
       OwnBlockType.figure => Kit.blue,
       OwnBlockType.warn => Kit.pink,
+      OwnBlockType.steps => Kit.peach,
+      OwnBlockType.summary => Kit.mint,
       _ => const Color(0xFFECECF2),
     };
 
@@ -1157,36 +1726,58 @@ class _TypeChips extends StatelessWidget {
   }
 }
 
-/// After the last block: «بنویس…» to just keep writing, and the other types.
+/// After the last block: «بنویس…» to keep writing («/» there picks a
+/// type), and «بلاک تازه» for every type.
 class _NextBlockRow extends StatelessWidget {
-  const _NextBlockRow({required this.onWrite, required this.onType, required this.onMore});
+  const _NextBlockRow({required this.onWrite, required this.onMore});
 
   final VoidCallback onWrite;
-  final ValueChanged<OwnBlockType> onType;
   final VoidCallback onMore;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsetsDirectional.only(end: 30, top: 2),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Semantics(
-          button: true,
-          label: 'بلاک متن تازه',
-          child: GestureDetector(
-            onTap: onWrite,
-            behavior: HitTestBehavior.opaque,
-            child: CustomPaint(
-              painter: const _DashedUnderline(),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(6, 8, 6, 10),
-                child: Text('بنویس…', textDirection: TextDirection.rtl, style: Kit.style(size: 15.5, color: Kit.ghost, height: 1.6)),
+      padding: const EdgeInsets.only(top: 2),
+      child: Row(children: [
+        Expanded(
+          child: Semantics(
+            button: true,
+            label: 'بلاک متن تازه',
+            child: GestureDetector(
+              onTap: onWrite,
+              behavior: HitTestBehavior.opaque,
+              child: CustomPaint(
+                painter: const _DashedUnderline(),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 8, 6, 10),
+                  child: Text('بنویس، یا «/» بزن', textDirection: TextDirection.rtl, style: Kit.style(size: 15.5, color: Kit.ghost, height: 1.6)),
+                ),
               ),
             ),
           ),
         ),
-        const SizedBox(height: 12),
-        _TypeChips(types: _quickTypes.where((t) => t != OwnBlockType.p).toList(), onType: onType, onMore: onMore),
+        const SizedBox(width: 10),
+        Semantics(
+          button: true,
+          container: true,
+          child: Pressable(
+            onTap: onMore,
+            child: Container(
+              height: 40,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(100),
+                border: Border.all(color: const Color(0xFFE4E4EC)),
+              ),
+              child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.add_rounded, size: 18, color: AppColors.black1),
+                SizedBox(width: 4),
+                NText('بلاک تازه', size: 13, weight: 800, maxLines: 1),
+              ]),
+            ),
+          ),
+        ),
       ]),
     );
   }
@@ -1209,8 +1800,8 @@ class _DashedUnderline extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-/// The space between two blocks: a faint «+» that opens a blue line and the
-/// block types right there.
+/// Under the block being worked on: an orange «+» that opens the block
+/// types right there.
 class _BlockGap extends StatelessWidget {
   const _BlockGap({required this.open, required this.onOpen, required this.onType, required this.onMore});
 
@@ -1228,23 +1819,17 @@ class _BlockGap extends StatelessWidget {
         onTap: onOpen,
         behavior: HitTestBehavior.opaque,
         child: SizedBox(
-          height: 26,
+          height: 48,
           child: Row(children: [
-            Expanded(child: Container(height: 2, color: open ? AppColors.secondary : Colors.transparent)),
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
-              width: open ? 26 : 20,
-              height: open ? 26 : 20,
-              margin: const EdgeInsets.symmetric(horizontal: 6),
-              decoration: BoxDecoration(
-                color: open ? AppColors.secondary : Kit.paper,
-                shape: BoxShape.circle,
-                border: Border.all(color: open ? AppColors.secondary : const Color(0xFFDDDDE6), width: 1.5),
-              ),
-              child: Icon(open ? Icons.close_rounded : Icons.add_rounded, size: open ? 16 : 14, color: open ? Colors.white : const Color(0xFFB5B5BD)),
+            Expanded(child: Container(height: 1.5, color: const Color(0x55F14922))),
+            Container(
+              width: 34,
+              height: 34,
+              margin: const EdgeInsets.symmetric(horizontal: 8),
+              decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle),
+              child: Icon(open ? Icons.close_rounded : Icons.add_rounded, size: 20, color: Colors.white),
             ),
-            Expanded(child: Container(height: 2, color: open ? AppColors.secondary : Colors.transparent)),
-            const SizedBox(width: 30),
+            Expanded(child: Container(height: 1.5, color: const Color(0x55F14922))),
           ]),
         ),
       ),
@@ -1257,7 +1842,7 @@ class _BlockGap extends StatelessWidget {
         alignment: Alignment.topCenter,
         child: open
             ? Container(
-                margin: const EdgeInsetsDirectional.only(end: 30, top: 6, bottom: 14),
+                margin: const EdgeInsets.only(top: 2, bottom: 6),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: Colors.white,
@@ -1279,25 +1864,27 @@ class _BlockGap extends StatelessWidget {
   }
 }
 
-/// Where «ویرایش» sits, while offline.
-class _OfflineNote extends StatelessWidget {
-  const _OfflineNote();
+/// A small icon action at the end of a card row, with a 44 point target.
+class _RowIcon extends StatelessWidget {
+  const _RowIcon({required this.label, required this.icon, required this.color, required this.onTap});
+
+  final String label;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: 46,
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 18, 0),
-      decoration: BoxDecoration(
-        color: AppColors.black1,
-        borderRadius: BorderRadius.circular(100),
-        boxShadow: const [BoxShadow(color: Color(0x3323232B), blurRadius: 18, offset: Offset(0, 8))],
+    return Semantics(
+      button: true,
+      container: true,
+      label: label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(width: 40, height: 44, child: Icon(icon, size: 18, color: color)),
       ),
-      child: const Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.cloud_off_rounded, size: 18, color: Colors.white),
-        SizedBox(width: 8),
-        NText('آفلاینی؛ فقط می‌تونی بخونی', size: 13.5, weight: 800, color: Colors.white, maxLines: 1),
-      ]),
     );
   }
 }
@@ -1335,17 +1922,16 @@ class _Fab extends StatelessWidget {
 }
 
 class _CtxButton extends StatelessWidget {
-  const _CtxButton({required this.icon, required this.label, this.onTap, this.highlight = false, this.color});
+  const _CtxButton({required this.icon, required this.label, this.onTap, this.color});
 
   final Widget icon;
   final String label;
   final VoidCallback? onTap;
-  final bool highlight;
   final Color? color;
 
   @override
   Widget build(BuildContext context) {
-    final fg = onTap == null ? const Color(0x55FFFFFF) : (color ?? (highlight ? const Color(0xFF7BE3AB) : Colors.white));
+    final fg = onTap == null ? const Color(0x55FFFFFF) : (color ?? Colors.white);
     return Expanded(
       child: Semantics(
         button: true,
@@ -1356,7 +1942,7 @@ class _CtxButton extends StatelessWidget {
           onTap: onTap,
           child: Container(
             height: 52,
-            decoration: BoxDecoration(color: highlight ? const Color(0x2E1AC56A) : Colors.transparent, borderRadius: BorderRadius.circular(16)),
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(16)),
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
               IconTheme(data: IconThemeData(size: 19, color: fg), child: icon),
               const SizedBox(height: 2),

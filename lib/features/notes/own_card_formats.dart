@@ -91,13 +91,91 @@ String pickText(OwnBlock b) => switch (b.type) {
       _ => plainText(b.text),
     };
 
-OwnCard? _cloze(String id, String format, String text, String hidden) {
-  final at = text.indexOf(hidden);
+/// Marks that stick to a word but never belong in a blank.
+const _punct = '،؛.,:;!?؟«»()[]{}"\'…-–—*=';
+
+/// A picked blank as stored on the card: the hidden [phrase] and which
+/// appearance of it in the text it is (0 = the first, kept as the bare phrase
+/// so older cards still read).
+String pickParam(String phrase, int nth) => nth <= 0 ? phrase : '$phrase#$nth';
+
+({String phrase, int nth}) parsePick(String param) {
+  final m = RegExp(r'^(.+)#(\d+)$', dotAll: true).firstMatch(param);
+  if (m != null) return (phrase: m.group(1)!, nth: int.parse(m.group(2)!));
+  return (phrase: param, nth: 0);
+}
+
+/// Where the [nth] appearance of [phrase] starts in [text]; the first one when
+/// the text no longer has that many, -1 when it has none.
+int nthIndexOf(String text, String phrase, int nth) {
+  if (phrase.isEmpty) return -1;
+  final first = text.indexOf(phrase);
+  var at = first;
+  for (var i = 0; i < nth && at >= 0; i++) {
+    at = text.indexOf(phrase, at + phrase.length);
+  }
+  return at >= 0 ? at : first;
+}
+
+/// The blanks a set of tapped word positions makes: words next to each other
+/// join into one blank, and punctuation at its edges stays visible.
+List<String> picksFromWords(String text, Set<int> selected) {
+  final words = wordsOf(text);
+  final sorted = selected.where((i) => i >= 0 && i < words.length).toList()..sort();
+  final out = <String>[];
+  var i = 0;
+  while (i < sorted.length) {
+    var j = i;
+    while (j + 1 < sorted.length && sorted[j + 1] == sorted[j] + 1) {
+      j++;
+    }
+    var s = words[sorted[i]].start, e = words[sorted[j]].end;
+    while (s < e && _punct.contains(text[s])) {
+      s++;
+    }
+    while (e > s && _punct.contains(text[e - 1])) {
+      e--;
+    }
+    if (e > s) {
+      final phrase = text.substring(s, e);
+      var nth = 0;
+      for (var at = text.indexOf(phrase); at >= 0 && at < s; at = text.indexOf(phrase, at + phrase.length)) {
+        nth++;
+      }
+      out.add(pickParam(phrase, nth));
+    }
+    i = j + 1;
+  }
+  return out;
+}
+
+/// The word positions the picked [params] cover in [text] (to show them
+/// chosen again).
+Set<int> wordsFromPicks(String text, Iterable<String> params) {
+  final words = wordsOf(text);
+  final out = <int>{};
+  for (final p in params) {
+    final pick = parsePick(p);
+    final at = nthIndexOf(text, pick.phrase, pick.nth);
+    if (at < 0) continue;
+    final end = at + pick.phrase.length;
+    for (var i = 0; i < words.length; i++) {
+      if (words[i].start < end && words[i].end > at) out.add(i);
+    }
+  }
+  return out;
+}
+
+/// A cloze card hiding the blank [param] (see [pickParam]) of [text].
+OwnCard? _cloze(String id, String format, String text, String param) {
+  final pick = parsePick(param);
+  final hidden = pick.phrase;
+  final at = nthIndexOf(text, hidden, pick.nth);
   if (hidden.trim().isEmpty || at < 0) return null;
   return OwnCard(
     id: id,
     format: format,
-    param: hidden,
+    param: param,
     kind: ReviewKind.cloze,
     cloze: [
       if (at > 0) ReviewClozePart(text: text.substring(0, at), blank: false),
@@ -241,7 +319,7 @@ OwnCard? buildCard(OwnBlock b, String format, String param, String id, {String h
 }
 
 extension on OwnCard {
-  OwnCard copyWithParam(String p) => OwnCard(id: id, format: format, param: p, kind: kind, front: front, back: back, cloze: cloze, masks: masks, image: image);
+  OwnCard copyWithParam(String p) => OwnCard(id: id, format: format, param: p, kind: kind, front: front, back: back, cloze: cloze, masks: masks, image: image, ask: ask);
 }
 
 /// The cards [format] makes from [b] now. [picks] are the hidden words (pick),
@@ -297,6 +375,11 @@ List<OwnCard> makeCards(
 /// After the student edits a block, its cards follow: the same formats and
 /// picks, rebuilt from the new text. Cards whose source is gone drop out.
 List<OwnCard> rebuildCards(OwnBlock b, {String heading = ''}) {
+  final asks = {for (final c in b.cards) if (c.ask.isNotEmpty) c.id: c.ask};
+  return [for (final c in _rebuild(b, heading)) asks[c.id] == null ? c : c.withAsk(asks[c.id]!)];
+}
+
+List<OwnCard> _rebuild(OwnBlock b, String heading) {
   final out = <OwnCard>[];
   final done = <String>{};
   for (final c in b.cards) {

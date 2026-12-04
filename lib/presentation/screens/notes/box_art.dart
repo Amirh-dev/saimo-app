@@ -154,16 +154,26 @@ class NotebookPaper extends CustomPainter {
 /// already hidden where the box and dividers stand in front of it, laid over
 /// the empty box. They fade in one after another when the page opens.
 class BoxCompartments extends StatefulWidget {
-  const BoxCompartments({super.key, required this.levels});
+  const BoxCompartments({super.key, required this.levels, this.onTap});
 
   /// Cards in compartments 1-5.
   final List<int> levels;
 
+  /// Tapping a compartment (0-4); each one is then its own button.
+  final ValueChanged<int>? onTap;
+
   /// How many heights a stack is rendered in.
   static const int heights = 9;
 
+  /// Where each compartment's label sits on the picture, as fractions of it
+  /// (projected from the 3D scene that drew it); compartment 1 is on the right.
+  static const spots = [(0.881, 0.667), (0.700, 0.708), (0.516, 0.750), (0.327, 0.792), (0.133, 0.836)];
+
   /// The stack height (0 = empty) for [count] when the fullest has [most].
   static int heightFor(int count, int most) => count <= 0 ? 0 : (count / (most < 1 ? 1 : most) * heights).round().clamp(1, heights);
+
+  /// What a screen reader says for compartment [i].
+  static String spoken(int i, int count) => '${i == 4 ? 'یاد گرفتم' : 'خونه ${_fa(i + 1)}'}: ${_fa(count)} کارت';
 
   @override
   State<BoxCompartments> createState() => _BoxCompartmentsState();
@@ -193,59 +203,73 @@ class _BoxCompartmentsState extends State<BoxCompartments> with SingleTickerProv
   Widget build(BuildContext context) {
     final levels = [for (var i = 0; i < 5; i++) i < widget.levels.length ? widget.levels[i] : 0];
     final most = levels.fold<int>(0, (a, b) => b > a ? b : a);
+    final onTap = widget.onTap;
     Widget layer(String name) => Positioned.fill(child: Image.asset('$_dir/$name.webp', fit: BoxFit.fill, gaplessPlayback: true));
-    final spoken = [for (var i = 0; i < 5; i++) '${i == 4 ? 'یاد گرفتم' : 'خونه ${_fa(i + 1)}'}: ${_fa(levels[i])} کارت'].join('، ');
-    return Semantics(
-      label: spoken,
-      excludeSemantics: true,
-      child: AspectRatio(
-        aspectRatio: 961 / 340,
-        child: LayoutBuilder(builder: (context, size) {
-          final w = size.maxWidth, h = size.maxHeight;
-          return AnimatedBuilder(
-            animation: _c,
-            builder: (context, _) => Stack(clipBehavior: Clip.none, children: [
-              layer('comp_box'),
-              // Compartment 1 sits furthest back, so it's laid first.
-              for (var i = 0; i < 5; i++)
-                if (BoxCompartments.heightFor(levels[i], most) case final s when s > 0)
-                  Opacity(
-                    opacity: Interval(i * 0.12, 0.5 + i * 0.12, curve: Curves.easeOut).transform(_c.value),
-                    child: Stack(children: [layer('comp_s${i + 1}_$s')]),
+    final picture = LayoutBuilder(builder: (context, size) {
+      final w = size.maxWidth, h = size.maxHeight;
+      return AnimatedBuilder(
+        animation: _c,
+        builder: (context, _) => Stack(clipBehavior: Clip.none, children: [
+          layer('comp_box'),
+          // Compartment 1 sits furthest back, so it's laid first.
+          for (var i = 0; i < 5; i++)
+            if (BoxCompartments.heightFor(levels[i], most) case final s when s > 0)
+              Opacity(
+                opacity: Interval(i * 0.12, 0.5 + i * 0.12, curve: Curves.easeOut).transform(_c.value),
+                child: Stack(children: [layer('comp_s${i + 1}_$s')]),
+              ),
+          // Each compartment's number on the front wall.
+          for (var i = 0; i < 5; i++)
+            Positioned(
+              left: BoxCompartments.spots[i].$1 * w,
+              top: BoxCompartments.spots[i].$2 * h,
+              child: FractionalTranslation(
+                translation: const Offset(-0.5, -0.5),
+                child: Transform.rotate(angle: -0.08, child: _NameLabel(index: i, height: w * 0.066)),
+              ),
+            ),
+        ]),
+      );
+    });
+    return AspectRatio(
+      aspectRatio: 961 / 340,
+      child: onTap == null
+          ? Semantics(label: [for (var i = 0; i < 5; i++) BoxCompartments.spoken(i, levels[i])].join('، '), excludeSemantics: true, child: picture)
+          : LayoutBuilder(builder: (context, size) {
+              final w = size.maxWidth;
+              final slot = w * 0.185;
+              return Stack(children: [
+                ExcludeSemantics(child: picture),
+                // One tap area per compartment, over its stack and label.
+                for (var i = 0; i < 5; i++)
+                  Positioned(
+                    left: BoxCompartments.spots[i].$1 * w - slot / 2,
+                    width: slot,
+                    top: 0,
+                    bottom: 0,
+                    child: Semantics(
+                      container: true,
+                      button: true,
+                      label: BoxCompartments.spoken(i, levels[i]),
+                      excludeSemantics: true,
+                      child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => onTap(i)),
+                    ),
                   ),
-              // Each compartment's label on the front wall carries its count.
-              for (var i = 0; i < 5; i++)
-                Positioned(
-                  left: _spots[i].$1 * w,
-                  top: _spots[i].$2 * h,
-                  child: FractionalTranslation(
-                    translation: const Offset(-0.5, -0.5),
-                    child: Transform.rotate(angle: -0.08, child: _NameLabel(index: i, height: w * 0.066)),
-                  ),
-                ),
-            ]),
-          );
-        }),
-      ),
+              ]);
+            }),
     );
   }
 }
 
-/// Where each compartment's label sits on the box picture, as fractions of it
-/// (projected from the 3D scene that drew it).
-const _spots = [(0.881, 0.667), (0.700, 0.708), (0.516, 0.750), (0.327, 0.792), (0.133, 0.836)];
-
 String _fa(int n) => n.toString().split('').map((d) => '۰۱۲۳۴۵۶۷۸۹'[int.parse(d)]).join();
 
-/// A paper label on the box naming its compartment in Roman numerals, so it
-/// can't be mistaken for a count; «یاد گرفتم» is a green check.
+/// A paper label on the box with its compartment's number; «یاد گرفتم» is a
+/// green check.
 class _NameLabel extends StatelessWidget {
   const _NameLabel({required this.index, required this.height});
 
   final int index;
   final double height;
-
-  static const _roman = ['I', 'II', 'III', 'IV'];
 
   @override
   Widget build(BuildContext context) {
@@ -263,10 +287,14 @@ class _NameLabel extends StatelessWidget {
       child: learned
           ? Icon(Icons.check_rounded, size: height * 0.72, color: Colors.white)
           : Text(
-              _roman[index],
-              textDirection: TextDirection.ltr,
+              _fa(index + 1),
               style: TextStyle(
-                  fontFamily: AppFonts.iranSansVar, fontSize: height * 0.62, fontWeight: FontWeight.w900, height: 1.1, letterSpacing: 0.5, color: const Color(0xFF5A4632)),
+                fontFamily: AppFonts.iranSansVar,
+                fontVariations: AppFonts.fontVariations(1000),
+                fontSize: height * 0.66,
+                height: 1.1,
+                color: const Color(0xFF5A4632),
+              ),
             ),
     );
   }

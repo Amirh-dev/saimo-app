@@ -8,12 +8,14 @@ import 'package:simo_learn/features/notes/notes_repository.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
 import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
+import 'package:simo_learn/presentation/screens/notes/backpack_tabs.dart';
 import 'package:simo_learn/presentation/screens/notes/box_art.dart';
 import 'package:simo_learn/presentation/screens/notes/box_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/note_detail_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_note_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_sheets.dart';
+import 'package:simo_learn/presentation/screens/notes/package_screens.dart';
 import 'package:simo_learn/presentation/screens/notes/pastel_cover.dart';
 import 'package:simo_learn/presentation/screens/notes/review_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/store_screen.dart';
@@ -189,6 +191,10 @@ class _ShelfViewState extends State<_ShelfView> {
   List<StoreNote>? _items;
   List<OwnNote> _own = const [];
   bool _failed = false;
+  List<CurriculumNode> _tree = NotesRepository.cachedTree();
+
+  /// Opens on the flashcards when cards are waiting for today.
+  late BackpackTab _tab = NotesStore.instance.box.dueToday > 0 ? BackpackTab.cards : BackpackTab.notes;
 
   @override
   void initState() {
@@ -196,6 +202,32 @@ class _ShelfViewState extends State<_ShelfView> {
     NotesStore.instance.addListener(_storeChanged);
     load();
     unawaited(NotesStore.instance.refresh());
+  }
+
+  Future<void> _loadTree() async {
+    try {
+      final tree = await _repo()?.tree();
+      if (tree != null && mounted) setState(() => _tree = tree);
+    } catch (_) {
+      // Without the tree, exams group by subject.
+    }
+  }
+
+  void _setTab(BackpackTab t) {
+    setState(() => _tab = t);
+    if (t == BackpackTab.exams && _tree.isEmpty) _loadTree();
+  }
+
+  Future<void> _pickCards(StoreNote note) async {
+    if (_offlineStop()) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => CardPickScreen(parts: [note], title: note.title)));
+    NotesStore.instance.changed();
+    await load(quiet: true, force: true);
+  }
+
+  Future<void> _openItem(StoreNote n) async {
+    await openNote(context, n);
+    await load(quiet: true);
   }
 
   bool _wasOffline = NotesStore.instance.offline;
@@ -345,7 +377,9 @@ class _ShelfViewState extends State<_ShelfView> {
 
   @override
   Widget build(BuildContext context) {
-    final items = _items;
+    final all = _items;
+    final items = all?.where((n) => !n.isExam).toList();
+    final exams = all?.where((n) => n.isExam).toList() ?? const <StoreNote>[];
     final own = _own;
     final count = (items?.length ?? 0) + own.where((n) => !_deleting.containsKey(n.id)).length;
     return RefreshIndicator(
@@ -356,45 +390,62 @@ class _ShelfViewState extends State<_ShelfView> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(24, 20, 24, 120),
         children: [
-          const ReviewBoxCard(),
-          const SizedBox(height: 28),
           Row(children: [
-            const NText('قفسه‌ی من', size: 18, weight: 900, maxLines: 1),
-            const SizedBox(width: 8),
-            _HelpButton(onTap: () => showResourcesHelp(context)),
-            const Spacer(),
-            if (_wasOffline)
-              const NPill('آفلاین؛ فقط خوندن', icon: Icons.cloud_off_rounded, background: Color(0xFFF1F1F5), color: Color(0xFF4A4A52))
-            else if (count > 0)
-              NText('${faNum(count)} تا', size: 12.5, weight: 700, color: AppColors.gray),
-          ]),
-          const SizedBox(height: 14),
-          if (_failed)
-            NMessage(title: 'قفسه‌ت باز نشد', body: 'اینترنتت رو چک کن.', action: 'دوباره امتحان کن', onAction: load)
-          else if (items == null)
-            const Padding(padding: EdgeInsets.all(40), child: Center(child: ReDotsLoader(color: AppColors.black1)))
-          else if (items.isEmpty && own.isEmpty)
-            _EmptyShelf(onWrite: _write, onStore: widget.onStore)
-          else
-            _ShelfGrid(
-              children: [
-                _NewBookTile(onTap: _write),
-                _StoreTile(onTap: () => _offlineStop() ? null : widget.onStore()),
-                for (final n in own)
-                  if (_deleting.containsKey(n.id))
-                    _DeletedBook(key: ValueKey('deleted-${n.id}'), note: n, time: _undoTime, onUndo: () => _undoDelete(n))
-                  else
-                    _OwnBook(key: ValueKey(n.id), note: n, onTap: () => _openOwn(n), onLongPress: () => _noteActions(n)),
-                for (final n in items)
-                  _ShelfBook(
-                    note: n,
-                    onTap: () async {
-                      await openNote(context, n);
-                      await load(quiet: true);
-                    },
-                  ),
-              ],
+            Expanded(
+              child: ListenableBuilder(
+                listenable: NotesStore.instance,
+                builder: (context, _) => BackpackTabBar(tab: _tab, onChanged: _setTab, due: NotesStore.instance.box.dueToday),
+              ),
             ),
+            const SizedBox(width: 6),
+            _HelpButton(onTap: () => showResourcesHelp(context)),
+          ]),
+          const SizedBox(height: 20),
+          if (_tab == BackpackTab.exams)
+            if (_failed)
+              NMessage(title: 'آزمون‌هات باز نشد', body: 'اینترنتت رو چک کن.', action: 'دوباره امتحان کن', onAction: load)
+            else if (all == null)
+              const Padding(padding: EdgeInsets.all(40), child: Center(child: ReDotsLoader(color: AppColors.black1)))
+            else
+              ExamsTab(exams: exams, tree: _tree, onOpen: _openItem, onStore: () => _offlineStop() ? null : widget.onStore())
+          else if (_tab == BackpackTab.cards)
+            CardsTab(
+              boxCard: const ReviewBoxCard(),
+              notes: items ?? const [],
+              onReview: (id) => _offlineStop() ? null : openReview(context, noteId: id),
+              onPick: _pickCards,
+              onBox: () => _openBox(context),
+            )
+          else ...[
+            Row(children: [
+              const NText('قفسه‌ی من', size: 18, weight: 900, maxLines: 1),
+              const Spacer(),
+              if (_wasOffline)
+                const NPill('آفلاین؛ فقط خوندن', icon: Icons.cloud_off_rounded, background: Color(0xFFF1F1F5), color: Color(0xFF4A4A52))
+              else if (count > 0)
+                NText('${faNum(count)} تا', size: 12.5, weight: 700, color: AppColors.gray),
+            ]),
+            const SizedBox(height: 14),
+            if (_failed)
+              NMessage(title: 'قفسه‌ت باز نشد', body: 'اینترنتت رو چک کن.', action: 'دوباره امتحان کن', onAction: load)
+            else if (items == null)
+              const Padding(padding: EdgeInsets.all(40), child: Center(child: ReDotsLoader(color: AppColors.black1)))
+            else if (items.isEmpty && own.isEmpty)
+              _EmptyShelf(onWrite: _write, onStore: widget.onStore)
+            else
+              _ShelfGrid(
+                children: [
+                  _NewBookTile(onTap: _write),
+                  _StoreTile(onTap: () => _offlineStop() ? null : widget.onStore()),
+                  for (final n in own)
+                    if (_deleting.containsKey(n.id))
+                      _DeletedBook(key: ValueKey('deleted-${n.id}'), note: n, time: _undoTime, onUndo: () => _undoDelete(n))
+                    else
+                      _OwnBook(key: ValueKey(n.id), note: n, onTap: () => _openOwn(n), onLongPress: () => _noteActions(n)),
+                  for (final n in items) _ShelfBook(note: n, onTap: () => _openItem(n)),
+                ],
+              ),
+          ],
         ],
       ),
     );

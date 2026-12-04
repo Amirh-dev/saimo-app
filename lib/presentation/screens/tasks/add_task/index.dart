@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:gql_http_link/gql_http_link.dart' show HttpLinkServerException;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:simo_learn/core/global/global_data.dart';
+import 'package:simo_learn/data/analytics/analytics_events.dart';
+import 'package:simo_learn/data/analytics/app_analytics.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/data/notifications/task_reminder_service.dart';
 import 'package:simo_learn/presentation/screens/tasks/alarm_access_sheet.dart';
@@ -666,6 +668,7 @@ class _AddTimedTaskScreenState extends State<AddTimedTaskScreen>
       }
       if (!mounted) return;
 
+      AppAnalytics.instance.taskEdited(timed: true);
       Navigator.of(context)
           .pop(<String, dynamic>{'id': task.id, 'updated': true});
     } catch (error) {
@@ -774,6 +777,17 @@ class _AddTimedTaskScreenState extends State<AddTimedTaskScreen>
       }
 
       final task = response.data!.createTask;
+      AppAnalytics.instance.taskCreated(
+        timed: true,
+        source: 'form',
+        weekdays: _isWeeklyRepeat
+            ? _recurrenceWeekdays(_selectedWeekDays).length
+            : 0,
+        reminder: _isReminderEnabled,
+        plannedMinutes: _selectedMinutes,
+        tagCount: tagNames.length,
+        hasGoal: (widget.goalId ?? '').isNotEmpty,
+      );
       OnboardingStore.instance.markPlanned();
       if (_isReminderEnabled) {
         unawaited(_scheduleReminder(task.id, task.title, taskDate,
@@ -1245,6 +1259,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> with _TaskFormFeedback {
       }
       if (!mounted) return;
 
+      AppAnalytics.instance.taskEdited(timed: false);
       Navigator.of(context)
           .pop(<String, dynamic>{'id': task.id, 'updated': true});
     } catch (error) {
@@ -1352,6 +1367,16 @@ class _AddTaskScreenState extends State<AddTaskScreen> with _TaskFormFeedback {
       }
 
       final task = response.data!.createTask;
+      AppAnalytics.instance.taskCreated(
+        timed: false,
+        source: 'form',
+        weekdays: _isWeeklyRepeat
+            ? _recurrenceWeekdays(_selectedWeekDays).length
+            : 0,
+        reminder: _isReminderEnabled,
+        tagCount: tagNames.length,
+        hasGoal: (widget.goalId ?? '').isNotEmpty,
+      );
       OnboardingStore.instance.markPlanned();
       if (_isReminderEnabled) {
         unawaited(_scheduleReminder(task.id, task.title, taskDate,

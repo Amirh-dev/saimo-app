@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/notes_repository.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
@@ -41,6 +42,11 @@ class _NoRepo implements NotesRepository {
 }
 
 class _Own implements OwnNotesRepository {
+  _Own([this.note]);
+
+  /// The note whose cards get states.
+  final OwnNote? note;
+
   @override
   Future<List<OwnNote>> list() async => [
         OwnNote(id: 'o1', title: 'زیست ۳، فصل ۵', cover: 'preset:stars', blockCount: 12),
@@ -48,8 +54,32 @@ class _Own implements OwnNotesRepository {
       ];
 
   @override
+  Future<Map<String, OwnCardState>> cardStates(String id) async => {
+        for (final (i, c) in (note?.blocks ?? const <OwnBlock>[]).expand((b) => b.cards).indexed) c.id: OwnCardState(level: i + 1, due: i < 3, hard: i == 0),
+      };
+
+  @override
+  Future<void> save(OwnNote note, {List<String> reset = const [], List<String> unbox = const []}) async {}
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
+
+/// Taps (or long-presses) the [label] control right above [anchor] (each
+/// block has its card button above it, on the left).
+Future<void> tapAbove(WidgetTester tester, Finder anchor, Pattern label, {bool long = false}) async {
+  final y = tester.getTopLeft(anchor.first).dy;
+  final spots = find.bySemanticsLabel(label).evaluate().map((e) => tester.getCenter(find.byWidget(e.widget))).where((c) => c.dy < y).toList()
+    ..sort((a, b) => b.dy.compareTo(a.dy));
+  long ? await tester.longPressAt(spots.first) : await tester.tapAt(spots.first);
+  await tester.pumpAndSettle();
+}
+
+/// The card toggle under a block, either way.
+final cardToggle = RegExp('^کارت، ');
+
+/// Reading a note: a long press on a block's card toggle opens its card sheet.
+Future<void> openCardSheet(WidgetTester tester, String text) => tapAbove(tester, find.textContaining(text), cardToggle, long: true);
 
 void main() {
   setUpAll(loadAppFonts);
@@ -87,13 +117,12 @@ void main() {
   testWidgets('a new note is only a title and one text block', (tester) async {
     await show(tester, OwnNote(id: 'n0', title: '', blocks: starterBlocks()), editing: true);
     expect(find.byType(OwnBlockView), findsOneWidget);
-    expect(find.text('نمونه'), findsNothing);
     expect(find.text('عنوان'), findsOneWidget);
     expect(find.text('متن'), findsOneWidget);
     await shoot(tester, 'new');
   });
 
-  testWidgets('a block can be deleted from the keyboard bar, and brought back', (tester) async {
+  testWidgets('deleting is in the block bar, not the keyboard bar, and can be undone', (tester) async {
     final note = _filled();
     await show(tester, note, editing: true);
     final before = note.blocks.length;
@@ -101,9 +130,13 @@ void main() {
     await tester.tap(find.byType(TextField).at(1));
     await tester.pumpAndSettle();
     await shoot(tester, 'typing');
-    await tester.tap(find.bySemanticsLabel('پاک کردن این بلاک'));
+    expect(find.bySemanticsLabel('پاک'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('بستن کیبورد'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('پاک'));
     await tester.pumpAndSettle();
     expect(note.blocks.length, before - 1);
+    await shoot(tester, 'deleted');
     expect(find.text('برگردون'), findsOneWidget);
     await tester.tap(find.text('برگردون'));
     await tester.pumpAndSettle();
@@ -119,15 +152,17 @@ void main() {
 
   testWidgets('editing: a selected block gets its tools at the bottom', (tester) async {
     await show(tester, _filled(), editing: true);
-    await tester.tap(find.byIcon(Icons.drag_indicator_rounded).at(1), warnIfMissed: false);
-    await tester.pumpAndSettle();
     // Tap the definition block's frame.
     await tester.tapAt(tester.getTopRight(find.text('تعریف').first) + const Offset(-20, -4));
     await tester.pumpAndSettle();
     expect(find.text('پاک'), findsOneWidget);
+    expect(find.text('کارت'), findsNothing, reason: 'cards are made while reading');
     await shoot(tester, 'selected');
-    await tester.tap(find.text('کارت').last);
-    await tester.pumpAndSettle();
+  });
+
+  testWidgets('reading: a long press on the card toggle opens the card sheet', (tester) async {
+    await show(tester, _filled());
+    await tapAbove(tester, find.text('تعریف'), cardToggle, long: true);
     expect(find.bySemanticsLabel('واژه بعد معنی'), findsOneWidget);
     await shoot(tester, 'formats');
     await tester.tap(find.text('بزن تا برگرده'));
@@ -135,37 +170,44 @@ void main() {
     await shoot(tester, 'formats-flipped');
   });
 
-  testWidgets('no floating button; «بیشتر…» after the last block opens every type', (tester) async {
+  testWidgets('«بلاک تازه» after the last block opens every type', (tester) async {
     await show(tester, _filled(), editing: true);
-    expect(find.text('بلاک تازه'), findsNothing);
-    await tester.scrollUntilVisible(find.text('بنویس…'), 300, scrollable: find.byType(Scrollable).first);
+    await tester.scrollUntilVisible(find.text('بنویس، یا «/» بزن'), 300, scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
     await shoot(tester, 'end-row');
-    await tester.tap(find.text('بیشتر…'));
+    await tester.tap(find.text('بلاک تازه'));
     await tester.pumpAndSettle();
     expect(find.text('چی اضافه کنم؟'), findsOneWidget);
     await shoot(tester, 'add');
   });
 
-  testWidgets('«بنویس…» adds a text block at the end, ready to type', (tester) async {
+  testWidgets('«بنویس» adds a text block at the end, ready to type; «/» picks its type', (tester) async {
     final note = _filled();
     await show(tester, note, editing: true);
     final before = note.blocks.length;
-    await tester.scrollUntilVisible(find.text('بنویس…'), 300, scrollable: find.byType(Scrollable).first);
-    await tester.tap(find.text('بنویس…'));
+    await tester.scrollUntilVisible(find.text('بنویس، یا «/» بزن'), 300, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('بنویس، یا «/» بزن'));
     await tester.pumpAndSettle();
     expect(note.blocks.length, before + 1);
     expect(note.blocks.last.type, OwnBlockType.p);
     final focused = tester.widgetList<TextField>(find.byType(TextField)).where((t) => t.focusNode?.hasFocus ?? false);
     expect(focused, hasLength(1));
-    await shoot(tester, 'write');
+    await tester.enterText(find.byType(TextField).last, '/');
+    await tester.pumpAndSettle();
+    expect(find.text('واژه یعنی…'), findsOneWidget);
+    await shoot(tester, 'slash');
   });
 
-  testWidgets('the «+» between two blocks adds right there', (tester) async {
+  testWidgets('the «+» under the selected block adds right there', (tester) async {
     final note = _filled();
     await show(tester, note, editing: true);
-    // The gap under the first block (the lead line).
-    await tester.tap(find.bySemanticsLabel('اینجا بلاک اضافه کن').first);
+    // Select the lead line; the «+» shows only under it.
+    await tester.tap(find.byType(TextField).at(1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('بستن کیبورد'));
+    await tester.pumpAndSettle();
+    await shoot(tester, 'selected-lead');
+    await tester.tap(find.bySemanticsLabel('اینجا بلاک اضافه کن'));
     await tester.pumpAndSettle();
     expect(find.text('اینجا اضافه کن:'), findsOneWidget);
     await shoot(tester, 'gap');
@@ -176,28 +218,35 @@ void main() {
     expect(find.text('اینجا اضافه کن:'), findsNothing);
   });
 
+  testWidgets('sections live in «⋯»', (tester) async {
+    await show(tester, _filled(), editing: true);
+    await tester.tap(find.byTooltip('بیشتر'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('بخش‌های جزوه'));
+    await tester.pumpAndSettle();
+    expect(find.text('سه مرحله اصلی'), findsWidgets);
+    expect(find.text('بخش تازه'), findsOneWidget);
+    await shoot(tester, 'sections');
+  });
+
   testWidgets('choosing words to hide', (tester) async {
     final note = _filled();
-    await show(tester, note, editing: true);
+    await show(tester, note);
     final warn = note.blocks.firstWhere((b) => b.type == OwnBlockType.warn);
     await tester.scrollUntilVisible(find.textContaining('ATP «خالص»'), 250, scrollable: find.byType(Scrollable).first);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -150));
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('ATP «خالص»'));
-    await tester.pumpAndSettle();
-    // «کارتش کن» on the keyboard bar, then the «جای خالی» card type.
-    await tester.tap(find.text('کارتش کن'));
-    await tester.pumpAndSettle();
+    await openCardSheet(tester, 'ATP «خالص»');
     await tester.tap(find.text('جای خالی'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('کلمه‌ها رو انتخاب کن'));
-    await tester.pumpAndSettle();
-    expect(find.text('روی کلمه‌ها بزن'), findsOneWidget);
-    await tester.tap(find.text('«خالص»'));
+    await shoot(tester, 'pick-empty');
+    // The words are chips in the sheet; the preview follows each tap.
+    await tester.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('«خالص»')));
     await tester.pumpAndSettle();
     await shoot(tester, 'pick');
-    await tester.tap(find.text('کارتش کن'));
+    await tester.tap(find.text('بساز'));
     await tester.pumpAndSettle();
-    expect(warn.cards, hasLength(1));
+    expect(warn.cards.where((c) => c.answer.contains('خالص')), hasLength(1));
   });
 
   testWidgets('the flashcards tab lists questions only', (tester) async {
@@ -244,5 +293,70 @@ void main() {
     expect(find.text('جمع‌بندی شب امتحان'), findsOneWidget);
     expect(find.text('کارتش رو هم بیار'), findsOneWidget);
     await shoot(tester, 'copy');
+  });
+
+  testWidgets('reword a card, and where a picture comes from', (tester) async {
+    tester.view.physicalSize = const Size(390 * 2, 844 * 2);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    if (const String.fromEnvironment('SHOT_DIR').isNotEmpty) debugDisableShadows = false;
+    final card = _filled().blocks[1].cards.single;
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => RepaintBoundary(child: child),
+      home: Builder(builder: (context) {
+        return Scaffold(
+            body: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          TextButton(onPressed: () => showRewordSheet(context, card), child: const Text('reword')),
+          TextButton(onPressed: () => showImageSourceSheet(context), child: const Text('picture')),
+        ]));
+      }),
+    ));
+    await tester.tap(find.text('reword'));
+    await tester.pumpAndSettle();
+    expect(find.text('سوال کارت'), findsOneWidget);
+    await shoot(tester, 'reword');
+    Navigator.of(tester.element(find.text('سوال کارت'))).pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('picture'));
+    await tester.pumpAndSettle();
+    expect(find.text('دوربین'), findsOneWidget);
+    await shoot(tester, 'picture');
+  });
+
+  testWidgets('flashcards tab: today and hard filters', (tester) async {
+    final note = _filled();
+    NotesStore.instance.attach(_NoRepo(), own: _Own(note));
+    await show(tester, note);
+    await tester.tap(find.text('فلش‌کارت‌ها'));
+    await tester.pumpAndSettle();
+    expect(find.text('امروز ۳'), findsOneWidget);
+    await shoot(tester, 'cards-filters');
+    await tester.tap(find.text('سخت‌ها ۱'));
+    await tester.pumpAndSettle();
+    expect(find.text('تنفس یاخته‌ای یعنی چی؟'), findsOneWidget);
+  });
+
+  testWidgets('once written and read, a definition has a card toggle under it', (tester) async {
+    NotesStore.instance.attach(_NoRepo(), own: _Own());
+    final note = _filled();
+    note.blocks.insert(1, OwnBlock(type: OwnBlockType.def));
+    await show(tester, note, editing: true);
+    await tester.enterText(find.byType(TextField).at(2), 'گلیکولیز');
+    await tester.enterText(find.byType(TextField).at(3), 'شکستن گلوکز');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تموم شد'));
+    await tester.pumpAndSettle();
+    await shoot(tester, 'card-button');
+    await tapAbove(tester, find.textContaining('گلیکولیز شکستن گلوکز', findRichText: true), 'کارت، خاموش');
+    expect(note.blocks[1].cards, isNotEmpty);
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('the card toggle hint, once', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    addTearDown(() => SharedPreferences.setMockInitialValues({}));
+    await show(tester, _filled());
+    expect(find.text('این دکمه کارتش می‌کنه'), findsOneWidget);
+    await shoot(tester, 'toggle-hint');
   });
 }

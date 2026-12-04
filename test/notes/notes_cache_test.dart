@@ -184,7 +184,7 @@ void main() {
     expect(find.text('تنفس، نسخه دوم'), findsWidgets);
   });
 
-  testWidgets('offline, kept notes open read-only', (tester) async {
+  testWidgets('offline, kept notes open and stay editable', (tester) async {
     await openShelf(tester);
     await tester.tap(find.text('تنفس یاخته‌ای').last);
     await tester.pumpAndSettle();
@@ -204,12 +204,12 @@ void main() {
     expect(find.text('آفلاینی؛ فعلاً فقط می‌تونی جزوه‌هات رو بخونی.'), findsOneWidget);
     await tester.pumpAndSettle(const Duration(seconds: 5));
 
-    // The kept note reads fine, with no way to edit.
+    // The kept note opens, and can still be edited: changes stay on the
+    // phone until the connection is back.
     await tester.tap(find.text('تنفس یاخته‌ای').last);
     await tester.pumpAndSettle();
     expect(find.text('متن جزوه'), findsOneWidget);
-    expect(find.text('آفلاینی؛ فقط می‌تونی بخونی'), findsOneWidget);
-    expect(find.text('ویرایش'), findsNothing);
+    expect(find.text('ویرایش'), findsOneWidget);
     expect(find.byType(OwnNoteScreen), findsOneWidget);
   });
 }

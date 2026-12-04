@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:simo_learn/data/analytics/analytics_events.dart';
+import 'package:simo_learn/data/analytics/app_analytics.dart';
 import 'package:simo_learn/features/onboarding/onboarding_store.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
@@ -216,6 +218,7 @@ $kTaskFields
       );
     }
 
+    AppAnalytics.instance.taskMoved();
     if (movedReminder != null) {
       await _reminders.cancel(taskId);
       await _reminders.scheduleOnce(
@@ -240,6 +243,12 @@ $kTaskFields
             : 'برگرداندن تسک ناموفق بود. دوباره امتحان کن.',
       );
     }
+    if (done) {
+      AppAnalytics.instance
+          .taskCompleted(timed: isTimedTask(task), via: 'check');
+    } else {
+      AppAnalytics.instance.taskReopened();
+    }
     if (done) OnboardingStore.instance.markStudied();
     // A finished task must never keep a pending reminder.
     if (done) await _reminders.cancel(taskId);
@@ -257,6 +266,7 @@ $kTaskFields
         throw const TaskActionException(
             'saveTaskCompletionReport returned no report');
       }
+      AppAnalytics.instance.taskReportSaved();
     } catch (error) {
       debugPrint('GraphQLTasksApi.saveReport: $error');
       throw TaskActionException(taskFailureMessage(
@@ -291,6 +301,14 @@ $kTaskFields
     if (created is! Map<String, dynamic>) {
       throw const TaskActionException('ثبت تسک ناموفق بود؛ دوباره امتحان کن.');
     }
+    AppAnalytics.instance.taskCreated(
+      timed: draft.isTimed,
+      source: 'quick_add',
+      weekdays: draft.weekdays.length,
+      reminder: false,
+      plannedMinutes: draft.timedMinutes,
+      tagCount: draft.tags.length,
+    );
     OnboardingStore.instance.markPlanned();
     return plannedTaskFromApi(created);
   }

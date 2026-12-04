@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:simo_learn/data/analytics/analytics_events.dart';
+import 'package:simo_learn/data/analytics/app_analytics.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// How far a newly registered student has got with their first steps: the
@@ -90,6 +92,7 @@ class OnboardingStore extends ChangeNotifier {
     _studied = false;
     _goalSet = false;
     _offerShown = false;
+    AppAnalytics.instance.onboardingBegan();
     notifyListeners();
     unawaited(_write({
       _activeKey: true,
@@ -122,6 +125,7 @@ class OnboardingStore extends ChangeNotifier {
     }
     if (!_active || _welcomeSeen) return;
     _welcomeSeen = true;
+    AppAnalytics.instance.onboardingStep('welcome');
     _save(_welcomeKey);
   }
 
@@ -132,6 +136,7 @@ class OnboardingStore extends ChangeNotifier {
     }
     if (!_active || _planned) return;
     _planned = true;
+    AppAnalytics.instance.onboardingStep('planned');
     _save(_plannedKey);
   }
 
@@ -142,9 +147,11 @@ class OnboardingStore extends ChangeNotifier {
     }
     if (!_active || _studied) return;
     _studied = true;
+    AppAnalytics.instance.onboardingStep('studied');
     // A finished task needs a plan before it.
     if (!_planned) {
       _planned = true;
+      AppAnalytics.instance.onboardingStep('planned');
       unawaited(_write({_plannedKey: true}));
     }
     _save(_studiedKey);
@@ -157,6 +164,7 @@ class OnboardingStore extends ChangeNotifier {
     }
     if (!_active || _goalSet) return;
     _goalSet = true;
+    AppAnalytics.instance.onboardingStep('goal_set');
     _save(_goalKey);
   }
 
@@ -167,6 +175,7 @@ class OnboardingStore extends ChangeNotifier {
     }
     if (!_active || _offerShown) return;
     _offerShown = true;
+    AppAnalytics.instance.onboardingStep('offer_shown');
     _save(_offerKey);
   }
 

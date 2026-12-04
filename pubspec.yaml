@@ -70,6 +70,8 @@ dependencies:
   # upgraded. Bump all three together after any Dart/Flutter upgrade.
   firebase_core: 3.4.0
   firebase_messaging: 15.1.0
+  # The release that shipped with firebase_core 3.4.0; bump with the others.
+  firebase_analytics: 11.3.0
   flutter_local_notifications: 18.0.1
   timezone: ^0.10.1
   image_picker: ^1.1.2

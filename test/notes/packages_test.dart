@@ -1,0 +1,226 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:simo_learn/features/notes/notes_models.dart';
+import 'package:simo_learn/features/notes/notes_repository.dart';
+import 'package:simo_learn/features/notes/notes_store.dart';
+import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
+import 'package:simo_learn/presentation/screens/notes/package_screens.dart';
+
+import '../tasks/support/app_fonts.dart';
+
+/// Packages: the models, the package page, the card pick after buying and the
+/// gallery.
+
+const _sections = ['شناخت حرکت', 'سرعت و تندی متوسط', 'سرعت لحظه‌ای'];
+const _fronts = [
+  'جابه‌جایی با مسافت پیموده‌شده چه تفاوتی دارد؟',
+  'مبدأ مکان را چطور انتخاب می‌کنیم؟',
+  'بردار مکان در لحظهٔ t',
+  'تندی متوسط = …… تقسیم بر زمان',
+  'سرعت متوسط کی صفر می‌شود؟',
+  'یکای سرعت در SI',
+  'شیب خط مماس بر نمودار مکان-زمان',
+];
+
+class _FakeRepo implements NotesRepository {
+  final cards = <NoteCardPick>[
+    for (var i = 0; i < _fronts.length; i++)
+      NoteCardPick(
+        key: 'c$i',
+        sectionKey: 's${i ~/ 3}',
+        sectionTitle: _sections[i ~/ 3],
+        kind: 'basic',
+        front: _fronts[i],
+        back: 'جواب کارت ${i + 1}',
+        inBox: i == 1,
+      ),
+  ];
+  final allCalls = <String>[];
+  final toggles = <String>[];
+
+  @override
+  Future<List<NoteCardPick>> noteCards(String noteId) async => cards;
+
+  @override
+  Future<int> setCardsInBox(String noteId, {List<String> keys = const [], bool all = false}) async {
+    allCalls.add(noteId);
+    return cards.length;
+  }
+
+  @override
+  Future<void> setInBox(String noteId, ReviewSource source, String key, bool inBox) async => toggles.add('$key:$inBox');
+
+  @override
+  Future<ReviewBox> box() async => NotesStore.instance.box;
+
+  @override
+  Future<List<StoreNote>> myNotes({bool exams = false}) async => [];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+StoreNote _note(String id, String title, {bool exam = false, int cards = 0, int questions = 0, int price = 0, bool owned = false, bool only = false}) =>
+    StoreNote.fromJson({
+      'id': id,
+      'code': 'N-$id',
+      'kind': exam ? 'EXAM' : 'NOTE',
+      'title': title,
+      'subject': 'فیزیک',
+      'grade': 12,
+      'priceToman': price,
+      'sectionCount': exam ? 0 : 8,
+      'questionCount': questions,
+      'cardCount': cards,
+      'owned': owned,
+      'comesWithNote': only,
+    });
+
+NoteDetail _package({bool owned = false}) => NoteDetail.fromJson({
+      'note': {
+        'id': 'p1',
+        'code': 'N-2041',
+        'kind': 'PACKAGE',
+        'title': 'بستهٔ فصل ۱ فیزیک دوازدهم',
+        'subtitle': 'بخون، تست بزن، با کارت مرور کن.',
+        'subject': 'فیزیک',
+        'grade': 12,
+        'coverURL': 'preset:dots',
+        'priceToman': 290000,
+        'owned': owned,
+        'author': {'id': 'a', 'displayName': 'خانم رضایی'},
+        'package': {'notes': 1, 'exams': 4, 'sections': 8, 'questions': 95, 'cards': 7, 'separateToman': 415000},
+      },
+      'sections': [],
+      'items': [
+        _json(_note('n1', 'جزوهٔ حرکت بر خط راست', cards: 7, price: 190000, owned: owned)),
+        _json(_note('e1', 'آزمون جامع فصل ۱', exam: true, questions: 40, owned: owned, only: true)),
+        _json(_note('e2', 'مبحثی: سرعت متوسط', exam: true, questions: 15, owned: owned)),
+        _json(_note('e3', 'مبحثی: نمودار مکان-زمان', exam: true, questions: 20, price: 15000, owned: owned)),
+        _json(_note('e4', 'مبحثی: سرعت لحظه‌ای', exam: true, questions: 20, owned: owned, only: true)),
+      ],
+    });
+
+Map<String, dynamic> _json(StoreNote n) => {
+      'id': n.id,
+      'code': n.code,
+      'kind': n.isExam ? 'EXAM' : 'NOTE',
+      'title': n.title,
+      'subject': n.subject,
+      'grade': n.grade,
+      'priceToman': n.priceToman,
+      'sectionCount': n.sectionCount,
+      'questionCount': n.questionCount,
+      'cardCount': n.cardCount,
+      'owned': n.owned,
+      'comesWithNote': n.comesWithNote,
+    };
+
+void main() {
+  setUpAll(loadAppFonts);
+
+  Future<void> shoot(WidgetTester tester, String name) async {
+    const dir = String.fromEnvironment('SHOT_DIR');
+    if (dir.isEmpty) return;
+    final boundary = tester.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+    final bytes = await tester.runAsync(() async {
+      final image = await boundary.toImage(pixelRatio: 2);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      return data!.buffer.asUint8List();
+    });
+    File('$dir/pkg-$name.png').writeAsBytesSync(bytes!);
+  }
+
+  Future<_FakeRepo> show(WidgetTester tester, Widget screen) async {
+    tester.view.physicalSize = const Size(390 * 2, 844 * 2);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final repo = _FakeRepo();
+    NotesStore.instance.attach(repo);
+    await tester.pumpWidget(RepaintBoundary(
+      child: MaterialApp(home: Directionality(textDirection: TextDirection.rtl, child: screen)),
+    ));
+    await tester.pumpAndSettle();
+    return repo;
+  }
+
+  test('models read packages, totals and the pointer into a note', () {
+    final d = _package();
+    expect(d.note.isPackage, isTrue);
+    expect(d.note.package!.separateToman, 415000);
+    expect(d.items.length, 5);
+    expect(packageChips(d.note.package!), ['۱ جزوه، ۸ بخش', '۴ آزمون', '۹۵ سوال', '۷ فلش‌کارت']);
+    final q = NoteQuestion.fromJson({
+      'key': 'q1',
+      'type': 'choice',
+      'text': 'سوال',
+      'seeInNote': {'noteID': 'n1', 'noteTitle': 'حرکت', 'sectionKey': 's2', 'sectionTitle': 'سرعت متوسط'},
+    });
+    expect(q.seeInNote!.sectionKey, 's2');
+    expect(NoteQuestion.fromJson({'key': 'q2', 'text': ''}).seeInNote, isNull);
+    // An old server's note: no package, no lists.
+    final old = NoteDetail.fromJson({'note': _json(_note('n1', 'x')), 'sections': []});
+    expect(old.note.isPackage, isFalse);
+    expect(old.packages, isEmpty);
+  });
+
+  testWidgets('the package page lists its parts and the price beside the parts', (tester) async {
+    final d = _package();
+    await show(
+      tester,
+      NotesPage(
+        bottom: Padding(padding: const EdgeInsets.fromLTRB(20, 12, 20, 12), child: PackageBuyBar(note: d.note, buying: false, onBuy: () {})),
+        child: ListView(padding: const EdgeInsets.fromLTRB(20, 16, 20, 30), children: [PackageBody(detail: d, onOpen: (_) {})]),
+      ),
+    );
+    expect(find.text('توی این بسته'), findsOneWidget);
+    expect(find.text('۴ آزمون'), findsWidgets);
+    expect(find.textContaining('جدا جدا'), findsOneWidget);
+    expect(find.text('۱ آزمون دیگه رو ببین'), findsOneWidget);
+    await shoot(tester, 'page');
+    await tester.tap(find.text('۱ آزمون دیگه رو ببین'));
+    await tester.pumpAndSettle();
+    expect(find.text('مبحثی: سرعت لحظه‌ای'), findsOneWidget);
+  });
+
+  testWidgets('after buying: one button puts every card in the box', (tester) async {
+    final repo = await show(tester, CardPickScreen(parts: _package(owned: true).items, justBought: true));
+    expect(find.text('بسته مال تو شد'), findsOneWidget);
+    expect(find.text('۱ از ۷'), findsOneWidget);
+    expect(find.text('سرعت لحظه‌ای'), findsOneWidget);
+    await shoot(tester, 'pick');
+    await tester.tap(find.text('۶ تای باقی‌مونده رو هم بذار'));
+    await tester.pumpAndSettle();
+    expect(repo.allCalls, ['n1']);
+  });
+
+  testWidgets('the gallery flips, moves and toggles one card', (tester) async {
+    final repo = await show(tester, CardPickScreen(parts: _package(owned: true).items));
+    await tester.tap(find.text(_fronts[3]));
+    await tester.pumpAndSettle();
+    expect(find.text('۴ از ۷'), findsOneWidget);
+    expect(find.text('۱ تا تو جعبه'), findsOneWidget);
+    await shoot(tester, 'gallery');
+
+    await tester.tap(find.text('بذارش تو جعبه'));
+    await tester.pumpAndSettle();
+    expect(repo.toggles, ['c3:true']);
+    expect(find.text('۲ تا تو جعبه'), findsOneWidget);
+
+    await tester.tap(find.text(_fronts[3]));
+    await tester.pumpAndSettle();
+    expect(find.text('جواب کارت 4'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('کارت بعدی'));
+    await tester.pumpAndSettle();
+    expect(find.text('۵ از ۷'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('بستن'));
+    await tester.pumpAndSettle();
+    expect(find.text('۲ از ۷'), findsOneWidget);
+  });
+}

@@ -4,6 +4,8 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:simo_learn/data/analytics/analytics_events.dart';
+import 'package:simo_learn/data/analytics/app_analytics.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/notes_cache.dart';
 import 'package:simo_learn/features/notes/notes_repository.dart';
@@ -15,6 +17,7 @@ import 'package:simo_learn/presentation/screens/notes/note_reader_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/note_test_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_tab.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
+import 'package:simo_learn/presentation/screens/notes/package_screens.dart';
 import 'package:simo_learn/presentation/widgets/re_button.dart';
 import 'package:simo_learn/presentation/widgets/re_dots_loader.dart';
 import 'package:simo_learn/presentation/widgets/re_toast.dart';
@@ -43,6 +46,9 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
   void initState() {
     super.initState();
     NotesStore.instance.addListener(_storeChanged);
+    AppAnalytics.instance
+      ..screen('note_detail')
+      ..noteOpened(widget.noteId);
     _load();
   }
 
@@ -139,6 +145,8 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
     try {
       final key = '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(0x7fffffff)}';
       final start = await repo.purchase(widget.noteId, key);
+      AppAnalytics.instance
+          .notePurchaseStarted(widget.noteId, priceToman: d.note.priceToman);
       if (start.owned) {
         tab?.close();
         await _bought();
@@ -185,9 +193,37 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
   }
 
   Future<void> _bought() async {
-    showReToast(context, 'جزوه مال تو شد!', ReToastType.success);
+    final price = _detail?.note.priceToman;
+    if (price != null) {
+      AppAnalytics.instance.notePurchased(widget.noteId, priceToman: price);
+    }
+    final package = _detail?.note.isPackage ?? false;
+    if (!package) showReToast(context, 'جزوه مال تو شد!', ReToastType.success);
     NotesStore.instance.changed();
     await _load(force: true);
+    final d = _detail;
+    if (!package || d == null || !mounted) return;
+    // Every part is the student's now; next, which cards go into the box.
+    if (d.items.any((n) => !n.isExam && n.cardCount > 0)) {
+      await _pickCards(justBought: true);
+    } else {
+      showReToast(context, 'بسته مال تو شد!', ReToastType.success);
+    }
+  }
+
+  Future<void> _pickCards({bool justBought = false}) async {
+    final d = _detail;
+    if (d == null || _offlineStop()) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => CardPickScreen(parts: d.items, justBought: justBought),
+    ));
+    await _load(force: true);
+  }
+
+  /// A part of this package, or a package holding this note.
+  Future<void> _openOther(StoreNote n) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NoteDetailScreen(noteId: n.id, preview: n)));
+    await _load();
   }
 
   // ---------------- build ----------------
@@ -255,6 +291,23 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
 
   Widget _body(NoteDetail d) {
     final note = d.note;
+    if (note.isPackage) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        PackageBody(detail: d, onOpen: _openOther),
+        if (note.owned && d.items.any((n) => !n.isExam && n.cardCount > 0)) ...[
+          const SizedBox(height: 12),
+          NCard(
+            onTap: _pickCards,
+            child: const Row(children: [
+              BoxIcon(size: 22, color: AppColors.black1),
+              SizedBox(width: 10),
+              Expanded(child: NText('کارت‌های بسته رو انتخاب کن', size: 14, weight: 700)),
+              Icon(Icons.chevron_left_rounded, color: AppColors.gray),
+            ]),
+          ),
+        ],
+      ]);
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -271,6 +324,11 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
           const SizedBox(height: 12),
           NText(d.description!, size: 13.5, weight: 500, height: 1.9),
         ],
+        if (!note.owned)
+          for (final p in d.packages) ...[
+            const SizedBox(height: 12),
+            InPackageRow(package: p, onTap: () => _openOther(p)),
+          ],
         if (note.owned && (d.lastPretest != null || d.lastExam != null)) ...[
           const SizedBox(height: 16),
           Row(children: [
@@ -323,11 +381,25 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
     );
   }
 
-  Widget _bottomBar(NoteDetail d) {
+  Widget? _bottomBar(NoteDetail d) {
     final note = d.note;
     Widget button;
     Widget? side;
-    if (!note.owned) {
+    if (note.isPackage) {
+      if (note.owned) return null;
+      return Container(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+        decoration: const BoxDecoration(
+          color: AppColors.whiteSec,
+          boxShadow: [BoxShadow(color: Color(0x0F000000), blurRadius: 24, offset: Offset(0, -6))],
+        ),
+        child: PackageBuyBar(note: note, buying: _buying, onBuy: _buy),
+      );
+    }
+    if (!note.owned && note.comesWithNote && d.packages.isNotEmpty) {
+      // Sold only inside a package: the button opens it.
+      button = ReButton(text: 'بسته‌ش رو ببین', onPressed: () => _openOther(d.packages.first));
+    } else if (!note.owned) {
       final free = d.sections.where((s) => s.free).firstOrNull;
       side = Column(
         mainAxisSize: MainAxisSize.min,

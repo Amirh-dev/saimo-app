@@ -28,6 +28,9 @@ class NotesStore extends ChangeNotifier {
 
   /// The student's own notes.
   OwnNotesRepository? get own => _own;
+
+  /// Own notes open in an editor right now.
+  final Set<String> openOwnNotes = {};
   ReviewBox get box => _box;
 
   /// False until the first answer; the home card stays hidden meanwhile.
@@ -82,6 +85,9 @@ class NotesStore extends ChangeNotifier {
       _loaded = true;
       _offline = false;
       notifyListeners();
+      // Back online: notes changed on the phone go up now (an open editor
+      // sends its own).
+      unawaited(_own?.syncDrafts(skip: openOwnNotes));
     } catch (error) {
       // An older backend, or offline: keep what is shown.
       debugPrint('Review box lookup failed: $error');

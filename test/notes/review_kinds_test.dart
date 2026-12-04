@@ -4,7 +4,11 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
+import 'package:simo_learn/features/notes/notes_repository.dart';
+import 'package:simo_learn/features/notes/notes_store.dart';
+import 'package:simo_learn/presentation/screens/notes/box_art.dart';
 import 'package:simo_learn/presentation/screens/notes/review_screen.dart';
 
 import '../tasks/support/app_fonts.dart';
@@ -17,8 +21,32 @@ const _triangle = '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 20
 <text x="74" y="160" font-size="18" font-family="Tahoma">α</text>
 </svg>''';
 
+/// Serves a queue and records ratings.
+class _Repo implements NotesRepository {
+  _Repo(this.items);
+
+  final List<ReviewItem> items;
+  final rated = <(String, int)>[];
+
+  @override
+  Future<List<ReviewItem>> reviewQueue({String? noteId, int limit = 50, bool hard = false}) async => items;
+
+  @override
+  Future<int> rate(String id, int rating) async {
+    rated.add((id, rating));
+    return rating == 3 ? 3 : 1;
+  }
+
+  @override
+  Future<ReviewBox> box() async => ReviewBox.empty;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   late HttpServer server;
+  setUpAll(() => BoxArt.skipRise = true);
 
   setUpAll(() async {
     await loadAppFonts();
@@ -34,7 +62,16 @@ void main() {
   });
   tearDownAll(() => server.close(force: true));
 
-  ReviewItem item(ReviewKind kind, {String front = '', String back = '', List<String> accepted = const [], List<NoteOption> options = const [], int? correct, List<ReviewClozePart> cloze = const [], List<ReviewMask> masks = const [], String? image, String? note}) =>
+  ReviewItem item(ReviewKind kind,
+          {String front = '',
+          String back = '',
+          List<String> accepted = const [],
+          List<NoteOption> options = const [],
+          int? correct,
+          List<ReviewClozePart> cloze = const [],
+          List<ReviewMask> masks = const [],
+          String? image,
+          String? note}) =>
       ReviewItem(
         id: kind.name,
         noteId: 'n',
@@ -57,6 +94,12 @@ void main() {
   Future<void> shoot(WidgetTester tester, String name) async {
     const dir = String.fromEnvironment('SHOT_DIR');
     if (dir.isEmpty) return;
+    await tester.runAsync(() async {
+      for (final e in find.byType(Image).evaluate()) {
+        await precacheImage((e.widget as Image).image, e);
+      }
+    });
+    await tester.pump();
     final boundary = tester.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
     final bytes = await tester.runAsync(() async {
       final image = await boundary.toImage(pixelRatio: 2);
@@ -115,7 +158,7 @@ void main() {
     await shoot(tester, 'typed-front');
     await tester.tap(find.text('بررسی کن'));
     await tester.pumpAndSettle();
-    expect(find.text('آفرین، درسته!'), findsOneWidget);
+    expect(find.textContaining('آفرین، درست بود'), findsOneWidget);
     await shoot(tester, 'typed-back');
   });
 
@@ -134,17 +177,22 @@ void main() {
     await tester.pumpAndSettle();
     // Choice cards grade themselves: a wrong pick is «یادم نبود».
     expect(find.text('یادم نبود'), findsNothing);
-    expect(find.text('اشکال نداره؛ آخر مرور دوباره می‌پرسیم.'), findsOneWidget);
+    expect(find.text('اشکال نداره؛ آخر همین مرور دوباره می‌پرسیم.'), findsOneWidget);
+    expect(find.text('جواب تو'), findsOneWidget);
+    expect(find.text('چرا؟'), findsOneWidget);
     await shoot(tester, 'choice-back');
   });
 
   testWidgets('forgotten card comes back once at the end, as practice', (tester) async {
     final a = item(ReviewKind.basic, front: 'اولی', back: 'جواب اولی');
+    tester.view.physicalSize = const Size(390 * 2, 844 * 2);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(home: RepaintBoundary(child: ReviewScreen(initialItems: [a]))));
     await tester.pumpAndSettle();
     await tester.tap(find.text('نشونم بده'));
     await tester.pumpAndSettle();
-    expect(find.text('آخر همین مرور دوباره میاد'), findsOneWidget);
+    expect(find.text('فردا، و یه بار آخر همین مرور'), findsOneWidget);
     await shoot(tester, 'two-buttons');
     await tester.tap(find.text('یادم نبود'));
     await tester.pumpAndSettle();
@@ -157,22 +205,18 @@ void main() {
     await tester.pumpAndSettle();
     // Not a third time: the session is over.
     expect(find.text('مرور امروز تموم شد'), findsOneWidget);
-    expect(find.text('دوباره دیدی'), findsOneWidget);
+    expect(find.text('یادت نبود'), findsOneWidget);
     await shoot(tester, 'done');
   });
 
   testWidgets('occlusion: masks over the picture', (tester) async {
     await show(
       tester,
-      item(ReviewKind.occlusion,
-          front: 'بخشی که علامت خورده چیه؟',
-          back: 'ضلع مقابل',
-          image: 'http://127.0.0.1:${server.port}/img/triangle.svg',
-          masks: const [
-            ReviewMask(x: 32, y: 78, w: 40, h: 12, target: false, label: 'ضلع مجاور'),
-            ReviewMask(x: 78, y: 30, w: 12, h: 40, target: true, label: 'ضلع مقابل'),
-            ReviewMask(x: 36, y: 36, w: 26, h: 14, target: false, label: 'وتر'),
-          ]),
+      item(ReviewKind.occlusion, front: 'بخشی که علامت خورده چیه؟', back: 'ضلع مقابل', image: 'http://127.0.0.1:${server.port}/img/triangle.svg', masks: const [
+        ReviewMask(x: 32, y: 78, w: 40, h: 12, target: false, label: 'ضلع مجاور'),
+        ReviewMask(x: 78, y: 30, w: 12, h: 40, target: true, label: 'ضلع مقابل'),
+        ReviewMask(x: 36, y: 36, w: 26, h: 14, target: false, label: 'وتر'),
+      ]),
     );
     expect(find.byIcon(Icons.question_mark_rounded), findsOneWidget);
     await shoot(tester, 'occlusion-front');
@@ -181,5 +225,149 @@ void main() {
     expect(find.byIcon(Icons.question_mark_rounded), findsNothing);
     expect(find.text('ضلع مقابل'), findsOneWidget);
     await shoot(tester, 'occlusion-back');
+  });
+
+  testWidgets('typed: a wrong answer shows what was written and the answer', (tester) async {
+    await show(tester, item(ReviewKind.typed, front: 'سینوس ۳۰ درجه چنده؟', back: '۰٫۵', accepted: const ['0.5']));
+    await tester.enterText(find.byType(TextField), '۰٫۳');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('بررسی کن'));
+    await tester.pumpAndSettle();
+    expect(find.text('تو نوشتی'), findsOneWidget);
+    expect(find.text('۰٫۳'), findsOneWidget);
+    expect(find.text('جواب'), findsOneWidget);
+    expect(find.text('اشکال نداره؛ آخر همین مرور دوباره می‌پرسیم.'), findsOneWidget);
+    await shoot(tester, 'typed-wrong');
+  });
+
+  group('with a server', () {
+    late _Repo repo;
+    final a = item(ReviewKind.basic, front: 'اولی', back: 'جواب اولی');
+    final b = ReviewItem(
+        id: 'b',
+        noteId: 'n',
+        noteTitle: 'مثلثات دهم',
+        source: ReviewSource.card,
+        kind: ReviewKind.basic,
+        front: 'دومی',
+        back: 'جواب دومی',
+        level: 1,
+        intervals: const [60, 600, 86400 * 3, 86400 * 9]);
+
+    Future<void> open(WidgetTester tester, List<ReviewItem> items) async {
+      repo = _Repo(items);
+      NotesStore.instance.attach(repo);
+      tester.view.physicalSize = const Size(390 * 2, 844 * 2);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(const MaterialApp(home: RepaintBoundary(child: ReviewScreen())));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('an answer waits out «برگردون», then goes to the server', (tester) async {
+      await open(tester, [a, b]);
+      await tester.tap(find.text('نشونم بده'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('یادم بود'));
+      await tester.pumpAndSettle();
+      expect(find.text('دومی'), findsOneWidget);
+      expect(find.text('برگردون'), findsOneWidget);
+      expect(repo.rated, isEmpty);
+      await shoot(tester, 'undo');
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(repo.rated, [('basic', 3)]);
+      expect(find.text('برگردون'), findsNothing);
+    });
+
+    testWidgets('«برگردون» takes the answer back; it is never sent', (tester) async {
+      await open(tester, [a, b]);
+      await tester.tap(find.text('نشونم بده'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('یادم نبود'));
+      await tester.pumpAndSettle();
+      expect(find.text('+۱ دوباره'), findsOneWidget);
+      await tester.tap(find.text('برگردون'));
+      await tester.pumpAndSettle();
+      // The same card, answer side up, and the practice copy is gone.
+      expect(find.text('جواب اولی'), findsOneWidget);
+      expect(find.text('+۱ دوباره'), findsNothing);
+      expect(find.text('۱ از ۲'), findsOneWidget);
+      await tester.tap(find.text('یادم بود'));
+      await tester.pumpAndSettle();
+      // The next answer makes the one before final.
+      await tester.tap(find.text('نشونم بده'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('یادم بود'));
+      await tester.pumpAndSettle();
+      expect(repo.rated, [('basic', 3), ('b', 3)]);
+      expect(find.text('مرور امروز تموم شد'), findsOneWidget);
+      expect(find.text('۲ کارت رفتن خونه بعد'), findsOneWidget);
+    });
+
+    testWidgets('swiping a flipped card right is «یادم بود», left «یادم نبود»', (tester) async {
+      await open(tester, [a, b]);
+      await tester.tap(find.text('اولی'));
+      await tester.pumpAndSettle();
+      await tester.drag(find.text('جواب اولی'), const Offset(-260, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('دومی'), findsOneWidget);
+      expect(find.text('یادت نبود؛ فردا دوباره میاد'), findsOneWidget);
+      await tester.tap(find.text('دومی'));
+      await tester.pumpAndSettle();
+      await tester.drag(find.text('جواب دومی'), const Offset(260, 0));
+      await tester.pumpAndSettle();
+      // The practice copy of the first card.
+      expect(find.text('یه بار دیگه، برای تمرین'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      expect(repo.rated, [('basic', 1), ('b', 3)]);
+    });
+
+    testWidgets('keyboard: space shows, 1 and 2 answer', (tester) async {
+      await open(tester, [a, b]);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      expect(find.text('جواب اولی'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
+      await tester.pumpAndSettle();
+      expect(find.text('دومی'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 5));
+      expect(repo.rated, [('basic', 3), ('b', 1)]);
+    });
+
+    testWidgets('«⋯» offers the note and a report; own notes have no report', (tester) async {
+      final own = ReviewItem(
+          id: 'o',
+          noteId: 'n',
+          noteTitle: 'جزوه خودم',
+          source: ReviewSource.card,
+          kind: ReviewKind.basic,
+          front: 'سومی',
+          back: 'جواب سومی',
+          level: 1,
+          intervals: const [60, 600, 86400, 86400],
+          ownNote: true);
+      await open(tester, [a, own]);
+      await tester.tap(find.bySemanticsLabel('بیشتر'));
+      await tester.pumpAndSettle();
+      expect(find.text('این کارت تو جزوه'), findsOneWidget);
+      expect(find.text('اشکال داره؟ گزارش بده'), findsOneWidget);
+      await shoot(tester, 'menu');
+      Navigator.of(tester.element(find.text('این کارت تو جزوه'))).pop();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('نشونم بده'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('یادم بود'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('بیشتر'));
+      await tester.pumpAndSettle();
+      expect(find.text('این کارت تو جزوه'), findsOneWidget);
+      expect(find.text('اشکال داره؟ گزارش بده'), findsNothing);
+      await tester.pump(const Duration(seconds: 5));
+    });
   });
 }

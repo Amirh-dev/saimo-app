@@ -26,7 +26,12 @@ class NoteProgress {
     required this.boxCount,
     this.lastSectionKey,
     this.bestExamPercent,
+    this.cardsInBox,
   });
+
+  /// The note's cards with at least one review card in the box; null from
+  /// servers that don't send it.
+  final int? cardsInBox;
   final bool pretestDone;
   final int sectionsRead;
   final int sectionCount;
@@ -43,6 +48,7 @@ class NoteProgress {
         boxCount: _int(j['boxCount']),
         lastSectionKey: _text(j['lastSectionKey']),
         bestExamPercent: (j['bestExamPercent'] as num?)?.toInt(),
+        cardsInBox: (j['cardsInBox'] as num?)?.toInt(),
       );
 }
 
@@ -66,9 +72,28 @@ class StoreNote {
     this.isExam = false,
     this.comesWithNote = false,
     this.updatedAt = '',
+    this.isPackage = false,
+    this.package,
+    this.nodeId,
   });
 
+  /// Its place in the curriculum tree (newer servers only).
+  final String? nodeId;
+
+  /// Cards not yet in the box; 0 when unknown.
+  int get cardsLeft {
+    final inBox = progress?.cardsInBox;
+    if (!owned || inBox == null) return 0;
+    return (cardCount - inBox).clamp(0, cardCount);
+  }
+
   final String id;
+
+  /// A package: notes and exam sets sold together.
+  final bool isPackage;
+
+  /// For a package, what it holds; null from servers without packages.
+  final PackageTotals? package;
   final String code;
 
   /// When the published note last changed, as the server sent it.
@@ -99,6 +124,9 @@ class StoreNote {
       'author { id displayName bio } sectionCount questionCount cardCount owned updatedAt '
       'progress { pretestDone sectionsRead sectionCount percent lastSectionKey bestExamPercent boxCount }';
 
+  /// [fields] plus package totals; only servers with packages know them.
+  static const fieldsV2 = '$fields nodeID package { notes exams sections questions cards separateToman } progress { cardsInBox }';
+
   factory StoreNote.fromJson(Map<String, dynamic> j) {
     final author = j['author'];
     final progress = j['progress'];
@@ -119,10 +147,97 @@ class StoreNote {
       owned: j['owned'] as bool? ?? false,
       progress: progress is Map<String, dynamic> ? NoteProgress.fromJson(progress) : null,
       isExam: j['kind'] == 'EXAM',
+      isPackage: j['kind'] == 'PACKAGE',
+      nodeId: _text(j['nodeID']),
+      package: j['package'] is Map<String, dynamic> ? PackageTotals.fromJson(j['package'] as Map<String, dynamic>) : null,
       comesWithNote: j['comesWithNote'] as bool? ?? false,
       updatedAt: j['updatedAt'] as String? ?? '',
     );
   }
+}
+
+/// What a package holds, counted over its parts.
+/// A place in the curriculum tree (major, grade, subject, chapter).
+class CurriculumNode {
+  const CurriculumNode({required this.id, required this.title, this.parentId});
+  final String id;
+  final String title;
+  final String? parentId;
+
+  factory CurriculumNode.fromJson(Map<String, dynamic> j) =>
+      CurriculumNode(id: j['id'] as String, title: j['title'] as String? ?? '', parentId: _text(j['parentID']));
+}
+
+class PackageTotals {
+  const PackageTotals({this.notes = 0, this.exams = 0, this.sections = 0, this.questions = 0, this.cards = 0, this.separateToman = 0});
+  final int notes;
+  final int exams;
+  final int sections;
+  final int questions;
+  final int cards;
+
+  /// The parts sold alone, together; 0 when some are only sold in packages.
+  final int separateToman;
+
+  factory PackageTotals.fromJson(Map<String, dynamic> j) => PackageTotals(
+        notes: _int(j['notes']),
+        exams: _int(j['exams']),
+        sections: _int(j['sections']),
+        questions: _int(j['questions']),
+        cards: _int(j['cards']),
+        separateToman: _int(j['separateToman']),
+      );
+}
+
+/// One of a note's cards in the "which go into your box" pick.
+class NoteCardPick {
+  const NoteCardPick({
+    required this.key,
+    required this.sectionKey,
+    required this.sectionTitle,
+    required this.kind,
+    required this.front,
+    required this.back,
+    required this.inBox,
+  });
+  final String key;
+  final String sectionKey;
+  final String sectionTitle;
+  final String kind;
+  final String front;
+  final String back;
+  final bool inBox;
+
+  NoteCardPick withInBox(bool v) =>
+      NoteCardPick(key: key, sectionKey: sectionKey, sectionTitle: sectionTitle, kind: kind, front: front, back: back, inBox: v);
+
+  factory NoteCardPick.fromJson(Map<String, dynamic> j) => NoteCardPick(
+        key: j['key'] as String,
+        sectionKey: j['sectionKey'] as String? ?? '',
+        sectionTitle: j['sectionTitle'] as String? ?? '',
+        kind: j['kind'] as String? ?? 'basic',
+        front: j['front'] as String? ?? '',
+        back: j['back'] as String? ?? '',
+        inBox: j['inBox'] as bool? ?? false,
+      );
+}
+
+/// A question's pointer into a note section the student owns.
+class NoteSectionLink {
+  const NoteSectionLink({required this.noteId, required this.noteTitle, required this.sectionKey, required this.sectionTitle});
+  final String noteId;
+  final String noteTitle;
+  final String sectionKey;
+  final String sectionTitle;
+
+  static NoteSectionLink? fromJson(Object? j) => j is Map<String, dynamic>
+      ? NoteSectionLink(
+          noteId: j['noteID'] as String? ?? '',
+          noteTitle: j['noteTitle'] as String? ?? '',
+          sectionKey: j['sectionKey'] as String? ?? '',
+          sectionTitle: j['sectionTitle'] as String? ?? '',
+        )
+      : null;
 }
 
 class NoteSection {
@@ -165,9 +280,17 @@ class NoteDetail {
     this.description,
     this.lastPretest,
     this.lastExam,
+    this.packages = const [],
+    this.items = const [],
   });
 
   final StoreNote note;
+
+  /// Packages on sale that hold this note or exam set.
+  final List<StoreNote> packages;
+
+  /// For a package: its parts on sale, in order.
+  final List<StoreNote> items;
   final String? description;
   final List<NoteSection> sections;
   final int pretestCount;
@@ -199,6 +322,18 @@ query NoteDetail(\$id: ID!) {
   }
 }''';
 
+  /// [query] with packages; servers without them refuse it.
+  static String queryV2 = '''
+query NoteDetail(\$id: ID!) {
+  noteDetail(id: \$id) {
+    note { ${StoreNote.fieldsV2} }
+    description sections { key title free read locked }
+    pretestCount examCount examMinutes practiceCount hasRecap
+    lastPretest { correct wrong skipped } lastExam { correct wrong skipped }
+    packages { ${StoreNote.fieldsV2} } items { ${StoreNote.fieldsV2} }
+  }
+}''';
+
   factory NoteDetail.fromJson(Map<String, dynamic> j) {
     final pre = j['lastPretest'];
     final exam = j['lastExam'];
@@ -216,6 +351,8 @@ query NoteDetail(\$id: ID!) {
       hasRecap: j['hasRecap'] as bool? ?? false,
       lastPretest: pre is Map<String, dynamic> ? NoteRunSummary.fromJson(pre) : null,
       lastExam: exam is Map<String, dynamic> ? NoteRunSummary.fromJson(exam) : null,
+      packages: _notes(j['packages']),
+      items: _notes(j['items']),
     );
   }
 }
@@ -235,8 +372,13 @@ class NoteQuestion {
     this.imageUrl,
     this.sourceLabel,
     this.difficulty,
+    this.seeInNote,
   });
   final String key;
+
+  /// In an exam result: the note section this question is about, only when
+  /// the student owns that note.
+  final NoteSectionLink? seeInNote;
   final bool typed;
   final String text;
   final String? imageUrl;
@@ -249,6 +391,7 @@ class NoteQuestion {
   final NoteDifficulty? difficulty;
 
   static const fields = 'key type text imageURL options { text imageURL } source { label } difficulty';
+  static const fieldsV2 = '$fields seeInNote { noteID noteTitle sectionKey sectionTitle }';
 
   factory NoteQuestion.fromJson(Map<String, dynamic> j) => NoteQuestion(
         key: j['key'] as String,
@@ -261,6 +404,7 @@ class NoteQuestion {
         ],
         sourceLabel: j['source'] is Map<String, dynamic> ? _text((j['source'] as Map<String, dynamic>)['label']) : null,
         difficulty: NoteDifficulty.parse(j['difficulty']),
+        seeInNote: NoteSectionLink.fromJson(j['seeInNote']),
       );
 }
 
@@ -285,6 +429,11 @@ enum NoteTestKind { pretest, exam }
 extension NoteTestKindName on NoteTestKind {
   String get api => this == NoteTestKind.pretest ? 'PRETEST' : 'EXAM';
 }
+
+List<StoreNote> _notes(Object? list) => [
+      for (final n in (list as List? ?? const []))
+        if (n is Map<String, dynamic>) StoreNote.fromJson(n),
+    ];
 
 class NoteTest {
   const NoteTest({required this.kind, required this.questions, required this.minutes});
@@ -387,6 +536,39 @@ class NotePage {
 
 enum ReviewSource { card, question }
 
+/// The deck id of cards made without a note (the server's nil uuid).
+const freeDeckId = '00000000-0000-0000-0000-000000000000';
+
+/// What a card made or edited in the box says (see the server's CardInput).
+class CardDraft {
+  const CardDraft.basic({required String this.front, required String this.back, this.image, this.subject})
+      : cloze = const [];
+  const CardDraft.cloze({required this.cloze, this.image, this.subject})
+      : front = null,
+        back = null;
+
+  final String? front;
+  final String? back;
+  final List<ReviewClozePart> cloze;
+
+  /// A picture key from the upload, or null to keep the card's picture.
+  final String? image;
+  final String? subject;
+
+  bool get isCloze => cloze.isNotEmpty;
+
+  Map<String, dynamic> toJson() => {
+        'kind': isCloze ? 'cloze' : 'basic',
+        if (!isCloze) 'front': front,
+        if (!isCloze) 'back': back,
+        if (isCloze) 'cloze': [
+          for (final p in cloze) {'text': p.text, 'blank': p.blank},
+        ],
+        if (image != null) 'image': image,
+        if (subject != null) 'subject': subject,
+      };
+}
+
 /// How a review card is drawn, after Anki's note types.
 enum ReviewKind { basic, typed, cloze, occlusion, choice }
 
@@ -436,12 +618,49 @@ class ReviewItem {
     this.correctChoice,
     this.cloze = const [],
     this.masks = const [],
+    this.itemKey = '',
+    this.sectionKey,
+    this.ownNote = false,
+    this.free = false,
+    this.subject = '',
+    this.edited = false,
+    this.due = true,
+    this.hard = false,
+    this.linked = false,
   });
 
   final String id;
   final String noteId;
   final String noteTitle;
   final ReviewSource source;
+
+  /// The card's or question's key inside its note (for reports).
+  final String itemKey;
+
+  /// The section the card comes from, when the server knows it.
+  final String? sectionKey;
+
+  /// The card comes from a note the student wrote (source OWN).
+  final bool ownNote;
+
+  /// A card the student made without a note («کارت‌های آزاد»).
+  final bool free;
+
+  /// The subject the card is filed under (its note's, or the student's own).
+  final String subject;
+
+  /// The student changed it in the box.
+  final bool edited;
+
+  /// It is waiting for review today.
+  final bool due;
+
+  /// Forgotten after review and still in a low compartment.
+  final bool hard;
+
+  /// Its note section still exists and the student has it, so «تو جزوه ببین»
+  /// can open it. Never shown when false.
+  final bool linked;
   final ReviewKind kind;
   final String front;
   final String? frontImageUrl;
@@ -466,6 +685,9 @@ class ReviewItem {
   static const fields = 'id noteID noteTitle source itemKey kind front frontImageURL back backImageURL backNote '
       'accepted options { text imageURL } correctChoice cloze { text blank hint } masks { x y w h label target } '
       'sectionKey level intervals { again hard good easy }';
+
+  /// [fields] plus what servers since Dec 2026 send (copies, free cards).
+  static const fieldsV2 = '$fields subject edited due hard linked';
 
   factory ReviewItem.fromJson(Map<String, dynamic> j) {
     final iv = j['intervals'] as Map<String, dynamic>? ?? const {};
@@ -501,6 +723,16 @@ class ReviewItem {
       ],
       level: _int(j['level']).clamp(1, 5),
       intervals: [_int(iv['again']), _int(iv['hard']), _int(iv['good']), _int(iv['easy'])],
+      itemKey: j['itemKey'] as String? ?? '',
+      sectionKey: _text(j['sectionKey']),
+      ownNote: j['source'] == 'OWN',
+      free: j['source'] == 'FREE',
+      subject: j['subject'] as String? ?? '',
+      edited: j['edited'] == true,
+      due: j['due'] as bool? ?? true,
+      hard: j['hard'] == true,
+      // Older servers don't say; a known section meant it could be opened.
+      linked: j['linked'] as bool? ?? _text(j['sectionKey']) != null,
     );
   }
 
@@ -548,11 +780,43 @@ String normalizeAnswer(String s) {
 }
 
 class ReviewBoxNote {
-  const ReviewBoxNote({required this.noteId, required this.title, required this.total, required this.due});
+  const ReviewBoxNote({
+    required this.noteId,
+    required this.title,
+    required this.total,
+    required this.due,
+    this.subject = '',
+    this.cover,
+    this.levels = const [0, 0, 0, 0, 0],
+    this.reviewedToday = 0,
+    this.hard = 0,
+  });
   final String noteId;
   final String title;
   final int total;
   final int due;
+  final String subject;
+
+  /// An image URL, a `preset:` key (own notes), or null.
+  final String? cover;
+
+  /// This note's cards in compartments 1-5.
+  final List<int> levels;
+
+  /// Ratings given to this note's cards today.
+  final int reviewedToday;
+
+  /// Cards of this deck the student keeps forgetting.
+  final int hard;
+
+  /// The deck of cards made without a note.
+  bool get free => noteId == freeDeckId;
+
+  /// Its cards in compartment 5, as a share of all.
+  double get learnedShare => total == 0 ? 0 : levels[4] / total;
+
+  /// All of today's cards of this note are reviewed.
+  bool get doneToday => due == 0 && reviewedToday > 0;
 }
 
 class ReviewBox {
@@ -566,7 +830,11 @@ class ReviewBox {
     this.forecast = const [0, 0, 0, 0, 0, 0, 0],
     this.spread = 0,
     this.spreadDays = 0,
+    this.hard = 0,
   });
+
+  /// Cards the student keeps forgetting (see [ReviewItem.hard]).
+  final int hard;
 
   /// Leftover cards spread today, and over how many days (today included).
   final int spread;
@@ -609,10 +877,21 @@ class ReviewBox {
       ],
       spread: _int(j['spread']),
       spreadDays: _int(j['spreadDays']),
+      hard: _int(j['hard']),
       notes: [
         for (final n in (j['notes'] as List? ?? const []))
           if (n is Map<String, dynamic>)
-            ReviewBoxNote(noteId: n['noteID'] as String, title: n['title'] as String? ?? '', total: _int(n['total']), due: _int(n['due'])),
+            ReviewBoxNote(
+              noteId: n['noteID'] as String,
+              title: n['title'] as String? ?? '',
+              total: _int(n['total']),
+              due: _int(n['due']),
+              subject: n['subject'] as String? ?? '',
+              cover: _text(n['cover']),
+              levels: [for (var i = 0; i < 5; i++) i < (n['levels'] as List? ?? const []).length ? _int((n['levels'] as List)[i]) : 0],
+              reviewedToday: _int(n['reviewedToday']),
+              hard: _int(n['hard']),
+            ),
       ],
     );
   }

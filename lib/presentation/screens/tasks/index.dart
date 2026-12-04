@@ -52,6 +52,91 @@ class TasksScreen extends StatefulWidget {
   State<TasksScreen> createState() => _TasksScreenState();
 }
 
+/// A soft orange ring that breathes around the play button while [show].
+/// Drawn outside the button, so the row keeps its size.
+class _PlayHintRing extends StatefulWidget {
+  const _PlayHintRing({required this.show, required this.child});
+
+  final bool show;
+  final Widget child;
+
+  @override
+  State<_PlayHintRing> createState() => _PlayHintRingState();
+}
+
+class _PlayHintRingState extends State<_PlayHintRing>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_PlayHintRing old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  void _sync() {
+    final animate = widget.show && !(WidgetsBinding.instance
+            .platformDispatcher.accessibilityFeatures.disableAnimations);
+    if (animate && !_pulse.isAnimating) {
+      _pulse.repeat(reverse: true);
+    } else if (!animate) {
+      _pulse.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.show) return widget.child;
+    return Stack(
+      clipBehavior: Clip.none,
+      alignment: Alignment.center,
+      children: [
+        AnimatedBuilder(
+          animation: _pulse,
+          builder: (context, _) {
+            final t = Curves.easeInOut.transform(_pulse.value);
+            return Positioned(
+              left: -6 - 3 * t,
+              right: -6 - 3 * t,
+              top: -6 - 3 * t,
+              bottom: -6 - 3 * t,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  key: const ValueKey('play-hint-ring'),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: AppColors.primary
+                          .withValues(alpha: 0.75 - 0.35 * t),
+                      width: 2.5,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+        widget.child,
+      ],
+    );
+  }
+}
+
 /// Fades and slides a just-added row into place, once.
 class _AppearIn extends StatelessWidget {
   const _AppearIn({
@@ -110,6 +195,10 @@ class _TasksScreenState extends State<TasksScreen>
 
   /// Tasks created a moment ago; their rows animate in once.
   final Set<String> _justAddedIds = {};
+
+  /// A new student's first timed task: its play button is pointed at until
+  /// they tap it. Never started for them.
+  String? _playHintTaskId;
 
   /// Ticks whenever the day's checklists change, so their popup follows.
   final ValueNotifier<int> _dayChecklistsChanged = ValueNotifier(0);
@@ -504,6 +593,9 @@ class _TasksScreenState extends State<TasksScreen>
     var sheetOpen = true;
     // A weekly task lands on several days; the views reload once it is in.
     var addedWeekly = false;
+    // A new student's first task gets the short sheet (timed only).
+    final firstTask =
+        timed && !_isWeekMode && OnboardingStore.instance.showTaskHint;
     // The start-up load needs a signed-in user and may have failed; the
     // sheet reads the tags whenever it needs them, so they can land late.
     GlobalData.instance.refreshParentTags();
@@ -512,6 +604,7 @@ class _TasksScreenState extends State<TasksScreen>
       initialDay: day,
       today: _today,
       initialTimed: timed,
+      firstTask: firstTask,
       suggestTags: _tagSuggestions.suggestTags,
       tagCatalog: () => GlobalData.instance.tagCatalog,
       onSubmit: (draft) async {
@@ -536,7 +629,16 @@ class _TasksScreenState extends State<TasksScreen>
       onMoreOptions: _openFullAddForm,
     );
     sheetOpen = false;
-    if (mounted && created.isNotEmpty) _showCreated(created);
+    if (mounted && created.isNotEmpty) {
+      if (firstTask) {
+        final first = created.first;
+        if (isTimedTask(first) && first['id'] is String) {
+          _playHintTaskId = first['id'] as String;
+        }
+        showReToast(context, 'اولین تسکت ساخته شد', ReToastType.success);
+      }
+      _showCreated(created);
+    }
     if (mounted && addedWeekly) await _reloadActiveView();
   }
 
@@ -792,6 +894,7 @@ $kTaskFields
     final id = task['id'] as String?;
     if (id == null) return;
     if (_timedTaskStatus(task) == 'done') return;
+    if (_playHintTaskId == id) setState(() => _playHintTaskId = null);
 
     if (_timer.isRunningTask(id)) {
       await _timer.pause();
@@ -1041,17 +1144,20 @@ $kTaskFields
                           // exactly that; the full timer is in the details.
                           onTap: () => _toggleTimedTaskTimer(index),
                           behavior: HitTestBehavior.opaque,
-                          child: Container(
-                            width: 32,
-                            height: 32,
-                            decoration: BoxDecoration(
-                              color: color,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              _timedTaskIcon(status),
-                              color: AppColors.white,
-                              size: status == 'done' ? 17 : 21,
+                          child: _PlayHintRing(
+                            show: task['id'] == _playHintTaskId,
+                            child: Container(
+                              width: 32,
+                              height: 32,
+                              decoration: BoxDecoration(
+                                color: color,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                _timedTaskIcon(status),
+                                color: AppColors.white,
+                                size: status == 'done' ? 17 : 21,
+                              ),
                             ),
                           ),
                         ),
@@ -1123,7 +1229,7 @@ $kTaskFields
             final task = _timedTasks[index];
             final rowHeight = _timedTaskRowHeight(task);
             final id = task['id'] as String?;
-            return _AppearIn(
+            final row = _AppearIn(
               key: ValueKey('timed-row-$id'),
               animate: id != null && _justAddedIds.contains(id),
               onDone: () => _justAddedIds.remove(id),
@@ -1148,6 +1254,25 @@ $kTaskFields
                   ],
                 ),
               ),
+            );
+            if (id == null || id != _playHintTaskId) return row;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                row,
+                Padding(
+                  padding: const EdgeInsets.only(top: 6, bottom: 8),
+                  child: OnboardingHint(
+                    key: const ValueKey('onboarding-play-hint'),
+                    text: 'حالا بزن تا تایمرش شروع شه',
+                    arrowAlignment: Alignment.centerRight,
+                    // Under the play button: the marker (42), the gap (4),
+                    // the card's padding (16) and half the button (16).
+                    arrowInset: 78,
+                    onTap: () => setState(() => _playHintTaskId = null),
+                  ),
+                ),
+              ],
             );
           },
         ),

@@ -46,7 +46,7 @@ class _FakeOwn implements OwnNotesRepository {
   }
 
   @override
-  Future<void> save(OwnNote note, {List<String> reset = const []}) async {
+  Future<void> save(OwnNote note, {List<String> reset = const [], List<String> unbox = const []}) async {
     saved.add(note);
     final i = notes.indexWhere((n) => n.id == note.id);
     notes[i] = note;

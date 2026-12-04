@@ -105,6 +105,10 @@ List<InlineSpan> kitSpans(String text, TextStyle base) {
 class KitTextController extends TextEditingController {
   KitTextController({super.text});
 
+  /// Called after [toggle] changes the text: changing [value] from code
+  /// doesn't call the field's onChanged, so the block would never get it.
+  VoidCallback? onEdited;
+
   @override
   TextSpan buildTextSpan({required BuildContext context, TextStyle? style, required bool withComposing}) {
     final base = style ?? Kit.style();
@@ -149,6 +153,7 @@ class KitTextController extends TextEditingController {
           text: '${s.textBefore(text)}$mark$mark${s.textAfter(text)}',
           selection: TextSelection.collapsed(offset: s.baseOffset + mark.length),
         );
+        onEdited?.call();
         return;
       }
       s = TextSelection(baseOffset: word.start, extentOffset: word.end);
@@ -166,6 +171,7 @@ class KitTextController extends TextEditingController {
         selection: TextSelection(baseOffset: s.start + mark.length, extentOffset: s.end + mark.length),
       );
     }
+    onEdited?.call();
   }
 }
 
@@ -249,7 +255,7 @@ class _BrushPainter extends CustomPainter {
   bool shouldRepaint(_BrushPainter old) => old.color != color;
 }
 
-/// The title with the pink squiggle and sparkle under it.
+/// The title with the pink squiggle under it.
 class KitTitle extends StatelessWidget {
   const KitTitle({super.key, required this.child});
 
@@ -258,11 +264,7 @@ class KitTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Row(children: [
-        Expanded(child: child),
-        const SizedBox(width: 8),
-        const Icon(Icons.auto_awesome_outlined, size: 26, color: Kit.ink),
-      ]),
+      child,
       const SizedBox(height: 4),
       Align(alignment: AlignmentDirectional.centerStart, child: CustomPaint(size: const Size(120, 12), painter: _SquigglePainter())),
     ]);

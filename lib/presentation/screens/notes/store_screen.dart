@@ -6,6 +6,8 @@ import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/presentation/screens/notes/note_detail_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
+import 'package:simo_learn/presentation/screens/notes/own/own_kit.dart';
+import 'package:simo_learn/presentation/screens/notes/package_screens.dart';
 import 'package:simo_learn/presentation/screens/notes/pastel_cover.dart';
 import 'package:simo_learn/presentation/widgets/re_dots_loader.dart';
 import 'package:simo_learn/utils/_utils.dart';
@@ -25,6 +27,7 @@ class _StoreScreenState extends State<StoreScreen> {
   Timer? _debounce;
   List<StoreNote>? _notes;
   List<StoreNote> _newest = const [];
+  List<StoreNote> _packages = const [];
   List<String> _subjects = const [];
   // null = all notes, '' = exam sets, else a subject
   String? _filter;
@@ -55,19 +58,29 @@ class _StoreScreenState extends State<StoreScreen> {
     final request = ++_request;
     setState(() => _failed = false);
     final search = _search.text.trim().isEmpty ? null : _search.text.trim();
+    final subject = _filter == null || _filter!.isEmpty ? null : _filter;
     try {
-      final notes = await repo.store(
-        subject: _filter == null || _filter!.isEmpty ? null : _filter,
-        search: search,
-        exams: _filter == '',
-      );
+      final (notes, packages) = await (
+        repo.store(subject: subject, search: search, exams: _filter == ''),
+        _filter == '' ? Future.value(const <StoreNote>[]) : _packagesOf(subject, search),
+      ).wait;
       if (!mounted || request != _request) return;
       setState(() {
         _notes = notes;
+        _packages = packages;
         if (_filter == null && search == null) _newest = notes.where((n) => !n.owned).take(3).toList();
       });
     } catch (_) {
       if (mounted && request == _request) setState(() => _failed = true);
+    }
+  }
+
+  /// Packages never stop the store from showing: on any error there are none.
+  Future<List<StoreNote>> _packagesOf(String? subject, String? search) async {
+    try {
+      return await NotesStore.instance.repository!.packages(subject: subject, search: search);
+    } catch (_) {
+      return const [];
     }
   }
 
@@ -160,6 +173,11 @@ class _StoreScreenState extends State<StoreScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
+                if (!_failed && notes != null && _packages.isNotEmpty) ...[
+                  const Padding(padding: EdgeInsets.fromLTRB(4, 0, 4, 10), child: NText('بسته‌ها', size: 18, weight: 1000, maxLines: 1)),
+                  for (final p in _packages) ...[_PackageTile(package: p, onTap: () => _open(p)), const SizedBox(height: 12)],
+                  const Padding(padding: EdgeInsets.fromLTRB(4, 8, 4, 10), child: NText('جزوه و آزمون', size: 18, weight: 1000, maxLines: 1)),
+                ],
                 if (_failed)
                   NMessage(title: 'جزوه‌ها باز نشد', body: 'اینترنتت رو چک کن.', action: 'دوباره امتحان کن', onAction: load)
                 else if (notes == null)
@@ -325,6 +343,55 @@ class StoreNoteTile extends StatelessWidget {
               ]),
             ]),
           ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// A package in the store: a wide pastel card with what it holds.
+class _PackageTile extends StatelessWidget {
+  const _PackageTile({required this.package, required this.onTap});
+
+  final StoreNote package;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = package.package;
+    final separate = t?.separateToman ?? 0;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+        decoration: BoxDecoration(color: Kit.blue, borderRadius: BorderRadius.circular(28)),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const NPill('بسته', background: Colors.white, color: Kit.blueInk),
+              const SizedBox(height: 8),
+              NText(package.title, size: 16, weight: 1000, maxLines: 2, height: 1.5),
+              if (package.author != null) NText(package.author!.displayName, size: 11.5, weight: 600, color: Kit.muted, maxLines: 1),
+              if (t != null) ...[
+                const SizedBox(height: 6),
+                NText(packageChips(t).join('، '), size: 12, weight: 700, color: Kit.blueInk, maxLines: 2, height: 1.7),
+              ],
+              const SizedBox(height: 10),
+              Row(children: [
+                if (package.owned)
+                  const NPill('خریدی', background: kRightSoft, color: kRightInk, icon: SolarIconsBold.checkCircle)
+                else ...[
+                  NText(package.isFree ? 'رایگان' : faNum(package.priceToman), size: 16, weight: 1000, maxLines: 1),
+                  if (separate > package.priceToman && !package.isFree) ...[
+                    const SizedBox(width: 8),
+                    NText('جدا جدا ${faNum(separate)}', size: 11.5, weight: 600, color: Kit.muted, maxLines: 1),
+                  ],
+                ],
+              ]),
+            ]),
+          ),
+          const SizedBox(width: 10),
+          BookCover(cover: package.coverUrl, title: package.title, subject: package.subject, width: 78),
         ]),
       ),
     );

@@ -40,12 +40,13 @@ class OwnBlockView extends StatefulWidget {
     this.isLead = false,
     this.onChanged,
     this.onFieldFocus,
+    this.onFieldBlur,
+    this.onLeave,
+    this.selected = false,
     this.onPaste,
     this.onShortcut,
+    this.onSlash,
     this.onPickImage,
-    this.picking = false,
-    this.picked = const {},
-    this.onPickWord,
     this.autofocus = false,
   });
 
@@ -59,19 +60,29 @@ class OwnBlockView extends StatefulWidget {
 
   /// A field got focus (or lost it, with null): the screen shows the text
   /// tools for it and marks the block selected.
-  final void Function(KitTextController? controller)? onFieldFocus;
+  final void Function(KitTextController controller)? onFieldFocus;
+
+  /// A field lost focus.
+  final void Function(KitTextController controller)? onFieldBlur;
+
+  /// Focus left the block altogether (not just moved from one of its fields
+  /// to another): the time to update its cards.
+  final VoidCallback? onLeave;
+
+  /// The block being worked on: only then do its small tools (remove an
+  /// item, add a row) show.
+  final bool selected;
 
   /// Text with several lines was pasted into this block.
   final void Function(String text)? onPaste;
 
   /// «- » or «۱. » typed at the start of a text block.
   final void Function(OwnBlockType type)? onShortcut;
-  final VoidCallback? onPickImage;
 
-  /// Choosing words to hide: words show as chips to tap.
-  final bool picking;
-  final Set<String> picked;
-  final void Function(String word)? onPickWord;
+  /// An empty text block whose text starts with «/»: what comes after it
+  /// (to filter the block types), or null once it doesn't.
+  final void Function(String? query)? onSlash;
+  final VoidCallback? onPickImage;
 
   /// A block just added: its first field opens with the keyboard.
   final bool autofocus;
@@ -114,11 +125,16 @@ class _OwnBlockViewState extends State<OwnBlockView> {
   FocusNode _n(String key) => _nodes.putIfAbsent(key, () {
         final node = FocusNode();
         node.addListener(() {
+          final c = _controllers[key];
           if (node.hasFocus) {
-            widget.onFieldFocus?.call(_controllers[key]);
-          } else {
-            widget.onFieldFocus?.call(null);
+            if (c != null) widget.onFieldFocus?.call(c);
+            return;
           }
+          if (c != null) widget.onFieldBlur?.call(c);
+          // Moving to another field of the same block isn't leaving it.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && !_nodes.values.any((n) => n.hasFocus)) widget.onLeave?.call();
+          });
         });
         return node;
       });
@@ -139,6 +155,10 @@ class _OwnBlockViewState extends State<OwnBlockView> {
     bool shortcuts = false,
   }) {
     final controller = _c(key, value);
+    controller.onEdited = () {
+      set(controller.text);
+      widget.onChanged?.call();
+    };
     return TextField(
       controller: controller,
       focusNode: _n(key),
@@ -152,7 +172,9 @@ class _OwnBlockViewState extends State<OwnBlockView> {
       keyboardType: multi ? TextInputType.multiline : TextInputType.text,
       textInputAction: action ?? (multi ? TextInputAction.newline : TextInputAction.next),
       onSubmitted: onSubmit == null ? null : (_) => onSubmit(),
-      cursorColor: AppColors.secondary,
+      cursorColor: AppColors.primary,
+      // The line being typed stays above the tools bar on the keyboard.
+      scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 110),
       inputFormatters: [
         _PasteSplitter((text) => widget.onPaste?.call(text)),
       ],
@@ -175,6 +197,14 @@ class _OwnBlockViewState extends State<OwnBlockView> {
             widget.onShortcut!(OwnBlockType.steps);
             return;
           }
+          if (v == '# ') {
+            widget.onShortcut!(OwnBlockType.h2);
+            return;
+          }
+        }
+        if (shortcuts && widget.onSlash != null) {
+          final slash = !v.contains('\n') && v.length <= 16 && (v.startsWith('/') || v.startsWith('／'));
+          widget.onSlash!(slash ? v.substring(1).trim() : null);
         }
         set(v);
         widget.onChanged?.call();
@@ -185,31 +215,10 @@ class _OwnBlockViewState extends State<OwnBlockView> {
   /// Read mode, or a field while editing.
   Widget _text(String key, String value, ValueChanged<String> set,
       {required TextStyle style, String hint = '', TextAlign align = TextAlign.right, bool shortcuts = false}) {
-    if (widget.picking) return _pickable(value, style);
     if (!widget.editing) {
       return Text.rich(TextSpan(children: kitSpans(value, style)), textAlign: align, textDirection: TextDirection.rtl);
     }
     return _field(key, value, set, style: style, hint: hint, align: align, shortcuts: shortcuts);
-  }
-
-  /// Words as chips to tap, for choosing blanks.
-  Widget _pickable(String value, TextStyle style) {
-    final words = value.replaceAll('**', '').replaceAll('==', '').split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
-    return Wrap(spacing: 4, runSpacing: 6, children: [
-      for (final w in words)
-        GestureDetector(
-          onTap: () => widget.onPickWord?.call(w),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            decoration: BoxDecoration(
-              color: widget.picked.contains(w) ? const Color(0xFFCFD8FF) : Colors.transparent,
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: widget.picked.contains(w) ? AppColors.secondary : Colors.transparent, width: 2),
-            ),
-            child: Text(w, style: style.copyWith(height: 1.7)),
-          ),
-        ),
-    ]);
   }
 
   Widget _items({required Widget Function(int i) marker, TextStyle? style}) {
@@ -225,7 +234,7 @@ class _OwnBlockViewState extends State<OwnBlockView> {
             marker(i),
             const SizedBox(width: 10),
             Expanded(
-              child: widget.editing && !widget.picking
+              child: widget.editing
                   ? _field(
                       'item$i',
                       shown[i],
@@ -242,7 +251,7 @@ class _OwnBlockViewState extends State<OwnBlockView> {
                     )
                   : Text.rich(TextSpan(children: kitSpans(shown[i], st)), textDirection: TextDirection.rtl),
             ),
-            if (widget.editing && !widget.picking && b.items.length > 1)
+            if (widget.editing && widget.selected && b.items.length > 1)
               Semantics(
                 button: true,
                 label: 'پاک کردن این مورد',
@@ -250,8 +259,15 @@ class _OwnBlockViewState extends State<OwnBlockView> {
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () {
+                    // Fields are kept by position: let them all refill.
+                    FocusManager.instance.primaryFocus?.unfocus();
                     setState(() => b.items.removeAt(i));
-                    _controllers.clear();
+                    final old = [for (final k in _controllers.keys.where((k) => k.startsWith('item')).toList()) _controllers.remove(k)!];
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      for (final c in old) {
+                        c.dispose();
+                      }
+                    });
                     widget.onChanged?.call();
                   },
                   // A 44 point target around a small, quiet glyph.
@@ -260,7 +276,7 @@ class _OwnBlockViewState extends State<OwnBlockView> {
               ),
           ]),
         ),
-      if (widget.editing && !widget.picking)
+      if (widget.editing && widget.selected)
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: TextButton.icon(
@@ -297,9 +313,7 @@ class _OwnBlockViewState extends State<OwnBlockView> {
         return KitBox(
           label: b.label.isEmpty ? Kit.defaultLabel(b.type) : b.label,
           labelFill: Kit.lilac,
-          child: widget.picking
-              ? _pickable('${b.term} یعنی ${b.text}', Kit.style())
-              : edit
+          child: edit
                   ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       _field('term', b.term, (v) => b.term = v, style: termStyle, hint: OwnExamples.term, multi: false),
                       _field('text', b.text, (v) => b.text = v, style: Kit.style(), hint: OwnExamples.text(b.type)),
@@ -428,7 +442,7 @@ class _OwnBlockViewState extends State<OwnBlockView> {
               ),
           ],
         ),
-        if (widget.editing)
+        if (widget.editing && widget.selected)
           Row(children: [
             TextButton.icon(
               onPressed: () {
