@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:simo_learn/data/graphql/graphql_endpoints.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
+import 'package:simo_learn/features/notes/note_media.dart';
 import 'package:simo_learn/features/notes/notes_cache.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
 
@@ -514,6 +515,12 @@ class OwnNotesRepository {
   /// Uploads a picture (a picture block, a picture card or a cover) and
   /// returns its key and address.
   Future<({String key, String url})> uploadImage(Uint8List bytes) async {
+    // Small and JPEG before it goes (see note_media.dart).
+    try {
+      bytes = await prepareNoteImage(bytes);
+    } on NoteImageException catch (e) {
+      throw OwnNoteException(e.message);
+    }
     final endpoint = Uri.parse(GraphQLEndpoints.http).replace(path: '/uploads/notes/own/image');
     for (var attempt = 0; attempt < 2; attempt++) {
       final token = await _graphql.ensureValidAccessToken(forceRefresh: attempt > 0);
@@ -538,7 +545,7 @@ class OwnNotesRepository {
       if (response.statusCode == 200 && data is Map && data['key'] is String) {
         return (key: data['key'] as String, url: data['url'] as String? ?? '');
       }
-      throw OwnNoteException(response.statusCode == 413 ? 'عکس بیشتر از ۶ مگابایته.' : 'عکس ذخیره نشد. دوباره امتحان کن.');
+      throw OwnNoteException(response.statusCode == 413 ? 'این عکس خیلی بزرگه. یه عکس دیگه امتحان کن.' : 'عکس ذخیره نشد. دوباره امتحان کن.');
     }
     throw const OwnNoteException('لطفاً دوباره وارد حسابت شو.');
   }

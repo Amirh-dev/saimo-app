@@ -10,6 +10,7 @@ import 'package:simo_learn/features/notes/notes_cache.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/features/notes/own_card_formats.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
+import 'package:simo_learn/features/notes/own_quiz.dart';
 import 'package:simo_learn/presentation/screens/goals/goal_widgets.dart' show Pressable;
 import 'package:simo_learn/presentation/screens/notes/notes_tab.dart' show openReview;
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
@@ -26,7 +27,7 @@ List<OwnBlock> starterBlocks() => [OwnBlock(type: OwnBlockType.p)];
 /// A student's own note: «جزوه» to read and write it block by block, and
 /// «فلش‌کارت‌ها» for the cards made from its blocks.
 class OwnNoteScreen extends StatefulWidget {
-  const OwnNoteScreen({super.key, required this.noteId, this.startEditing = false, this.initial, this.listed});
+  const OwnNoteScreen({super.key, required this.noteId, this.startEditing = false, this.initial, this.listed, this.jumpTo});
 
   final String noteId;
   final bool startEditing;
@@ -37,6 +38,9 @@ class OwnNoteScreen extends StatefulWidget {
   /// The shelf's entry (no blocks): when it was saved tells whether the copy
   /// kept on the phone is current, so it opens without asking the server.
   final OwnNote? listed;
+
+  /// A block to open the note at (from search), blinking for a moment.
+  final String? jumpTo;
 
   @override
   State<OwnNoteScreen> createState() => _OwnNoteScreenState();
@@ -103,6 +107,11 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
   Map<String, OwnCardState>? _states;
   int _filter = 0;
 
+  /// «خودت رو بسنج»: the covered parts while it's on (null when off), and
+  /// where each one is.
+  List<QuizItem>? _quiz;
+  final Map<String, QuizMark> _quizMarks = {};
+
   @override
   void initState() {
     super.initState();
@@ -113,6 +122,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
       _note = given;
       _title.text = given.title;
       _snapNow();
+      _maybeJump();
     } else {
       _load();
     }
@@ -176,6 +186,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
         _title.text = kept.title;
       });
       _snapNow();
+      _maybeJump();
     }
     // Changes made on this phone that never reached the server win: send them.
     if (kept != null && OwnNotesRepository.hasDraft(widget.noteId)) {
@@ -194,6 +205,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
         _title.text = n.title;
       });
       _snapNow();
+      _maybeJump();
     } catch (error) {
       NotesStore.instance.reportResult(error);
       if (mounted && _note == null) setState(() => _failed = true);
@@ -342,10 +354,39 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
 
   GlobalKey _keyFor(String id) => _keys.putIfAbsent(id, GlobalKey.new);
 
-  void _jumpTo(String id) {
+  void _jumpTo(String id) => WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBlock(id, 0));
+
+  /// The list builds blocks only near the screen: a block far away is found
+  /// by going through the note from the top a screen at a time.
+  void _scrollToBlock(String id, int tries) {
+    if (!mounted) return;
+    final ctx = _keys[id]?.currentContext;
+    if (ctx != null) {
+      Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 350), alignment: 0.2, curve: Curves.easeOutCubic);
+      return;
+    }
+    if (tries > 60 || !_scroll.hasClients) return;
+    final p = _scroll.position;
+    if (tries == 0) {
+      _scroll.jumpTo(0);
+    } else {
+      if (p.pixels >= p.maxScrollExtent) return;
+      _scroll.jumpTo(math.min(p.maxScrollExtent, p.pixels + p.viewportDimension * 0.8));
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBlock(id, tries + 1));
+  }
+
+  bool _jumped = false;
+
+  /// Opened from search: show the block once the note is there.
+  void _maybeJump() {
+    final id = widget.jumpTo;
+    if (id == null || _jumped || _note == null) return;
+    final b = _blocks.where((b) => b.id == id).firstOrNull;
+    if (b == null) return;
+    _jumped = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final ctx = _keys[id]?.currentContext;
-      if (ctx != null) Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 350), alignment: 0.2, curve: Curves.easeOutCubic);
+      if (mounted) _openBlock(b);
     });
   }
 
@@ -756,6 +797,91 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     _changed();
   }
 
+  // ---------------------------------------------------------------- quiz
+
+  void _startQuiz() {
+    final items = quizItems(_blocks);
+    if (items.isEmpty) return;
+    HapticFeedback.mediumImpact();
+    setState(() {
+      _quiz = items;
+      _quizMarks.clear();
+      _selected = null;
+    });
+  }
+
+  void _leaveQuiz() => setState(() {
+        _quiz = null;
+        _quizMarks.clear();
+      });
+
+  /// «تموم شد»: how it went, and cards from what wasn't remembered.
+  Future<void> _endQuiz() async {
+    final items = _quiz;
+    if (items == null) return;
+    final answered = items.where((q) => _quizMarks[q.id] == QuizMark.remembered || _quizMarks[q.id] == QuizMark.forgot).toList();
+    if (answered.isEmpty) {
+      _leaveQuiz();
+      return;
+    }
+    final forgot = answered.where((q) => _quizMarks[q.id] == QuizMark.forgot).toList();
+    OwnBlock? blockOf(QuizItem q) => _blocks.where((b) => b.id == q.blockId).firstOrNull;
+    final picked = await showQuizResultSheet(
+      context,
+      remembered: answered.length - forgot.length,
+      answered: answered.length,
+      forgot: [
+        for (final q in forgot)
+          if (blockOf(q) case final b?) (id: q.id, title: quizItemTitle(q, b, heading: _heading(b)), kind: quizItemKind(q)),
+      ],
+    );
+    if (!mounted || picked == null) return;
+    _leaveQuiz();
+    if (picked.isEmpty) return;
+    var made = 0;
+    setState(() {
+      for (final q in forgot.where((q) => picked.contains(q.id))) {
+        final b = blockOf(q);
+        if (b == null) continue;
+        final before = b.cards.length;
+        b.cards = withQuizCards(b, quizCards(q, b, heading: _heading(b)));
+        made += b.cards.length - before;
+      }
+    });
+    HapticFeedback.mediumImpact();
+    _changed();
+    showReToast(
+        context,
+        made == 0
+            ? 'کارتشون از قبل تو جعبه بود.'
+            : made == 1
+                ? 'کارتش رفت تو جعبه.'
+                : '${faNum(made)} کارت رفت تو جعبه.',
+        ReToastType.success);
+  }
+
+  Widget _quizProgress() {
+    final total = _quiz!.length;
+    final done = _quiz!.where((q) => _quizMarks[q.id] == QuizMark.remembered || _quizMarks[q.id] == QuizMark.forgot).length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+      child: Row(children: [
+        NText('${faNum(done)} از ${faNum(total)}', size: 12.5, weight: 900, maxLines: 1),
+        const SizedBox(width: 10),
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(9),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: total == 0 ? 0 : done / total),
+              duration: const Duration(milliseconds: 250),
+              builder: (_, v, __) => LinearProgressIndicator(value: v, minHeight: 8, backgroundColor: const Color(0xFFE9E9EF), color: AppColors.black1),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+
   // ---------------------------------------------------------------- build
 
   @override
@@ -785,7 +911,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
                         Positioned.fill(
                           child: Column(children: [
                             _top(note),
-                            _segment(note),
+                            if (_quiz != null) _quizProgress() else _segment(note),
                             Expanded(child: _tab == 0 ? _noteTab(note) : _cardsTab(note)),
                           ]),
                         ),
@@ -821,7 +947,29 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
             ),
           ]),
         ),
-        if (!_editing && _tab == 0)
+        if (_quiz != null)
+          Semantics(
+            button: true,
+            container: true,
+            child: Pressable(
+              onTap: _leaveQuiz,
+              child: Container(
+                height: 44,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(100),
+                  border: Border.all(color: const Color(0xFFDDDDE6), width: 1.5),
+                ),
+                child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.close_rounded, size: 17, color: AppColors.black1),
+                  SizedBox(width: 6),
+                  NText('بیرون', size: 13, weight: 900, maxLines: 1),
+                ]),
+              ),
+            ),
+          )
+        else if (!_editing && _tab == 0)
           Semantics(
             button: true,
             container: true,
@@ -1078,6 +1226,9 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
         if (_slashFor == b.id) setState(() => _slashFor = null);
         _blockEdited(b);
       },
+      quiz: _quiz == null ? null : [for (final q in _quiz!.where((q) => q.blockId == b.id)) (q, _quizMarks[q.id] ?? QuizMark.hidden)],
+      onQuizTap: (id) => setState(() => _quizMarks[id] = QuizMark.open),
+      onQuizAnswer: (id, remembered) => setState(() => _quizMarks[id] = remembered ? QuizMark.remembered : QuizMark.forgot),
       onPaste: (text) => _pasted(b, text),
       onShortcut: (t) => _replaceWith(b, t),
       onSlash: b.type == OwnBlockType.p ? (q) => _slash(b, q) : null,
@@ -1095,7 +1246,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         // Reading: the card button sits above the block, on the left, never
         // over its text. Cards are only made while reading.
-        if (!_editing && _cardable(b) && !b.isEmpty) ...[
+        if (!_editing && _quiz == null && _cardable(b) && !b.isEmpty) ...[
           Align(
             alignment: AlignmentDirectional.centerEnd,
             child: _CardToggle(count: b.cards.length, onTap: () => _toggleCards(b), onLongPress: () => _makeCards(b)),
@@ -1181,7 +1332,21 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
       ];
     }
     // Reading: «ویرایش» is in the top bar, where «تموم شد» shows later.
-    if (!_editing) return const [];
+    // The bottom has «خودت رو بسنج», or its «تموم شد» while it's on.
+    if (!_editing) {
+      final on = _quiz != null;
+      if (!on && quizItems(_blocks).isEmpty) return const [];
+      return [
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 28,
+          child: Center(
+            child: _QuizButton(on: on, onTap: on ? _endQuiz : _startQuiz),
+          ),
+        ),
+      ];
+    }
     final field = _field;
     if (field != null) {
       // Writing: formatting | type | close the keyboard. Cards are made
@@ -1884,6 +2049,41 @@ class _RowIcon extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: SizedBox(width: 40, height: 44, child: Icon(icon, size: 18, color: color)),
+      ),
+    );
+  }
+}
+
+/// «خودت رو بسنج» at the bottom while reading (white: not the screen's main
+/// action), and «تموم شد» while it's on.
+class _QuizButton extends StatelessWidget {
+  const _QuizButton({required this.on, required this.onTap});
+
+  final bool on;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = on ? Colors.white : AppColors.black1;
+    return Semantics(
+      button: true,
+      child: Pressable(
+        onTap: onTap,
+        child: Container(
+          height: 50,
+          padding: const EdgeInsetsDirectional.fromSTEB(18, 0, 20, 0),
+          decoration: BoxDecoration(
+            color: on ? AppColors.black1 : Colors.white,
+            borderRadius: BorderRadius.circular(100),
+            border: Border.all(color: on ? AppColors.black1 : const Color(0xFFDADDE3), width: 1.5),
+            boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 18, offset: Offset(0, 6))],
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(on ? Icons.flag_outlined : Icons.visibility_off_outlined, size: 20, color: ink),
+            const SizedBox(width: 8),
+            NText(on ? 'تموم شد' : 'خودت رو بسنج', size: 14.5, weight: 900, color: ink, maxLines: 1),
+          ]),
+        ),
       ),
     );
   }

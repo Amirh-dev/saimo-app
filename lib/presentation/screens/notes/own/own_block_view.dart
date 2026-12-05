@@ -2,6 +2,7 @@ import 'package:simo_learn/presentation/widgets/net_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
+import 'package:simo_learn/features/notes/own_quiz.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_kit.dart';
 import 'package:simo_learn/utils/_utils.dart';
@@ -48,6 +49,9 @@ class OwnBlockView extends StatefulWidget {
     this.onSlash,
     this.onPickImage,
     this.autofocus = false,
+    this.quiz,
+    this.onQuizTap,
+    this.onQuizAnswer,
   });
 
   final OwnBlock block;
@@ -86,6 +90,15 @@ class OwnBlockView extends StatefulWidget {
 
   /// A block just added: its first field opens with the keyboard.
   final bool autofocus;
+
+  /// «خودت رو بسنج» is on: this block's covered parts and where each one is.
+  final List<(QuizItem, QuizMark)>? quiz;
+
+  /// A covered part was tapped open.
+  final ValueChanged<String>? onQuizTap;
+
+  /// The student said whether they remembered an opened part.
+  final void Function(String id, bool remembered)? onQuizAnswer;
 
   @override
   State<OwnBlockView> createState() => _OwnBlockViewState();
@@ -216,7 +229,12 @@ class _OwnBlockViewState extends State<OwnBlockView> {
   Widget _text(String key, String value, ValueChanged<String> set,
       {required TextStyle style, String hint = '', TextAlign align = TextAlign.right, bool shortcuts = false}) {
     if (!widget.editing) {
-      return Text.rich(TextSpan(children: kitSpans(value, style)), textAlign: align, textDirection: TextDirection.rtl);
+      if (key == 'text' && _quizHas(QuizPart.trap)) return _QuizCover(onTap: () => _tapQuiz(QuizPart.trap));
+      if (key == 'text' && b.type == OwnBlockType.key && _quizHas(QuizPart.formula)) {
+        return _QuizCover(height: 48, onTap: () => _tapQuiz(QuizPart.formula));
+      }
+      final spans = key == 'text' && widget.quiz != null ? _quizSpans(value, style) : kitSpans(value, style);
+      return Text.rich(TextSpan(children: spans), textAlign: align, textDirection: TextDirection.rtl);
     }
     return _field(key, value, set, style: style, hint: hint, align: align, shortcuts: shortcuts);
   }
@@ -293,7 +311,61 @@ class _OwnBlockViewState extends State<OwnBlockView> {
   }
 
   @override
-  Widget build(BuildContext context) => _body();
+  Widget build(BuildContext context) {
+    final quiz = widget.quiz;
+    if (quiz == null || widget.editing || quiz.isEmpty) return _body();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _body(),
+      for (final (item, mark) in quiz)
+        if (mark == QuizMark.open)
+          _QuizAsk(
+            phrase: item.part == QuizPart.highlight ? item.phrase : null,
+            onAnswer: (remembered) => widget.onQuizAnswer?.call(item.id, remembered),
+          )
+        else if (mark == QuizMark.forgot)
+          _QuizForgot(phrase: item.part == QuizPart.highlight ? item.phrase : null),
+    ]);
+  }
+
+  // ---------------------------------------------------------------- quiz
+
+  /// The part of kind [part] of this block is still covered.
+  bool _quizHas(QuizPart part) => widget.quiz?.any((q) => q.$1.part == part && q.$2 == QuizMark.hidden) ?? false;
+
+  void _tapQuiz(QuizPart part) {
+    final item = widget.quiz?.where((q) => q.$1.part == part).firstOrNull?.$1;
+    if (item != null) widget.onQuizTap?.call(item.id);
+  }
+
+  /// [kitSpans], with the covered highlights drawn as covers of their size.
+  List<InlineSpan> _quizSpans(String text, TextStyle base) {
+    final marks = {for (final (item, mark) in widget.quiz!) if (item.part == QuizPart.highlight) item.index: (item, mark)};
+    final out = <InlineSpan>[];
+    final re = RegExp(r'\*\*(.+?)\*\*|==(.+?)==');
+    var at = 0;
+    var k = 0;
+    for (final m in re.allMatches(text)) {
+      if (m.start > at) out.add(TextSpan(text: text.substring(at, m.start), style: base));
+      if (m.group(1) != null) {
+        out.add(TextSpan(text: m.group(1), style: base.copyWith(fontVariations: AppFonts.fontVariations(900))));
+      } else {
+        final q = marks[k];
+        if (q != null && q.$2 == QuizMark.hidden) {
+          out.add(WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: _QuizWord(text: m.group(2)!, style: base, onTap: () => widget.onQuizTap?.call(q.$1.id)),
+          ));
+        } else {
+          out.add(TextSpan(
+              text: m.group(2), style: base.copyWith(fontVariations: AppFonts.fontVariations(800), background: Paint()..color = const Color(0xFFFFEFA8))));
+        }
+        k++;
+      }
+      at = m.end;
+    }
+    if (at < text.length) out.add(TextSpan(text: text.substring(at), style: base));
+    return out;
+  }
 
   Widget _body() {
     final edit = widget.editing;
@@ -318,10 +390,16 @@ class _OwnBlockViewState extends State<OwnBlockView> {
                       _field('term', b.term, (v) => b.term = v, style: termStyle, hint: OwnExamples.term, multi: false),
                       _field('text', b.text, (v) => b.text = v, style: Kit.style(), hint: OwnExamples.text(b.type)),
                     ])
-                  : Text.rich(
-                      TextSpan(children: [TextSpan(text: '${b.term} ', style: termStyle), ...kitSpans(b.text, Kit.style())]),
-                      textDirection: TextDirection.rtl,
-                    ),
+                  : _quizHas(QuizPart.meaning)
+                      ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          Text(b.term, style: termStyle, textDirection: TextDirection.rtl),
+                          const SizedBox(height: 6),
+                          _QuizCover(onTap: () => _tapQuiz(QuizPart.meaning)),
+                        ])
+                      : Text.rich(
+                          TextSpan(children: [TextSpan(text: '${b.term} ', style: termStyle), ...kitSpans(b.text, Kit.style())]),
+                          textDirection: TextDirection.rtl,
+                        ),
         );
       case OwnBlockType.key:
         return KitBox(
@@ -525,5 +603,139 @@ class _PasteSplitter extends TextInputFormatter {
     if ('\n'.allMatches(inserted).length < 2) return newValue;
     WidgetsBinding.instance.addPostFrameCallback((_) => onPaste(inserted));
     return oldValue;
+  }
+}
+
+// ---------------------------------------------------------------- quiz pieces
+
+const _coverFill = Color(0xFFE4E6EE);
+const _coverEdge = Color(0xFFCDD1DD);
+const _coverInk = Color(0xFF5F6475);
+
+/// A covered part: tap to see it.
+class _QuizCover extends StatelessWidget {
+  const _QuizCover({required this.onTap, this.height = 42});
+
+  final VoidCallback onTap;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      container: true,
+      label: 'پوشیده؛ بزن تا ببینی',
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: Container(
+          height: height,
+          decoration: BoxDecoration(color: _coverFill, borderRadius: BorderRadius.circular(10), border: Border.all(color: _coverEdge, width: 1.2)),
+          child: const Center(
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.touch_app_outlined, size: 16, color: _coverInk),
+              SizedBox(width: 4),
+              NText('بزن تا ببینی', size: 12.5, weight: 900, color: _coverInk, maxLines: 1),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A covered highlight inside a line, as wide as its words.
+class _QuizWord extends StatelessWidget {
+  const _QuizWord({required this.text, required this.style, required this.onTap});
+
+  final String text;
+  final TextStyle style;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      container: true,
+      label: 'جای خالی؛ بزن تا ببینی',
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 2),
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          decoration: BoxDecoration(color: _coverFill, borderRadius: BorderRadius.circular(7), border: Border.all(color: _coverEdge)),
+          child: Text(text, style: style.copyWith(color: Colors.transparent, height: 1.5), textDirection: TextDirection.rtl),
+        ),
+      ),
+    );
+  }
+}
+
+/// Under an opened part: did you remember it?
+class _QuizAsk extends StatelessWidget {
+  const _QuizAsk({required this.onAnswer, this.phrase});
+
+  final ValueChanged<bool> onAnswer;
+  final String? phrase;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget pill(String label, IconData icon, bool remembered) => Semantics(
+          button: true,
+          child: GestureDetector(
+            onTap: () {
+              HapticFeedback.selectionClick();
+              onAnswer(remembered);
+            },
+            child: Container(
+              height: 40,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(
+                  color: Colors.white, borderRadius: BorderRadius.circular(100), border: Border.all(color: const Color(0xFFDADDE3), width: 1.5)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(icon, size: 16, color: AppColors.black1),
+                const SizedBox(width: 5),
+                NText(label, size: 13, weight: 900, maxLines: 1),
+              ]),
+            ),
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        if (phrase != null) NText('«$phrase»', size: 13, weight: 900, maxLines: 1),
+        pill('یادم بود', Icons.check_rounded, true),
+        pill('یادم نبود', Icons.close_rounded, false),
+      ]),
+    );
+  }
+}
+
+/// Under a part the student didn't remember.
+class _QuizForgot extends StatelessWidget {
+  const _QuizForgot({this.phrase});
+
+  final String? phrase;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(children: [
+        const Icon(Icons.close_rounded, size: 15, color: AppColors.gray),
+        const SizedBox(width: 4),
+        Expanded(
+          child: NText(phrase == null ? 'یادت نبود؛ آخر کار می‌تونی بفرستیش تو جعبه' : '«$phrase» یادت نبود',
+              size: 12, weight: 800, color: AppColors.gray, maxLines: 2),
+        ),
+      ]),
+    );
   }
 }

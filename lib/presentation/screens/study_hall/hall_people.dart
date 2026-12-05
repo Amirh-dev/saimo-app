@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar.dart';
+import 'package:simo_learn/features/study_hall/hall_mochi.dart';
 import 'package:simo_learn/features/study_hall/study_hall_api.dart';
 import 'package:simo_learn/presentation/screens/study_hall/study_hall_screen.dart';
 import 'package:simo_learn/presentation/widgets/re_text.dart';
@@ -10,48 +11,46 @@ import 'package:simo_learn/utils/colors.dart';
 
 const _warmTop = Color(0xFFFFE7B0), _warmBottom = Color(0xFFFFC566);
 
-/// A small card for someone in the hall: their character, first name and
-/// what they studied today. Nothing else about them is shown.
+/// The card of someone in the hall: their character, first name and study.
+/// With a [repository] it adds the week, all study, a locked outfit they
+/// opened and their aquarium; without an answer it keeps to today.
 Future<void> showHallPersonSheet(BuildContext context,
-    {required String name, required HallAvatar avatar, required int todaySeconds, required bool studyingNow, bool isMe = false}) {
+    {required String name,
+    required HallAvatar avatar,
+    required int todaySeconds,
+    required bool studyingNow,
+    bool isMe = false,
+    StudyHallRepository? repository,
+    String? userId,
+    DateTime? dayStartedAt}) {
   return showModalBottomSheet<void>(
     context: context,
+    isScrollControlled: true,
     backgroundColor: Colors.transparent,
     builder: (context) => Directionality(
       textDirection: TextDirection.rtl,
       child: Container(
-        padding: EdgeInsets.fromLTRB(20, 14, 20, 24 + MediaQuery.paddingOf(context).bottom),
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .9),
+        padding: EdgeInsets.fromLTRB(20, 14, 20, 22 + MediaQuery.paddingOf(context).bottom),
         decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(width: 44, height: 5, decoration: BoxDecoration(color: AppColors.gray2, borderRadius: BorderRadius.circular(100))),
             const SizedBox(height: 16),
-            Container(
-              width: 128,
-              height: 128,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(36),
-                gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [_warmTop, _warmBottom]),
-                border: isMe ? Border.all(color: AppColors.primary, width: 3) : null,
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: SvgPicture.string(hallAvatarSvg(avatar, viewBox: '-62 -172 124 150'), alignment: Alignment.bottomCenter),
-            ),
-            const SizedBox(height: 12),
-            ReText(isMe ? '$name (تو)' : name, key: const ValueKey('person-name'), fontSize: 18, fontWeight: 1000, color: AppColors.black1),
-            const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                _Chip(icon: Icons.schedule_rounded, text: 'امروز ${hallClock(todaySeconds)} خونده'),
-                const SizedBox(width: 8),
-                _Chip(
-                  icon: studyingNow ? Icons.circle : Icons.circle_outlined,
-                  iconColor: studyingNow ? AppColors.primary : AppColors.gray,
-                  text: studyingNow ? 'الان داره می‌خونه' : 'الان استراحته',
+            Flexible(
+              child: SingleChildScrollView(
+                child: HallPersonCard(
+                  name: isMe ? '$name (تو)' : name,
+                  avatar: avatar,
+                  todaySeconds: todaySeconds,
+                  studyingNow: studyingNow,
+                  isMe: isMe,
+                  repository: repository,
+                  userId: userId,
+                  dayStartedAt: dayStartedAt,
                 ),
-              ],
+              ),
             ),
           ],
         ),
@@ -60,20 +59,182 @@ Future<void> showHallPersonSheet(BuildContext context,
   );
 }
 
-class _Chip extends StatelessWidget {
-  const _Chip({required this.icon, required this.text, this.iconColor = AppColors.gray});
-  final IconData icon;
-  final String text;
-  final Color iconColor;
+class HallPersonCard extends StatefulWidget {
+  const HallPersonCard(
+      {super.key,
+      required this.name,
+      required this.avatar,
+      required this.todaySeconds,
+      required this.studyingNow,
+      this.isMe = false,
+      this.repository,
+      this.userId,
+      this.dayStartedAt});
+
+  final String name;
+  final HallAvatar avatar;
+  final int todaySeconds;
+  final bool studyingNow;
+  final bool isMe;
+  final StudyHallRepository? repository;
+
+  /// Whose card; null with [isMe] asks for your own.
+  final String? userId;
+  final DateTime? dayStartedAt;
+
+  @override
+  State<HallPersonCard> createState() => _HallPersonCardState();
+}
+
+class _HallPersonCardState extends State<HallPersonCard> {
+  HallProfile? _profile;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final repo = widget.repository;
+    if (repo == null || (widget.userId == null && !widget.isMe)) return;
+    try {
+      final p = await repo.profile(widget.userId);
+      if (mounted) setState(() => _profile = p);
+    } catch (_) {
+      // An older backend, or they left the building: today is enough.
+    }
+  }
+
+  String get _state {
+    if (!widget.studyingNow) return widget.isMe ? 'الان استراحتی' : 'الان استراحته';
+    final now = widget.isMe ? 'داری می‌خونی' : 'الان داره می‌خونه';
+    final s = _profile?.sessionSeconds ?? 0;
+    if (s < 60) return now;
+    return '$now، ${s < 3600 ? '${s ~/ 60} دقیقه' : '${hallClock(s)} ساعت'} پیوسته';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = _profile;
+    final outfit = hallItem(HallSlot.outfit, widget.avatar.look.outfit);
+    final badges = [
+      if (outfit != null && outfit.hours > 0) _Badge(title: 'لباس ${outfit.name}', sub: 'با ${outfit.hours} ساعت باز شده'),
+      if (p != null && p.fishCount > 0) _Badge(title: '${p.fishCount} ماهی در آکواریوم', sub: p.lastFish == null ? '' : 'آخری: ${p.lastFish}'),
+    ];
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Center(child: _bigFace(widget.avatar, me: widget.isMe)),
+        const SizedBox(height: 10),
+        ReText(widget.name, key: const ValueKey('person-name'), fontSize: 19, fontWeight: 1000, color: AppColors.black1, textAlign: TextAlign.center),
+        const SizedBox(height: 2),
+        ReText(_state, fontSize: 12, fontWeight: 900, color: widget.studyingNow ? AppColors.primary : AppColors.gray, textAlign: TextAlign.center),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            _Stat(value: hallClock(widget.todaySeconds), label: 'امروز'),
+            if (p != null) ...[
+              const SizedBox(width: 8),
+              _Stat(value: _hoursText(p.weekSeconds), label: 'ساعت در ۷ روز'),
+              const SizedBox(width: 8),
+              _Stat(value: _hoursText(p.totalSeconds), label: 'ساعت از اول'),
+            ],
+          ],
+        ),
+        if (p != null && p.weekDays.length == 7) ...[const SizedBox(height: 10), _Week(days: p.weekDays, today: widget.dayStartedAt ?? DateTime.now())],
+        if (badges.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Row(children: [
+            for (var i = 0; i < badges.length; i++) ...[if (i > 0) const SizedBox(width: 8), Expanded(child: badges[i])],
+          ]),
+        ],
+        const SizedBox(height: 4),
+      ],
+    );
+  }
+}
+
+/// Whole hours, or h:mm under one.
+String _hoursText(int seconds) => seconds < 3600 ? hallClock(seconds) : '${seconds ~/ 3600}';
+
+class _Stat extends StatelessWidget {
+  const _Stat({super.key, required this.value, required this.label, this.color = AppColors.black1});
+  final String value;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(17)),
+          child: Column(children: [
+            ReText(value, fontSize: 18, fontWeight: 1000, color: color),
+            ReText(label, fontSize: 10.5, fontWeight: 800, color: AppColors.gray),
+          ]),
+        ),
+      );
+}
+
+/// The last seven days as windows: lit when there was study that day.
+class _Week extends StatelessWidget {
+  const _Week({required this.days, required this.today});
+  final List<int> days;
+  final DateTime today;
+
+  /// Monday first, as [DateTime.weekday] counts.
+  static const _letters = ['د', 'س', 'چ', 'پ', 'ج', 'ش', 'ی'];
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(100)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 12, color: iconColor),
-          const SizedBox(width: 6),
-          ReText(text, fontSize: 12, fontWeight: 800, color: AppColors.black1),
+        key: const ValueKey('person-week'),
+        padding: const EdgeInsets.fromLTRB(14, 11, 14, 9),
+        decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(20)),
+        child: Column(children: [
+          Row(children: [
+            const Expanded(child: ReText('هفت روز اخیر', fontSize: 12, fontWeight: 900, color: AppColors.black1, textAlign: TextAlign.right)),
+            ReText('${days.where((d) => d > 0).length} پنجرهٔ روشن', fontSize: 11, fontWeight: 800, color: AppColors.gray),
+          ]),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (var i = 0; i < days.length; i++)
+                Column(children: [
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(11),
+                      color: days[i] > 0 ? null : AppColors.gray2,
+                      gradient: days[i] > 0 ? const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [_warmTop, _warmBottom]) : null,
+                      border: i == days.length - 1 ? Border.all(color: AppColors.black1, width: 2) : null,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  ReText(i == days.length - 1 ? 'امروز' : _letters[today.subtract(Duration(days: days.length - 1 - i)).weekday - 1],
+                      fontSize: 10, fontWeight: 800, color: AppColors.gray),
+                ]),
+            ],
+          ),
+        ]),
+      );
+}
+
+class _Badge extends StatelessWidget {
+  const _Badge({required this.title, required this.sub});
+  final String title;
+  final String sub;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(17)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          ReText(title, fontSize: 11.5, fontWeight: 1000, color: AppColors.black1, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ReText(sub, fontSize: 10.5, fontWeight: 800, color: AppColors.gray, maxLines: 1, overflow: TextOverflow.ellipsis),
         ]),
       );
 }
@@ -105,78 +266,6 @@ class HallFaceWindow extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           child: SvgPicture.string(hallAvatarSvg(avatar), alignment: Alignment.bottomCenter),
         ),
-      ),
-    );
-  }
-}
-
-/// Your floor up close: you and the people next to you, each tappable.
-class HallFloorStrip extends StatelessWidget {
-  const HallFloorStrip(
-      {super.key,
-      required this.hall,
-      required this.myFloor,
-      required this.me,
-      required this.myName,
-      required this.todaySeconds,
-      required this.studying});
-
-  final StudyHall hall;
-  final int myFloor;
-  final HallAvatar me;
-  final String myName;
-  final int todaySeconds;
-  final bool studying;
-
-  @override
-  Widget build(BuildContext context) {
-    final floor = hall.floors[myFloor];
-    final neighbors = hall.neighbors;
-    final others = math.max(0, floor.people - 1 - neighbors.length);
-    final windows = <Widget>[
-      HallFaceWindow(
-        key: const ValueKey('strip-me'),
-        avatar: me,
-        me: true,
-        onTap: () => showHallPersonSheet(context, name: myName, avatar: me, todaySeconds: todaySeconds, studyingNow: studying, isMe: true),
-      ),
-      for (final n in neighbors)
-        HallFaceWindow(
-          key: ValueKey('strip-${n.userId}'),
-          avatar: n.avatar ?? HallAvatar.fallback,
-          live: n.studyingNow,
-          onTap: () => showHallPersonSheet(context,
-              name: n.name, avatar: n.avatar ?? HallAvatar.fallback, todaySeconds: n.todaySeconds, studyingNow: n.studyingNow),
-        ),
-    ];
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-      decoration: BoxDecoration(color: hallNight, borderRadius: BorderRadius.circular(24)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              ReText(hallFloorName(floor), fontSize: 14, fontWeight: 1000, color: Colors.white),
-              const SizedBox(width: 6),
-              ReText(hallBandText(floor), fontSize: 11.5, fontWeight: 700, color: const Color(0xFFB9BBCB)),
-              const Spacer(),
-              ReText('${floor.people} نفر این سالن', fontSize: 11.5, fontWeight: 800, color: const Color(0xFFB9BBCB)),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Wrap(spacing: 8, runSpacing: 8, children: windows),
-          if (others > 0) ...[
-            const SizedBox(height: 10),
-            ReText('و $others نفر دیگه هم توی این سالن‌ان',
-                fontSize: 11, fontWeight: 700, color: const Color(0xFF8B8FB8), textAlign: TextAlign.right),
-          ],
-          if (neighbors.isEmpty) ...[
-            const SizedBox(height: 10),
-            const ReText('فعلاً تنهایی توی این سالن؛ بقیه کم‌کم میان.',
-                fontSize: 11.5, fontWeight: 700, color: Color(0xFF8B8FB8), textAlign: TextAlign.right),
-          ],
-        ],
       ),
     );
   }
@@ -221,12 +310,21 @@ class _FloorSheet extends StatefulWidget {
   State<_FloorSheet> createState() => _FloorSheetState();
 }
 
+/// The pages of one floor fetched so far.
+class _FloorPages {
+  final people = <String, HallNeighbor>{};
+  int fetched = 0;
+  bool loaded = false, more = false, loading = false, failed = false;
+}
+
 class _FloorSheetState extends State<_FloorSheet> {
   late int _floor = widget.floor;
-  final _people = <int, List<HallNeighbor>>{};
-  final _failed = <int>{};
+  final _pages = <int, _FloorPages>{};
   HallNeighbor? _person;
   bool _showMe = false;
+
+  /// Opens with the chosen chip in sight.
+  late final _chips = ScrollController(initialScrollOffset: math.max(0, widget.floor - 1) * 118.0);
 
   @override
   void initState() {
@@ -234,29 +332,51 @@ class _FloorSheetState extends State<_FloorSheet> {
     _load(_floor);
   }
 
+  @override
+  void dispose() {
+    _chips.dispose();
+    super.dispose();
+  }
+
+  _FloorPages _of(int f) => _pages.putIfAbsent(f, _FloorPages.new);
+
   Future<void> _load(int f) async {
-    if (_people.containsKey(f)) return;
-    _failed.remove(f);
+    final page = _of(f);
+    if (page.loading) return;
+    page.loading = true;
+    page.failed = false;
+    if (mounted) setState(() {});
     try {
-      final list = await widget.repository.floorPeople(f);
-      if (mounted) setState(() => _people[f] = list);
+      final list = await widget.repository.floorPeople(f, offset: page.fetched);
+      // People move between pages as timers start and stop: keep one of each.
+      for (final n in list) {
+        page.people[n.userId] = n;
+      }
+      page.fetched += list.length;
+      page.more = list.length >= StudyHallRepository.floorPage;
+      page.loaded = true;
     } catch (_) {
-      if (mounted) setState(() => _failed.add(f));
+      page.failed = true;
     }
+    page.loading = false;
+    if (mounted) setState(() {});
   }
 
   void _pick(int f) {
     setState(() => _floor = f);
-    _load(f);
+    if (!_of(f).loaded) _load(f);
   }
 
   @override
   Widget build(BuildContext context) {
+    final card = _person != null || _showMe;
+    final height = MediaQuery.sizeOf(context).height;
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Container(
-        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .82),
-        padding: EdgeInsets.fromLTRB(20, 12, 20, 16 + MediaQuery.paddingOf(context).bottom),
+        height: card ? null : height * .86,
+        constraints: BoxConstraints(maxHeight: height * .9),
+        padding: EdgeInsets.fromLTRB(20, 12, 20, 12 + MediaQuery.paddingOf(context).bottom),
         decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -266,8 +386,8 @@ class _FloorSheetState extends State<_FloorSheet> {
               child: Container(
                   width: 44, height: 5, decoration: BoxDecoration(color: AppColors.gray2, borderRadius: BorderRadius.circular(100))),
             ),
-            const SizedBox(height: 14),
-            if (_person != null || _showMe) _card() else ..._list(widget.hall),
+            const SizedBox(height: 12),
+            if (card) Flexible(child: SingleChildScrollView(child: _card())) else Expanded(child: _list(widget.hall)),
           ],
         ),
       ),
@@ -276,10 +396,9 @@ class _FloorSheetState extends State<_FloorSheet> {
 
   Widget _card() {
     final n = _person;
-    final avatar = n == null ? widget.me : (n.avatar ?? HallAvatar.fallback);
-    final f = widget.hall.floors[_showMe ? widget.myFloor : _floor];
     return Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Align(
           alignment: AlignmentDirectional.centerStart,
@@ -294,132 +413,168 @@ class _FloorSheetState extends State<_FloorSheet> {
             icon: const Icon(Icons.chevron_left_rounded, color: AppColors.black1),
           ),
         ),
-        _bigFace(avatar, me: n == null),
-        const SizedBox(height: 12),
-        ReText(n == null ? 'تو' : n.name, key: const ValueKey('person-name'), fontSize: 18, fontWeight: 1000, color: AppColors.black1),
-        const SizedBox(height: 10),
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            _Chip(icon: Icons.schedule_rounded, text: 'امروز ${hallClock(n?.todaySeconds ?? widget.todaySeconds)} خونده'),
-            _Chip(icon: Icons.apartment_rounded, text: hallFloorName(f)),
-            if (n != null)
-              _Chip(
-                icon: n.studyingNow ? Icons.circle : Icons.circle_outlined,
-                iconColor: n.studyingNow ? AppColors.primary : AppColors.gray,
-                text: n.studyingNow ? 'الان داره می‌خونه' : 'الان استراحته',
-              ),
-          ],
+        HallPersonCard(
+          key: ValueKey('card-${n?.userId ?? 'me'}'),
+          name: n == null ? 'تو' : n.name,
+          avatar: n == null ? widget.me : (n.avatar ?? HallAvatar.fallback),
+          todaySeconds: n?.todaySeconds ?? widget.todaySeconds,
+          studyingNow: n?.studyingNow ?? widget.hall.studyingNow,
+          isMe: n == null,
+          repository: widget.repository,
+          userId: n?.userId,
+          dayStartedAt: widget.hall.dayStartedAt,
         ),
-        const SizedBox(height: 8),
       ],
     );
   }
 
-  List<Widget> _list(StudyHall hall) {
+  Widget _list(StudyHall hall) {
     final f = hall.floors[_floor];
-    final people = _people[_floor];
+    final page = _of(_floor);
     final mine = _floor == widget.myFloor;
-    return [
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          ReText(hall.title, fontSize: 18, fontWeight: 1000, color: AppColors.black1),
-          const SizedBox(width: 6),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 2),
-            child: ReText(hall.scope, fontSize: 11.5, fontWeight: 700, color: AppColors.gray),
+    Widget person(HallNeighbor n) => _Person(
+          key: ValueKey('floor-person-${n.userId}'),
+          avatar: n.avatar ?? HallAvatar.fallback,
+          name: n.name,
+          seconds: n.todaySeconds,
+          live: n.studyingNow,
+          onTap: () => setState(() => _person = n),
+        );
+    final me = _Person(
+      key: const ValueKey('floor-me'),
+      avatar: widget.me,
+      name: 'تو',
+      seconds: widget.todaySeconds,
+      live: hall.studyingNow,
+      me: true,
+      onTap: () => setState(() => _showMe = true),
+    );
+    List<Widget> section(String title, int count, bool live) {
+      final people = <Widget>[
+        if (mine && hall.studyingNow == live) me,
+        for (final n in page.people.values)
+          if (n.studyingNow == live) person(n),
+      ];
+      if (people.isEmpty) return const [];
+      return [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(0, 15, 0, 9),
+            child: Row(children: [
+              Expanded(child: ReText(title, fontSize: 13, fontWeight: 1000, color: AppColors.black1, textAlign: TextAlign.right)),
+              ReText('${math.max(count, people.length)} نفر', fontSize: 11, fontWeight: 800, color: AppColors.gray),
+            ]),
           ),
-        ],
-      ),
-      const SizedBox(height: 12),
-      SizedBox(
-        height: 38,
-        child: ListView(
-          scrollDirection: Axis.horizontal,
-          children: [
-            for (var i = 0; i < hall.floors.length; i++)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(end: 6),
-                child: GestureDetector(
-                  key: ValueKey('floor-chip-$i'),
-                  onTap: () => _pick(i),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                        color: i == _floor ? AppColors.black1 : AppColors.gray1, borderRadius: BorderRadius.circular(100)),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      if (i == widget.myFloor) ...[
-                        Container(
-                            width: 6, height: 6, decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle)),
-                        const SizedBox(width: 5),
+        ),
+        SliverGrid.count(crossAxisCount: 4, mainAxisSpacing: 10, crossAxisSpacing: 8, childAspectRatio: .72, children: people),
+      ];
+    }
+
+    Widget note(Widget child) => SliverToBoxAdapter(child: SizedBox(height: 150, child: Center(child: child)));
+    final retry = TextButton(
+        onPressed: () => _load(_floor), child: const ReText('باز نشد؛ دوباره', fontSize: 13, fontWeight: 900, color: AppColors.black1));
+    const spinner = CircularProgressIndicator(strokeWidth: 2.4, color: AppColors.gray);
+
+    return CustomScrollView(
+      key: const ValueKey('floor-list'),
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ReText(hallFloorName(f), fontSize: 19, fontWeight: 1000, color: AppColors.black1),
+                        ReText('${hall.title}، ${hallBandText(f)}', fontSize: 11.5, fontWeight: 700, color: AppColors.gray),
                       ],
-                      ReText(hallFloorName(hall.floors[i]),
-                          fontSize: 12, fontWeight: 900, color: i == _floor ? Colors.white : AppColors.black1),
-                      const SizedBox(width: 5),
-                      ReText('${hall.floors[i].people} نفر',
-                          fontSize: 10.5, fontWeight: 700, color: i == _floor ? const Color(0xFFBBBBC4) : AppColors.gray),
-                    ]),
+                    ),
                   ),
+                  if (mine)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                      decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(100)),
+                      child: const ReText('سالن خودت', fontSize: 11, fontWeight: 1000, color: AppColors.black1),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 11),
+              Row(children: [
+                _Stat(key: const ValueKey('floor-stat-people'), value: '${f.people}', label: 'نفر امروز'),
+                const SizedBox(width: 8),
+                _Stat(key: const ValueKey('floor-stat-live'), value: '${f.studyingNow}', label: 'الان می‌خونن', color: AppColors.primary),
+                const SizedBox(width: 8),
+                _Stat(key: const ValueKey('floor-stat-hours'), value: _hoursText(f.totalSeconds), label: 'ساعت روی هم'),
+              ]),
+              const SizedBox(height: 11),
+              SizedBox(
+                height: 36,
+                child: ListView(
+                  controller: _chips,
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    for (var i = 0; i < hall.floors.length; i++)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 6),
+                        child: GestureDetector(
+                          key: ValueKey('floor-chip-$i'),
+                          onTap: () => _pick(i),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                                color: i == _floor ? AppColors.black1 : AppColors.gray1, borderRadius: BorderRadius.circular(100)),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              if (i == widget.myFloor) ...[
+                                Container(
+                                    width: 6, height: 6, decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle)),
+                                const SizedBox(width: 5),
+                              ],
+                              ReText(hallFloorName(hall.floors[i]),
+                                  fontSize: 12, fontWeight: 900, color: i == _floor ? Colors.white : AppColors.black1),
+                              const SizedBox(width: 5),
+                              ReText('${hall.floors[i].people} نفر',
+                                  fontSize: 10.5, fontWeight: 700, color: i == _floor ? const Color(0xFFBBBBC4) : AppColors.gray),
+                            ]),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
-          ],
+            ],
+          ),
         ),
-      ),
-      const SizedBox(height: 8),
-      ReText('${hallFloorName(f)}: ${hallBandText(f)}${mine ? '، سالن خودت' : ''}',
-          fontSize: 11.5, fontWeight: 700, color: AppColors.gray, textAlign: TextAlign.right),
-      const SizedBox(height: 10),
-      Flexible(
-        child: people == null
-            ? SizedBox(
-                height: 160,
-                child: Center(
-                  child: _failed.contains(_floor)
-                      ? TextButton(
-                          onPressed: () => setState(() => _load(_floor)),
-                          child: const ReText('باز نشد؛ دوباره', fontSize: 13, fontWeight: 900, color: AppColors.black1))
-                      : const CircularProgressIndicator(strokeWidth: 2.4, color: AppColors.gray),
-                ),
-              )
-            : (people.isEmpty && !mine)
-                ? const SizedBox(
-                    height: 120,
-                    child: Center(
-                        child: ReText('امروز هنوز کسی اینجا نرسیده.', fontSize: 13, fontWeight: 800, color: AppColors.gray)))
-                : GridView.count(
-                    shrinkWrap: true,
-                    crossAxisCount: 4,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 8,
-                    childAspectRatio: .72,
-                    children: [
-                      if (mine)
-                        _Person(
-                          key: const ValueKey('floor-me'),
-                          avatar: widget.me,
-                          name: 'تو',
-                          seconds: widget.todaySeconds,
-                          live: true,
-                          me: true,
-                          onTap: () => setState(() => _showMe = true),
-                        ),
-                      for (final n in people)
-                        _Person(
-                          key: ValueKey('floor-person-${n.userId}'),
-                          avatar: n.avatar ?? HallAvatar.fallback,
-                          name: n.name,
-                          seconds: n.todaySeconds,
-                          live: n.studyingNow,
-                          onTap: () => setState(() => _person = n),
-                        ),
-                    ],
-                  ),
-      ),
-    ];
+        if (!page.loaded)
+          note(page.failed ? retry : spinner)
+        else if (page.people.isEmpty && !mine)
+          note(const ReText('امروز هنوز کسی اینجا نرسیده.', fontSize: 13, fontWeight: 800, color: AppColors.gray))
+        else ...[
+          ...section('الان دارن می‌خونن', f.studyingNow, true),
+          ...section('امروز خوندن', f.people - f.studyingNow, false),
+          if (page.more)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: page.loading
+                    ? const Center(child: spinner)
+                    : page.failed
+                        ? retry
+                        : TextButton(
+                            key: const ValueKey('floor-more'),
+                            onPressed: () => _load(_floor),
+                            style: TextButton.styleFrom(
+                                backgroundColor: AppColors.gray1, shape: const StadiumBorder(), minimumSize: const Size.fromHeight(44)),
+                            child: const ReText('بقیه رو هم نشون بده', fontSize: 12.5, fontWeight: 1000, color: AppColors.black1),
+                          ),
+              ),
+            ),
+        ],
+      ],
+    );
   }
 }
 

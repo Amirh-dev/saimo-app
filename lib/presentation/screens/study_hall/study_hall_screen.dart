@@ -239,10 +239,11 @@ class _StudyHallScreenState extends State<StudyHallScreen> with WidgetsBindingOb
                           Positioned.fill(
                             child: SingleChildScrollView(
                               controller: _scroll,
-                              padding: const EdgeInsets.only(bottom: 250),
+                              padding: const EdgeInsets.only(bottom: 290),
                               child: ListenableBuilder(
                                 listenable: HallAvatarStore.instance,
                                 builder: (context, _) => _Building(
+                                  repository: _repo,
                                   hall: hall,
                                   myFloor: _shownFloor ?? 0,
                                   avatar: _avatar,
@@ -262,7 +263,8 @@ class _StudyHallScreenState extends State<StudyHallScreen> with WidgetsBindingOb
                               todaySeconds: _todaySeconds,
                               floor: _shownFloor ?? 0,
                               avatar: _avatar,
-                              onBuildings: _openBuildings,
+                              // Back to the desk, which starts the timer.
+                              onStart: () => Navigator.of(context).pop(true),
                             ),
                           ),
                         ],
@@ -445,7 +447,9 @@ final _silhouettes = [
 ];
 
 class _Building extends StatelessWidget {
-  const _Building({required this.hall, required this.myFloor, required this.avatar, required this.todaySeconds, required this.onFloor});
+  const _Building({required this.repository, required this.hall, required this.myFloor, required this.avatar, required this.todaySeconds, required this.onFloor});
+
+  final StudyHallRepository repository;
 
   final StudyHall hall;
   final int myFloor;
@@ -495,27 +499,24 @@ class _Building extends StatelessWidget {
             ],
           )),
         ));
-        children.add(Positioned(
-          left: l.bx + l.bw + 6,
-          top: top + _HallLayout.floorH / 2 - 9,
-          child: Semantics(
-            label: '${floor.people} نفر',
-            child: IgnorePointer(child: ReText('${floor.people}', fontSize: 10.5, fontWeight: 800, color: _subLabel)),
-          ),
-        ));
         // Lit windows stand for the people on this floor (the ones studying
         // right now glow brightest); seats are shuffled, not ranked.
         final others = math.max(0, floor.people - (mine ? 1 : 0));
         // Hours of the people behind the windows, studying ones first.
         final secs = floor.seconds;
-        final lit = math.min(_HallLayout.rows * _HallLayout.cols - 1, others);
-        final live = math.min(lit, floor.studyingNow);
+        // Past nine others, the bottom left window counts the rest instead.
+        final crowded = others > _HallLayout.rows * _HallLayout.cols - 1;
         final (myR, myC) = l.seat(f);
+        final more = mine && (myR, myC) == (1, 0) ? (1, 1) : (1, 0);
         final seats = [
           for (var r = 0; r < _HallLayout.rows; r++)
             for (var c = 0; c < _HallLayout.cols; c++)
-              if (!(r == myR && c == myC)) (r, c),
+              // Your seat stays yours; on a crowded floor you are not on, it
+              // is a window like any other.
+              if (!(r == myR && c == myC && (mine || !crowded)) && !(crowded && (r, c) == more)) (r, c),
         ]..shuffle(rnd);
+        final lit = math.min(seats.length, others);
+        final live = math.min(lit, floor.studyingNow);
         // On your floor the people next to you show their own characters.
         final faces = mine ? hall.neighbors : const <HallNeighbor>[];
         for (var i = 0; i < seats.length; i++) {
@@ -530,7 +531,14 @@ class _Building extends StatelessWidget {
                 avatar: n.avatar ?? HallAvatar.fallback,
                 live: n.studyingNow,
                 size: const Size(_HallLayout.winW, _HallLayout.winH),
-                onTap: () => showHallPersonSheet(context, name: n.name, avatar: n.avatar ?? HallAvatar.fallback, todaySeconds: n.todaySeconds, studyingNow: n.studyingNow),
+                onTap: () => showHallPersonSheet(context,
+                    name: n.name,
+                    avatar: n.avatar ?? HallAvatar.fallback,
+                    todaySeconds: n.todaySeconds,
+                    studyingNow: n.studyingNow,
+                    repository: repository,
+                    userId: n.userId,
+                    dayStartedAt: hall.dayStartedAt),
               ),
             ));
             continue;
@@ -552,7 +560,16 @@ class _Building extends StatelessWidget {
             ),
           ));
         }
-        if (!mine) {
+        if (crowded) {
+          children.add(Positioned(
+            key: ValueKey('hall-more-$f'),
+            left: l.winX(more.$2),
+            top: l.winY(f, more.$1),
+            width: _HallLayout.winW,
+            height: _HallLayout.winH,
+            child: IgnorePointer(child: _MoreWindow(count: others - lit, people: floor.people)),
+          ));
+        } else if (!mine) {
           children.add(Positioned(
             left: l.winX(myC),
             top: l.winY(f, myR),
@@ -562,16 +579,23 @@ class _Building extends StatelessWidget {
           ));
         }
       }
-      // Yesterday: where you ended up, beaten or not.
+      // Yesterday: where you ended up, beaten or not. It sits under the floor's
+      // name so it never covers a window; a day without study has no floor.
       final yf = hall.floorFor(hall.yesterdaySeconds);
-      if (!hall.floors[yf].isRoof) {
+      if (hall.yesterdaySeconds > 0 && !hall.floors[yf].isRoof) {
         children.add(Positioned(
-          left: l.bx + l.bw - 58,
-          top: l.floorTop(yf) + _HallLayout.floorH - 22,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
-            decoration: BoxDecoration(color: const Color(0xFF3A3E5C), borderRadius: BorderRadius.circular(100)),
-            child: const IgnorePointer(child: ReText('دیروز', fontSize: 9.5, fontWeight: 900, color: _labelColor)),
+          left: 0,
+          width: l.bx - 10,
+          top: l.floorTop(yf) + _HallLayout.floorH / 2 + 20,
+          child: IgnorePointer(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(color: const Color(0xFF3A3E5C), borderRadius: BorderRadius.circular(100)),
+                child: const ReText('دیروزِ تو', fontSize: 9.5, fontWeight: 900, color: _labelColor),
+              ),
+            ),
           ),
         ));
       }
@@ -605,7 +629,14 @@ class _Building extends StatelessWidget {
         width: me.width,
         height: me.height,
         child: GestureDetector(
-          onTap: () => showHallPersonSheet(context, name: 'من', avatar: avatar, todaySeconds: todaySeconds, studyingNow: hall.studyingNow, isMe: true),
+          onTap: () => showHallPersonSheet(context,
+              name: 'من',
+              avatar: avatar,
+              todaySeconds: todaySeconds,
+              studyingNow: hall.studyingNow,
+              isMe: true,
+              repository: repository,
+              dayStartedAt: hall.dayStartedAt),
           child: _MyWindow(avatar: avatar),
         ),
       ));
@@ -625,6 +656,32 @@ class _Building extends StatelessWidget {
       return SizedBox(height: l.height, child: Stack(clipBehavior: Clip.none, children: children));
     });
   }
+}
+
+/// The rest of a crowded floor, as a number.
+class _MoreWindow extends StatelessWidget {
+  const _MoreWindow({required this.count, required this.people});
+  final int count;
+  final int people;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: '$people نفر',
+        child: Container(
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          decoration: BoxDecoration(
+            color: const Color(0xFF383C5C),
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: const Color(0xFF6E73A0)),
+          ),
+          // Left to right, so the plus stays before the number.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: ReText('+$count', fontSize: 11.5, fontWeight: 1000, color: Colors.white, textDirection: TextDirection.ltr),
+          ),
+        ),
+      );
 }
 
 class _Window extends StatelessWidget {
@@ -750,13 +807,13 @@ class _BuildingPainter extends CustomPainter {
 // ------------------------------------------------------------------- panel
 
 class _Panel extends StatelessWidget {
-  const _Panel({required this.hall, required this.todaySeconds, required this.floor, required this.avatar, required this.onBuildings});
+  const _Panel({required this.hall, required this.todaySeconds, required this.floor, required this.avatar, required this.onStart});
 
   final StudyHall hall;
   final int todaySeconds;
   final int floor;
   final HallAvatar avatar;
-  final VoidCallback onBuildings;
+  final VoidCallback onStart;
 
   @override
   Widget build(BuildContext context) {
@@ -844,7 +901,8 @@ class _Panel extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(child: ReText(next, key: const ValueKey('hall-next'), fontSize: 12.5, fontWeight: 900, color: AppColors.black1, textAlign: TextAlign.right)),
-                    ReText('دیروز: ${hallFloorName(yesterday)}', fontSize: 11.5, fontWeight: 800, color: AppColors.gray),
+                    if (hall.yesterdaySeconds > 0)
+                      ReText('دیروز: ${hallFloorName(yesterday)}', fontSize: 11.5, fontWeight: 800, color: AppColors.gray),
                   ],
                 ),
                 const SizedBox(height: 9),
@@ -864,29 +922,18 @@ class _Panel extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 10),
           if (hall.together)
             const Padding(
-              padding: EdgeInsets.symmetric(vertical: 6),
+              padding: EdgeInsets.only(top: 10),
               child: ReText('نقره، طلا و الماس وقتی سالن شلوغ شد برمی‌گردن.',
                   key: ValueKey('hall-together-note'), fontSize: 12, fontWeight: 700, color: AppColors.gray, textAlign: TextAlign.center),
-            )
-          else
-          InkWell(
-            onTap: onBuildings,
-            borderRadius: BorderRadius.circular(100),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  ReText(hall.building.title, fontSize: 12.5, fontWeight: 800, color: AppColors.gray),
-                  const SizedBox(width: 6),
-                  const ReText('عوضش کن', fontSize: 12.5, fontWeight: 900, color: AppColors.black1),
-                  const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.black1),
-                ],
-              ),
             ),
+          const SizedBox(height: 12),
+          FilledButton(
+            key: const ValueKey('hall-start'),
+            onPressed: onStart,
+            style: FilledButton.styleFrom(backgroundColor: AppColors.primary, shape: const StadiumBorder(), minimumSize: const Size.fromHeight(50)),
+            child: ReText(hall.studyingNow ? 'برگرد سر میزم' : 'شروع مطالعه', fontSize: 15, fontWeight: 1000, color: Colors.white),
           ),
         ],
       ),

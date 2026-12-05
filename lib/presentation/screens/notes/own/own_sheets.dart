@@ -1348,3 +1348,97 @@ class FormatName extends StatelessWidget {
     );
   }
 }
+
+/// «خودت رو بسنج» is over: how it went, and the parts the student didn't
+/// remember, ticked, to make into cards. Returns the ids to make cards for
+/// (empty when there's nothing to do), null when closed.
+Future<List<String>?> showQuizResultSheet(
+  BuildContext context, {
+  required int remembered,
+  required int answered,
+  required List<({String id, String title, String kind})> forgot,
+}) =>
+    _sheet<List<String>>(context, (context) => _QuizResult(remembered: remembered, answered: answered, forgot: forgot));
+
+class _QuizResult extends StatefulWidget {
+  const _QuizResult({required this.remembered, required this.answered, required this.forgot});
+
+  final int remembered;
+  final int answered;
+  final List<({String id, String title, String kind})> forgot;
+
+  @override
+  State<_QuizResult> createState() => _QuizResultState();
+}
+
+class _QuizResultState extends State<_QuizResult> {
+  late final Set<String> _picked = {for (final f in widget.forgot) f.id};
+
+  @override
+  Widget build(BuildContext context) {
+    final none = widget.forgot.isEmpty;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const _Grab(),
+        NText('${faNum(widget.remembered)} از ${faNum(widget.answered)} یادت بود', size: 22, weight: 1000, maxLines: 1),
+        const SizedBox(height: 2),
+        NText(
+            none
+                ? 'همه‌ش یادت بود. آفرین!'
+                : widget.forgot.length == 1
+                    ? 'این یکی یادت نبود. بفرستش تو جعبه تا سر وقتش دوباره ازت بپرسه.'
+                    : 'این‌ها یادت نبود. بفرستشون تو جعبه تا سر وقتش دوباره ازت بپرسه.',
+            size: 12.5,
+            weight: 600,
+            color: AppColors.gray,
+            height: 1.8,
+            maxLines: 3),
+        const SizedBox(height: 14),
+        if (!none)
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.4),
+            child: SingleChildScrollView(
+              child: Column(children: [
+                for (final f in widget.forgot)
+                  Semantics(
+                    checked: _picked.contains(f.id),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => setState(() => _picked.contains(f.id) ? _picked.remove(f.id) : _picked.add(f.id)),
+                      child: Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                        decoration: BoxDecoration(color: const Color(0xFFF3F3F7), borderRadius: BorderRadius.circular(14)),
+                        child: Row(children: [
+                          Icon(_picked.contains(f.id) ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
+                              size: 22, color: _picked.contains(f.id) ? AppColors.black1 : AppColors.gray),
+                          const SizedBox(width: 8),
+                          Expanded(child: NText(f.title, size: 13.5, weight: 800, maxLines: 2)),
+                          const SizedBox(width: 8),
+                          NText(f.kind, size: 11.5, weight: 800, color: AppColors.gray, maxLines: 1),
+                        ]),
+                      ),
+                    ),
+                  ),
+              ]),
+            ),
+          ),
+        const SizedBox(height: 8),
+        if (none)
+          ReButton(text: 'بستن', onPressed: () => Navigator.of(context).pop(const <String>[]))
+        else ...[
+          ReButton(
+            text: _picked.isEmpty ? 'یکی رو انتخاب کن' : '${faNum(_picked.length)} کارت بساز و بفرست تو جعبه',
+            onPressed: _picked.isEmpty ? null : () => Navigator.of(context).pop([for (final f in widget.forgot) if (_picked.contains(f.id)) f.id]),
+          ),
+          const SizedBox(height: 4),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(const <String>[]),
+            child: const NText('فعلاً نه', size: 14, weight: 800, color: AppColors.gray, maxLines: 1),
+          ),
+        ],
+      ]),
+    );
+  }
+}

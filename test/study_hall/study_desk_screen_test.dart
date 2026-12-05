@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simo_learn/data/auth/token_storage.dart';
 import 'package:simo_learn/data/graphql/graphql_console_logger.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
+import 'package:simo_learn/features/free_study/free_study.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar_store.dart';
 import 'package:simo_learn/features/study_hall/hall_sounds.dart';
 import 'package:simo_learn/features/study_hall/study_hall_api.dart';
@@ -164,7 +165,7 @@ void main() {
   });
 
   Future<(_FakeTimerRepository, HallSoundMixer, _FakeTasks)> open(WidgetTester tester,
-      {bool saver = false, int elapsed = 0, DateTime? clock, Size size = const Size(390, 844), int? unlockSeen}) async {
+      {bool saver = false, int elapsed = 0, DateTime? clock, Size size = const Size(390, 844), int? unlockSeen, Map<String, dynamic>? task, bool autostart = false}) async {
     tester.view
       ..physicalSize = size
       ..devicePixelRatio = 1;
@@ -183,8 +184,9 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       builder: (context, child) => RepaintBoundary(key: const ValueKey('shot'), child: child),
       home: StudyDeskScreen(
-        task: _task(elapsed: elapsed),
+        task: task ?? _task(elapsed: elapsed),
         onPop: () {},
+        autostart: autostart,
         mixer: mixer,
         timer: timer,
         hallRepository: hallRepo,
@@ -518,6 +520,17 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('«شروع مطالعه» in the building comes back to the desk with the timer running', (tester) async {
+    final (fake, _, _) = await open(tester, saver: true);
+    await tester.tap(find.byKey(const ValueKey('desk-people')));
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('hall-start')));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('hall-start')), findsNothing);
+    expect(fake.calls, ['start t1']);
+    await close(tester);
+  });
+
   testWidgets('the people card opens the building; a سالن lists its people', (tester) async {
     await open(tester, saver: true);
     await tester.tap(find.byKey(const ValueKey('desk-people')));
@@ -528,7 +541,8 @@ void main() {
     expect(find.text('نگار'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('floor-person-f1')));
     await settle(tester);
-    expect(find.text('امروز ۳:۲۰ خونده'), findsOneWidget);
+    // This backend answers no card: today and the state still show.
+    expect(find.text('۳:۲۰'), findsOneWidget);
     expect(find.text('الان داره می‌خونه'), findsOneWidget);
     await close(tester);
   });
@@ -541,6 +555,56 @@ void main() {
   });
 
   final shotDir = Platform.environment['SCREENSHOT_DIR'];
+  testWidgets('free study starts on opening, and ends with «تموم کردم»', (tester) async {
+    final completed = <Map<String, dynamic>>[];
+    final sub = timer.completions.listen(completed.add);
+    addTearDown(sub.cancel);
+    final (fake, _, _) = await open(tester,
+        saver: true, autostart: true, task: _task(title: kFreeStudyTitle, minutes: kFreeStudyBlockMinutes, elapsed: 600));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(fake.calls, ['start t1']);
+    // No plan: no «از ۱۲۰ دقیقه», no bar; pause and finish instead of stop.
+    expect(find.text('هر وقت خواستی تمومش کن'), findsOneWidget);
+    expect(find.text('از ۱۲۰ دقیقه'), findsNothing);
+    expect(find.text('مکث'), findsOneWidget);
+    expect(find.text('تموم کردم'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('desk-toggle')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(fake.calls.last, 'pause t1');
+    expect(find.text('ادامه'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('desk-finish')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(fake.calls.last, 'complete t1');
+    expect(completed.single['id'], 't1');
+    expect(find.text('تسک بعدی'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('a planned task keeps its one button', (tester) async {
+    await open(tester, saver: true);
+    expect(find.text('تموم کردم'), findsNothing);
+    expect(find.text('از ۱۲۰ دقیقه'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('free study screenshot', skip: shotDir == null, (tester) async {
+    await open(tester, saver: true, clock: _day, autostart: true,
+        task: _task(title: kFreeStudyTitle, subject: '', minutes: kFreeStudyBlockMinutes, elapsed: 23 * 60 + 40));
+    await settle(tester);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await settle(tester);
+    final b = tester.renderObject<RenderRepaintBoundary>(find.byKey(const ValueKey('shot')));
+    final png = await tester.runAsync(() async {
+      final image = await b.toImage(pixelRatio: 2);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      return data!.buffer.asUint8List();
+    });
+    File('$shotDir/8_desk_free.png').writeAsBytesSync(png!);
+    await close(tester);
+  });
+
   testWidgets('screenshots', skip: shotDir == null, (tester) async {
     Future<void> shoot(String name) async {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));

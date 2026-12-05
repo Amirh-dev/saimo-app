@@ -18,6 +18,7 @@ import 'package:simo_learn/presentation/screens/consultants/intro_popup.dart';
 import 'package:simo_learn/presentation/screens/onboarding/onboarding_widgets.dart';
 import 'package:simo_learn/presentation/screens/onboarding/welcome_screen.dart';
 import 'package:simo_learn/presentation/screens/dashboard/activity_widget.dart';
+import 'package:simo_learn/presentation/screens/dashboard/free_study_card.dart';
 import 'package:simo_learn/presentation/screens/dashboard/install_card.dart';
 import 'package:simo_learn/presentation/screens/dashboard/live_tasks.dart';
 import 'package:simo_learn/presentation/screens/dashboard/study_metrics.dart';
@@ -165,8 +166,7 @@ Future<void> _openTaskDetails(
 
   Map<String, dynamic>? task;
   try {
-    final tasks =
-        await api.fetchSchedule(start: today, end: today.addDays(1));
+    final tasks = await api.fetchSchedule(start: today, end: today.addDays(1));
     task = tasks.where((t) => t['id'] == item.id).firstOrNull;
   } catch (error) {
     debugPrint('Dashboard task details failed: $error');
@@ -205,8 +205,7 @@ Future<void> _openTaskDetails(
         showReToast(context, 'گزارش تسک ثبت شد', ReToastType.success);
       }
     case TaskSheetAction.move:
-      final day =
-          await showMoveTaskSheet(context, task: details, today: today);
+      final day = await showMoveTaskSheet(context, task: details, today: today);
       if (day == null || !context.mounted) return;
       try {
         await api.moveTask(details, day);
@@ -263,6 +262,23 @@ class _DashboardContent extends StatelessWidget {
             child: SingleChildScrollView(
               child: Column(
                 children: [
+                  // Where you stand today, joined to the header: who you
+                  // are, today's study and the multiplier.
+                  _DashboardSection(
+                    failed: state.hasFailed(DashboardSection.profile),
+                    ready: state.profile != null,
+                    skeleton: const _SkeletonUserInfo(),
+                    onRetry: cubit.retry,
+                    builder: () => _ProfileCard(state: state),
+                  ),
+                  // Then the one thing the home is for: start studying.
+                  Padding(
+                    padding: const EdgeInsets.only(top: 20),
+                    child: FreeStudyCard(
+                      todayTasks: tasks,
+                      onBack: cubit.load,
+                    ),
+                  ),
                   // A new student's first steps, above everything else
                   // until they are done.
                   ListenableBuilder(
@@ -283,30 +299,8 @@ class _DashboardContent extends StatelessWidget {
                       );
                     },
                   ),
-                  // Goals sit on top since they left the tab bar (Nov 2026).
-                  const SizedBox(height: 16),
-                  _goals(context),
-                  const SizedBox(height: 24),
-                  _DashboardSection(
-                    failed: state.hasFailed(DashboardSection.profile),
-                    ready: state.profile != null,
-                    skeleton: const _SkeletonUserInfo(),
-                    onRetry: cubit.retry,
-                    builder: () => _ProfileCard(state: state),
-                  ),
-                  const SizedBox(height: 24),
-                  // Today's Leitner review; hidden until the box has cards.
-                  ListenableBuilder(
-                    listenable: NotesStore.instance,
-                    builder: (context, _) {
-                      final box = NotesStore.instance.box;
-                      if (!NotesStore.instance.loaded || box.total == 0) return const SizedBox.shrink();
-                      return const Padding(
-                        padding: EdgeInsets.only(bottom: 24),
-                        child: ReviewBoxCard(compact: true),
-                      );
-                    },
-                  ),
+                  // Today's plan: the second way to start, a planned task.
+                  const SizedBox(height: 28),
                   _DashboardSection(
                     failed: state.hasFailed(DashboardSection.tasks),
                     ready: tasks != null,
@@ -336,6 +330,20 @@ class _DashboardContent extends StatelessWidget {
                       ),
                     ),
                   ),
+                  const SizedBox(height: 24),
+                  // Today's Leitner review; hidden until the box has cards.
+                  ListenableBuilder(
+                    listenable: NotesStore.instance,
+                    builder: (context, _) {
+                      final box = NotesStore.instance.box;
+                      if (!NotesStore.instance.loaded || box.total == 0)
+                        return const SizedBox.shrink();
+                      return const Padding(
+                        padding: EdgeInsets.only(bottom: 24),
+                        child: ReviewBoxCard(compact: true),
+                      );
+                    },
+                  ),
                   const SizedBox(height: 32),
                 ],
               ),
@@ -344,51 +352,6 @@ class _DashboardContent extends StatelessWidget {
         ),
       ],
     );
-  }
-
-  Widget _goals(BuildContext context) {
-    final goals = state.goals;
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
-          child: Row(
-            children: [
-              const ReText('اهداف', fontSize: 16, fontWeight: FontWeight.w900),
-              const Spacer(),
-              HomeOutlineButton(
-                title: 'همه اهداف',
-                onTap: () => openGoals(context),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        _DashboardSection(
-          failed: state.hasFailed(DashboardSection.goals),
-          ready: goals != null,
-          skeleton: const _SkeletonBox(
-            height: 75,
-            radius: 100,
-            margin: EdgeInsets.symmetric(horizontal: 32),
-          ),
-          onRetry: context.read<DashboardCubit>().retry,
-          builder: () => goals!.isEmpty
-              ? _EmptyGoals(onTap: () => openGoals(context))
-              : GoalsCarouselWidget(
-                  goals: goals,
-                  pinnedId: state.pinnedGoalId,
-                  onOpen: (goal) => _openGoal(context, goal),
-                ),
-        ),
-      ],
-    );
-  }
-
-  /// The goal's details live on the goals page, which also carries out what
-  /// the user picks there (reach, edit, delete).
-  void _openGoal(BuildContext context, DashboardGoal goal) {
-    openGoals(context, goalId: goal.id);
   }
 }
 
@@ -466,7 +429,12 @@ class _ProfileCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            // The goal, seen every time the app opens.
+            if (state.goals != null) ...[
+              const SizedBox(height: 12),
+              _GoalStrip(goals: state.goals!),
+            ],
+            if (state.goals == null) const SizedBox(height: 12),
             StudyMetricsRow(
               consistency: consistency,
               currentTab: 0,
@@ -478,74 +446,236 @@ class _ProfileCard extends StatelessWidget {
   }
 }
 
-class _EmptyGoals extends StatelessWidget {
-  const _EmptyGoals({required this.onTap});
+/// The goals in the profile card, seen on every open: one pill per goal in
+/// the metrics' style (flag, title, date, days left in large), swiped
+/// sideways when there are several, the main goal first, dots below. No
+/// goal yet: one pill that asks for it. Tap: the goals page.
+class _GoalStrip extends StatefulWidget {
+  const _GoalStrip({required this.goals});
 
-  /// Opens the goals section so the user can create their first goal.
-  final VoidCallback onTap;
+  /// Already filtered to running goals and ordered by the cubit.
+  final List<DashboardGoal> goals;
+
+  @override
+  State<_GoalStrip> createState() => _GoalStripState();
+}
+
+class _GoalStripState extends State<_GoalStrip> {
+  final _pages = PageController();
+  int _page = 0;
+
+  @override
+  void didUpdateWidget(_GoalStrip old) {
+    super.didUpdateWidget(old);
+    if (_page >= widget.goals.length && widget.goals.isNotEmpty) {
+      _page = widget.goals.length - 1;
+      _pages.jumpToPage(_page);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final goals = widget.goals;
+    if (goals.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.only(bottom: 12),
+        child: _GoalPill(goal: null),
+      );
+    }
+    // The dots sit inside the pill's bottom edge: sliding adds no height.
+    return SizedBox(
+      // The pill and room below it for its shadow.
+      height: _GoalPill.height + 12,
+      child: Stack(
+        children: [
+          PageView.builder(
+            key: const ValueKey('home-goals'),
+            controller: _pages,
+            itemCount: goals.length,
+            onPageChanged: (page) => setState(() => _page = page),
+            itemBuilder: (context, i) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: _GoalPill(goal: goals[i]),
+              ),
+            ),
+          ),
+          if (goals.length > 1)
+            PositionedDirectional(
+              start: 0,
+              end: 0,
+              top: _GoalPill.height - 9,
+              child: IgnorePointer(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (var i = 0; i < goals.length; i++)
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        margin: const EdgeInsets.symmetric(horizontal: 2),
+                        width: i == _page ? 10 : 4,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: i == _page ? _GoalPill.color : AppColors.gray2,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GoalPill extends StatelessWidget {
+  const _GoalPill({required this.goal});
+
+  /// Null: no goal yet.
+  final DashboardGoal? goal;
+
+  static const double height = 62;
+
+  static const Color color = AppColors.success;
+
+  @override
+  Widget build(BuildContext context) {
+    final goal = this.goal;
+    final target = goal?.targetDate?.toLocal();
+    int? days;
+    if (target != null) {
+      final now = DateTime.now();
+      days = DateTime(target.year, target.month, target.day)
+          .difference(DateTime(now.year, now.month, now.day))
+          .inDays;
+    }
+    final String sub;
+    if (goal == null) {
+      sub = 'بنویسش تا هر روز ببینیش';
+    } else if (target == null) {
+      sub = 'بدون موعد';
+    } else if (days! < 0) {
+      sub = 'موعدش گذشته';
+    } else {
+      final date = Jalali.fromDateTime(target);
+      sub = 'تا ${JalaliText.dayMonth(date)} ${date.year}';
+    }
+
     return Semantics(
       button: true,
+      label: goal == null ? 'نوشتن هدف' : 'هدف: ${goal.title}',
+      excludeSemantics: true,
       child: GestureDetector(
-        onTap: onTap,
+        key:
+            ValueKey(goal == null ? 'home-goal-empty' : 'home-goal-${goal.id}'),
         behavior: HitTestBehavior.opaque,
+        onTap: () => openGoals(context, goalId: goal?.id),
         child: Container(
-          height: 75,
-          margin: const EdgeInsets.symmetric(horizontal: 16),
-          padding: const EdgeInsets.symmetric(horizontal: 20),
+          height: height,
+          padding: const EdgeInsetsDirectional.fromSTEB(10, 0, 16, 0),
           decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(100),
-            border: Border.all(color: AppColors.gray2),
+            color: AppColors.white,
+            borderRadius: BorderRadius.circular(32),
+            boxShadow: [
+              BoxShadow(
+                color: color.withValues(alpha: 0.12),
+                blurRadius: 14,
+                offset: const Offset(0, 7),
+              ),
+            ],
           ),
           child: Row(
             children: [
               Container(
-                width: 40,
-                height: 40,
-                alignment: Alignment.center,
+                width: 36,
+                height: 36,
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.12),
+                  color: color,
                   shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: color.withValues(alpha: 0.28),
+                      blurRadius: 12,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
                 ),
-                child: const Icon(
-                  Icons.add_rounded,
-                  color: AppColors.primary,
-                  size: 22,
+                child: Icon(
+                  goal == null ? Icons.flag_outlined : Icons.flag_rounded,
+                  size: 19,
+                  color: AppColors.white,
                 ),
               ),
-              const SizedBox(width: 12),
-              const Expanded(
+              const SizedBox(width: 10),
+              Expanded(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     ReText(
-                      'هنوز هدف فعالی نداری',
-                      textAlign: TextAlign.right,
-                      color: AppColors.black1,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
+                      goal?.title ?? 'هدفت چیه؟',
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w900,
+                      maxLines: 1,
                     ),
-                    SizedBox(height: 3),
+                    const SizedBox(height: 2),
                     ReText(
-                      'بزن تا اولین هدفت رو بسازی',
-                      textAlign: TextAlign.right,
-                      color: AppColors.gray,
-                      fontSize: 11,
+                      sub,
+                      fontSize: 10.5,
                       fontWeight: FontWeight.w600,
+                      color: days != null && days < 0
+                          ? AppColors.errorColor
+                          : AppColors.gray,
+                      maxLines: 1,
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 16),
-              const Icon(
-                Icons.arrow_forward_ios_rounded,
-                size: 14,
-                color: AppColors.gray,
-              ),
+              const SizedBox(width: 10),
+              if (goal == null)
+                // The metrics' trailing circle, with a plus.
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    border: Border.all(color: AppColors.gray2),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.add_rounded,
+                      size: 16, color: AppColors.black1),
+                )
+              else if (days != null && days >= 0)
+                Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    ReText(
+                      days == 0 ? 'امروز' : convertToPersianNumbers('$days'),
+                      fontSize: days == 0 ? 15 : 22,
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.black1,
+                      lineHeight: 1.1,
+                    ),
+                    if (days > 0)
+                      const ReText(
+                        'روز مونده',
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.gray,
+                      ),
+                  ],
+                )
+              else
+                const Icon(Icons.chevron_left_rounded,
+                    color: AppColors.gray, size: 22),
             ],
           ),
         ),
@@ -764,366 +894,21 @@ class _SkeletonBox extends StatelessWidget {
     this.width = double.infinity,
     required this.height,
     required this.radius,
-    this.margin,
   });
 
   final double width;
   final double height;
   final double radius;
-  final EdgeInsetsGeometry? margin;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: width,
       height: height,
-      margin: margin,
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(radius),
       ),
     );
   }
-}
-
-/// The running goals, one at a time, the main goal first. A card opens its
-/// goal; the arrows and the swipe move between them.
-class GoalsCarouselWidget extends StatefulWidget {
-  const GoalsCarouselWidget({
-    super.key,
-    required this.goals,
-    required this.onOpen,
-    this.pinnedId,
-  });
-
-  final List<DashboardGoal> goals;
-  final ValueChanged<DashboardGoal> onOpen;
-
-  /// The goal made the main one on the goals tab, tagged «اصلی».
-  final String? pinnedId;
-
-  @override
-  State<GoalsCarouselWidget> createState() => _GoalsCarouselWidgetState();
-}
-
-class _GoalsCarouselWidgetState extends State<GoalsCarouselWidget> {
-  final PageController _pageController = PageController();
-
-  int _currentPage = 0;
-
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
-  }
-
-  void _goTo(int page) {
-    if (page < 0 || page >= widget.goals.length) return;
-    _pageController.animateToPage(
-      page,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeInOut,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final count = widget.goals.length;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          height: 72,
-          child: Stack(
-            alignment: Alignment.topCenter,
-            clipBehavior: Clip.none,
-            children: [
-              Positioned(
-                bottom: -25,
-                left: 45,
-                right: 45,
-                child: Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 36),
-                  height: 50,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE6E7EB).withAlpha(160),
-                    borderRadius: const BorderRadius.vertical(
-                        bottom: Radius.circular(50)),
-                  ),
-                ),
-              ),
-              Container(
-                margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 16),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(100),
-                  color: AppColors.white,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.06),
-                      blurRadius: 15,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
-                ),
-              ),
-              PageView.builder(
-                controller: _pageController,
-                physics: const BouncingScrollPhysics(),
-                onPageChanged: (index) => setState(() => _currentPage = index),
-                itemCount: count,
-                itemBuilder: (context, index) {
-                  final goal = widget.goals[index];
-                  return _GoalCard(
-                    goal: goal,
-                    pinned: goal.id == widget.pinnedId,
-                    onTap: () => widget.onOpen(goal),
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-        // Slide controls only make sense with more than one goal.
-        if (count > 1)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _navButton(
-                icon: Icons.chevron_right_rounded,
-                label: 'هدف قبلی',
-                onTap: () => _goTo(_currentPage - 1),
-              ),
-              const SizedBox(width: 4),
-              const SizedBox(
-                width: 12,
-                child: CustomPaint(painter: _GoalDashPainter()),
-              ),
-              const SizedBox(width: 4),
-              Container(
-                height: 32,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.white,
-                  borderRadius: BorderRadius.circular(100),
-                ),
-                child: OutOfText(
-                  _currentPage + 1,
-                  count,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              const SizedBox(width: 4),
-              const SizedBox(
-                width: 12,
-                child: CustomPaint(painter: _GoalDashPainter()),
-              ),
-              const SizedBox(width: 4),
-              _navButton(
-                icon: Icons.chevron_left_rounded,
-                label: 'هدف بعدی',
-                onTap: () => _goTo(_currentPage + 1),
-              ),
-            ],
-          ),
-      ],
-    );
-  }
-
-  Widget _navButton({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return Semantics(
-      button: true,
-      label: label,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          width: 32,
-          height: 32,
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            shape: BoxShape.circle,
-          ),
-          // Drawn as given: the right arrow goes back, the left one on.
-          child: Icon(
-            icon,
-            color: AppColors.black1,
-            size: 20,
-            textDirection: TextDirection.ltr,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _GoalCard extends StatelessWidget {
-  const _GoalCard({
-    required this.goal,
-    required this.pinned,
-    required this.onTap,
-  });
-
-  final DashboardGoal goal;
-  final bool pinned;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      child: GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 32),
-          padding: const EdgeInsets.symmetric(horizontal: 26),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(100),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.02),
-                blurRadius: 15,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: ReText(
-                            goal.title,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 14,
-                            maxLines: 1,
-                          ),
-                        ),
-                        if (pinned) ...[
-                          const SizedBox(width: 6),
-                          const _MainGoalChip(),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    _deadline(),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Icon(
-                Icons.arrow_forward_ios_rounded,
-                color: AppColors.black1.withAlpha(150),
-                size: 16,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _deadline() {
-    final target = goal.targetDate?.toLocal();
-    if (target == null) {
-      return const ReText('بدون موعد',
-          fontSize: 10.5, fontWeight: FontWeight.w600, color: AppColors.gray);
-    }
-    final now = DateTime.now();
-    final days = DateTime(target.year, target.month, target.day)
-        .difference(DateTime(now.year, now.month, now.day))
-        .inDays;
-    if (days < 0) {
-      return const ReText('موعدش گذشته',
-          fontSize: 10.5,
-          fontWeight: FontWeight.w700,
-          color: AppColors.errorColor);
-    }
-    if (days == 0) {
-      return const ReText('موعدش امروزه',
-          fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.black1);
-    }
-    final date = Jalali.fromDateTime(target);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.baseline,
-      textBaseline: TextBaseline.alphabetic,
-      children: [
-        ReText('$days', fontSize: 14, fontWeight: FontWeight.w900),
-        const SizedBox(width: 4),
-        Flexible(
-          child: ReText(
-            'روز مانده، تا ${JalaliText.dayMonth(date)} ${date.year}',
-            fontSize: 10.5,
-            fontWeight: FontWeight.w600,
-            color: AppColors.gray,
-            maxLines: 1,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// «اصلی» beside the goal made the main one on the goals tab.
-class _MainGoalChip extends StatelessWidget {
-  const _MainGoalChip();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 18,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      decoration: BoxDecoration(
-        color: AppColors.gray1,
-        borderRadius: BorderRadius.circular(100),
-      ),
-      child: const Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.push_pin_rounded, size: 10, color: AppColors.black1),
-          SizedBox(width: 3),
-          ReText('اصلی', fontSize: 9.5, fontWeight: FontWeight.w800),
-        ],
-      ),
-    );
-  }
-}
-
-class _GoalDashPainter extends CustomPainter {
-  const _GoalDashPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const dashWidth = 4.0;
-    const dashSpace = 3.0;
-    var startX = 0.0;
-
-    final paint = Paint()
-      ..color = const Color(0xFFC4C5C9).withAlpha(170)
-      ..strokeWidth = 2
-      ..strokeCap = StrokeCap.round;
-
-    while (startX < size.width) {
-      canvas.drawLine(
-        Offset(startX, size.height / 2),
-        Offset(startX + dashWidth, size.height / 2),
-        paint,
-      );
-      startX += dashWidth + dashSpace;
-    }
-  }
-
-  @override
-  bool shouldRepaint(CustomPainter oldDelegate) => false;
 }

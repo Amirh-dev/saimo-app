@@ -50,7 +50,11 @@ class HallFloor {
     required this.people,
     required this.studyingNow,
     this.seconds = const [],
+    this.totalSeconds = 0,
   });
+
+  /// Today's study of everybody on this floor added up.
+  final int totalSeconds;
 
   /// Today's study of up to 10 people here (you left out), those studying
   /// now first. No names: the windows show them.
@@ -73,6 +77,7 @@ class HallFloor {
         people: (json['people'] as num?)?.toInt() ?? 0,
         studyingNow: (json['studyingNow'] as num?)?.toInt() ?? 0,
         seconds: [for (final v in (json['seconds'] as List? ?? const [])) (v as num).toInt()],
+        totalSeconds: (json['totalSeconds'] as num?)?.toInt() ?? 0,
       );
 
   bool get isGround => index == 0 && !isRoof;
@@ -100,6 +105,32 @@ class HallNeighbor {
         avatar: hallAvatarFromString(j['avatar'] as String?) ?? HallAvatar.seeded(j['userID'] as String),
         todaySeconds: (j['todaySeconds'] as num?)?.toInt() ?? 0,
         studyingNow: j['studyingNow'] == true,
+      );
+}
+
+/// What a person's card adds to today: the week, all study and the aquarium.
+class HallProfile {
+  const HallProfile({required this.sessionSeconds, required this.weekDays, required this.totalSeconds, required this.fishCount, this.lastFish});
+
+  /// The running timer's current session; 0 while resting.
+  final int sessionSeconds;
+
+  /// Study of the last 7 hall days, oldest first, today last.
+  final List<int> weekDays;
+  final int totalSeconds;
+  final int fishCount;
+
+  /// The kind name of the latest raised fish.
+  final String? lastFish;
+
+  int get weekSeconds => weekDays.fold(0, (a, d) => a + d);
+
+  factory HallProfile.fromJson(Map<String, dynamic> j) => HallProfile(
+        sessionSeconds: (j['sessionSeconds'] as num?)?.toInt() ?? 0,
+        weekDays: [for (final d in (j['weekDays'] as List? ?? const [])) (d as num).toInt()],
+        totalSeconds: (j['totalSeconds'] as num?)?.toInt() ?? 0,
+        fishCount: (j['fishCount'] as num?)?.toInt() ?? 0,
+        lastFish: j['lastFish'] as String?,
       );
 }
 
@@ -270,7 +301,7 @@ class StudyHallRepository {
 query StudyHall {
   studyHall(allowTogether: true) {
     building dayStartedAt dayEndsAt todaySeconds yesterdaySeconds studyingNow capSeconds
-    floors { index isRoof fromMinutes toMinutes people studyingNow seconds }
+    floors { index isRoof fromMinutes toMinutes people studyingNow seconds totalSeconds }
     buildings { studyTime people }
     studyingNowTotal myAvatar bestDaySeconds recentDays totalSeconds together todayPeople todayTotalSeconds
     neighbors { userID name avatar todaySeconds studyingNow }
@@ -279,10 +310,19 @@ query StudyHall {
 ''';
 
   static const _floor = r'''
-query StudyHallFloor($floor: Int!) {
-  studyHallFloor(floor: $floor, allowTogether: true) { userID name avatar todaySeconds studyingNow }
+query StudyHallFloor($floor: Int!, $offset: Int) {
+  studyHallFloor(floor: $floor, allowTogether: true, offset: $offset) { userID name avatar todaySeconds studyingNow }
 }
 ''';
+
+  static const _profile = r'''
+query StudyHallProfile($userID: ID) {
+  studyHallProfile(userID: $userID, allowTogether: true) { sessionSeconds weekDays totalSeconds fishCount lastFish }
+}
+''';
+
+  /// The most people one [floorPeople] page holds.
+  static const floorPage = 60;
 
   static const _saveAvatar = r'''
 mutation SetHallAvatar($avatar: String!) {
@@ -350,12 +390,19 @@ mutation MoveStudyHallBuilding($input: UpdateProfileInput!) {
     return hall;
   }
 
-  /// Everybody on one floor of your building today (you left out).
-  Future<List<HallNeighbor>> floorPeople(int floor) async {
-    final data = await _request(query: _floor, variables: {'floor': floor});
+  /// A page of the people on one floor of your building today (you left out),
+  /// from [offset].
+  Future<List<HallNeighbor>> floorPeople(int floor, {int offset = 0}) async {
+    final data = await _request(query: _floor, variables: {'floor': floor, 'offset': offset});
     return [
       for (final n in (data['studyHallFloor'] as List? ?? const [])) HallNeighbor.fromJson(n as Map<String, dynamic>),
     ];
+  }
+
+  /// The card of someone in the hall; your own without [userId].
+  Future<HallProfile> profile(String? userId) async {
+    final data = await _request(query: _profile, variables: {'userID': userId});
+    return HallProfile.fromJson(data['studyHallProfile'] as Map<String, dynamic>);
   }
 
   Future<void> saveAvatar(HallAvatar avatar) async {

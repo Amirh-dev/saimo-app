@@ -236,6 +236,17 @@ class TaskTimerService extends ChangeNotifier {
     _notifySafely();
   }
 
+  /// Gives the loaded task a longer plan ([totalSeconds]), as the server
+  /// already has it; a free study session grows this way while it runs.
+  void extendTotal(int totalSeconds) {
+    if (_taskId == null || _isCompleted || totalSeconds <= _totalSeconds) {
+      return;
+    }
+    _totalSeconds = totalSeconds;
+    _writeBackToTaskData(status: isRunning ? 'running' : 'paused');
+    _notifySafely();
+  }
+
   /// Starts the loaded task. Returns false when the server refused or could
   /// not be reached; the local session is rolled back so the UI never shows
   /// a timer the server is not tracking.

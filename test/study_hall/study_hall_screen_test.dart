@@ -28,7 +28,7 @@ Map<String, dynamic> _hallJson({
   final roof = building != 'OVER_7_HOURS';
   final floors = <Map<String, dynamic>>[];
   for (var i = 0; i < bands.length - 1; i++) {
-    floors.add({'index': i, 'isRoof': false, 'fromMinutes': bands[i], 'toMinutes': bands[i + 1], 'people': 40 + i * 13, 'studyingNow': 3 + i});
+    floors.add({'index': i, 'isRoof': false, 'fromMinutes': bands[i], 'toMinutes': bands[i + 1], 'people': 40 + i * 13, 'studyingNow': 3 + i, 'totalSeconds': (100 + i) * 3600});
   }
   if (roof) floors.add({'index': floors.length, 'isRoof': true, 'fromMinutes': bands.last, 'toMinutes': null, 'people': 12, 'studyingNow': 4});
   return {
@@ -82,12 +82,47 @@ class _Server {
   Map<String, dynamic> hall;
   final moves = <String>[];
 
+  /// How many others a floor has, and the offsets its pages were asked at.
+  int floorOthers = 3;
+  final offsets = <int>[];
+
+  /// The card of whoever is tapped; null behaves like an older backend.
+  Map<String, dynamic>? profile = {
+    'sessionSeconds': 45 * 60,
+    'weekDays': [3600, 7200, 0, 3600, 5 * 3600, 0, 4 * 3600],
+    'totalSeconds': 214 * 3600,
+    'fishCount': 3,
+    'lastFish': 'ماهی فرشته',
+  };
+  final profiled = <String?>[];
+
   late final repo = StudyHallRepository.withRequest(({required String query, Map<String, dynamic> variables = const {}, bool requiresAuth = true}) async {
     if (query.contains('updateProfile')) {
       final to = (variables['input'] as Map)['studyTime'] as String;
       moves.add(to);
       hall = _hallJson(building: to, today: hall['studyHall']['todaySeconds'] as int);
       return {'updateProfile': {'id': 'me', 'studyTime': to}};
+    }
+    if (query.contains('studyHallProfile')) {
+      profiled.add(variables['userID'] as String?);
+      if (profile == null) throw Exception('unknown field');
+      return {'studyHallProfile': profile};
+    }
+    if (query.contains('studyHallFloor')) {
+      final from = variables['offset'] as int;
+      offsets.add(from);
+      return {
+        'studyHallFloor': [
+          for (var i = from; i < floorOthers && i < from + 60; i++)
+            {
+              'userID': 'p$i',
+              'name': i == 0 ? 'نگار' : 'نفر $i',
+              'avatar': i == 0 ? '{"mochi":{"outfit":"doctor"}}' : null,
+              'todaySeconds': 4 * 3600 + 60 * (i % 50),
+              'studyingNow': i < 2,
+            },
+        ],
+      };
     }
     return hall;
   });
@@ -111,6 +146,130 @@ void main() {
     expect(find.text('۵۰ دقیقه تا سالن ۵'), findsOneWidget);
     expect(find.text('دیروز: سالن ۳'), findsOneWidget);
     expect(find.text('ساختمان طلا'), findsWidgets);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('yesterday is marked as yours, and not at all without study', (tester) async {
+    await tester.pumpWidget(_app(StudyHallScreen(repository: _Server(_hallJson()).repo)));
+    await tester.pumpAndSettle();
+    expect(find.text('دیروزِ تو'), findsOneWidget);
+    // It sits in the floor-name column, left of every window.
+    final building = tester.getRect(find.byKey(const ValueKey('hall-floor-0')));
+    expect(tester.getRect(find.text('دیروزِ تو')).right, lessThan(building.left + 100));
+
+    await tester.pumpWidget(_app(StudyHallScreen(key: UniqueKey(), repository: _Server(_hallJson(yesterday: 0)).repo)));
+    await tester.pumpAndSettle();
+    expect(find.text('دیروزِ تو'), findsNothing);
+    expect(find.textContaining('دیروز'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a crowded floor ends in a window that counts the rest', (tester) async {
+    await tester.pumpWidget(_app(StudyHallScreen(repository: _Server(_hallJson()).repo)));
+    await tester.pumpAndSettle();
+    // Ground floor, 40 people: nine windows and the rest.
+    expect(find.descendant(of: find.byKey(const ValueKey('hall-more-0')), matching: find.text('+۳۱')), findsOneWidget);
+    // My floor, 79 people: me, eight windows and the rest.
+    expect(find.descendant(of: find.byKey(const ValueKey('hall-more-3')), matching: find.text('+۷۰')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+
+    final quiet = _Server(_hallJson(together: true));
+    await tester.pumpWidget(_app(StudyHallScreen(key: UniqueKey(), repository: quiet.repo)));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('hall-more-0')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the building starts a session: it closes asking for the timer', (tester) async {
+    for (final (studying, label) in const [(false, 'شروع مطالعه'), (true, 'برگرد سر میزم')]) {
+      final server = _Server(_hallJson(studying: studying));
+      bool? result;
+      await tester.pumpWidget(_app(Builder(
+        key: UniqueKey(),
+        builder: (context) => TextButton(
+          onPressed: () async => result = await Navigator.of(context).push<bool>(
+            MaterialPageRoute(builder: (_) => StudyHallScreen(repository: server.repo)),
+          ),
+          child: const Text('open'),
+        ),
+      )));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.text(label), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('hall-start')));
+      await tester.pumpAndSettle();
+      expect(result, isTrue);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('a floor list: its totals, who studies now, and more pages past 60', (tester) async {
+    tester.view
+      ..physicalSize = const Size(390, 844)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final server = _Server(_hallJson())..floorOthers = 65;
+    await tester.pumpWidget(_app(StudyHallScreen(repository: server.repo)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('hall-me')));
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(find.byKey(const ValueKey('person-name')))).pop();
+    await tester.pumpAndSettle();
+    await tester.tapAt(tester.getCenter(find.text('سالن ۳').first));
+    await tester.pumpAndSettle();
+    // Floor 3: 66 people, 5 of them studying, 102 hours together.
+    expect(find.byKey(const ValueKey('floor-stat-people')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('floor-stat-people')), matching: find.text('۶۶')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('floor-stat-live')), matching: find.text('۵')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('floor-stat-hours')), matching: find.text('۱۰۲')), findsOneWidget);
+    expect(find.text('الان دارن می‌خونن'), findsOneWidget);
+    expect(find.text('امروز خوندن'), findsOneWidget);
+    expect(server.offsets, [0]);
+
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('floor-more')), 400,
+        scrollable: find.descendant(of: find.byKey(const ValueKey('floor-list')), matching: find.byType(Scrollable)).first);
+    await tester.ensureVisible(find.byKey(const ValueKey('floor-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('floor-more')));
+    await tester.pumpAndSettle();
+    expect(server.offsets, [0, 60]);
+    expect(find.byKey(const ValueKey('floor-more')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a person card: continuous time, week, total, outfit and fish', (tester) async {
+    tester.view
+      ..physicalSize = const Size(390, 844)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final server = _Server(_hallJson());
+    await tester.pumpWidget(_app(StudyHallScreen(repository: server.repo)));
+    await tester.pumpAndSettle();
+    await tester.tapAt(tester.getCenter(find.text('سالن ۳').first));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('floor-person-p0')));
+    await tester.pumpAndSettle();
+    expect(server.profiled, ['p0']);
+    expect(find.text('الان داره می‌خونه، ۴۵ دقیقه پیوسته'), findsOneWidget);
+    expect(find.text('۴:۰۰'), findsWidgets);
+    expect(find.text('۱۳'), findsOneWidget); // hours in 7 days
+    expect(find.text('۲۱۴'), findsOneWidget);
+    expect(find.text('۵ پنجرهٔ روشن'), findsOneWidget);
+    expect(find.text('لباس دکتر'), findsOneWidget);
+    expect(find.text('با ۷۰ ساعت باز شده'), findsOneWidget);
+    expect(find.text('۳ ماهی در آکواریوم'), findsOneWidget);
+    expect(find.text('آخری: ماهی فرشته'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+
+    // An older backend: the card still shows today.
+    final old = _Server(_hallJson())..profile = null;
+    await tester.pumpWidget(_app(StudyHallScreen(key: UniqueKey(), repository: old.repo)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('hall-me')));
+    await tester.pumpAndSettle();
+    expect(old.profiled, [null]);
+    expect(find.text('۴:۱۰'), findsWidgets);
+    expect(find.byKey(const ValueKey('person-week')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -291,6 +450,19 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await tester.pump();
     await shoot('hall_building');
+    server.floorOthers = 40;
+    await tester.tapAt(tester.getCenter(find.text('سالن ۳').first));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pump();
+    await shoot('hall_floor');
+    await tester.tap(find.byKey(const ValueKey('floor-person-p0')));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pump();
+    await shoot('hall_person');
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
 
     final quiet = _Server(_hallJson(together: true, today: 25 * 60));
     await tester.pumpWidget(_app(StudyHallScreen(key: UniqueKey(), repository: quiet.repo)));

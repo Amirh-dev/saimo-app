@@ -76,6 +76,9 @@ dependencies:
   timezone: ^0.10.1
   image_picker: ^1.1.2
   image_cropper: ^8.0.2
+  # Pictures for notes and cards are shrunk and re-encoded before upload
+  # (lib/features/notes/note_media.dart).
+  image: ^4.8.0
   package_info_plus: ^9.0.1
   # In-app browser for the counseling online-payment (bank IPG) flow: opens the
   # gateway redirect URL and detects the backend payment callback to trigger

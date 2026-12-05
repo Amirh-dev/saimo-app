@@ -5,6 +5,7 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:simo_learn/features/free_study/free_study.dart';
 import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
 import 'package:simo_learn/presentation/screens/study_hall/study_desk_screen.dart';
 import 'package:simo_learn/core/global/global_data.dart';
@@ -849,7 +850,16 @@ $kTaskFields
     }
   }
 
+  /// A free study session going on has no plan: the minutes so far.
+  int? _freeElapsedSeconds(Map<String, dynamic> task) {
+    if (!isFreeStudyTask(task)) return null;
+    final duration = task['durationSeconds'] as int? ?? 0;
+    return math.max(0, duration - _timedTaskRemainingSeconds(task));
+  }
+
   String _timedTaskDurationValue(Map<String, dynamic> task) {
+    final free = _freeElapsedSeconds(task);
+    if (free != null) return convertToPersianNumbers('${free ~/ 60}');
     return (task['label']?.toString() ?? '').replaceAll('دقیقه', '').trim();
   }
 
@@ -873,6 +883,7 @@ $kTaskFields
   }
 
   double _timedTaskRemainingProgress(Map<String, dynamic> task) {
+    if (isFreeStudyTask(task)) return 1;
     final duration = task['durationSeconds'] as int? ?? 0;
     if (duration <= 0) return 0;
     final remaining = _timedTaskRemainingSeconds(task);
@@ -880,10 +891,13 @@ $kTaskFields
   }
 
   String _timedTaskRemainingLabel(Map<String, dynamic> task) {
+    final free = _freeElapsedSeconds(task);
+    if (free != null) return formatTaskSeconds(free);
     return formatTaskSeconds(_timedTaskRemainingSeconds(task));
   }
 
   String _timedTaskDurationLabel(Map<String, dynamic> task) {
+    if (isFreeStudyTask(task)) return 'آزاد';
     return formatTaskSeconds(task['durationSeconds'] as int? ?? 0);
   }
 

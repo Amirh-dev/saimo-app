@@ -13,6 +13,7 @@ import 'package:simo_learn/presentation/screens/notes/box_art.dart';
 import 'package:simo_learn/presentation/screens/notes/box_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/note_detail_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/free_card_sheet.dart';
+import 'package:simo_learn/presentation/screens/notes/notes_search_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_note_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_sheets.dart';
@@ -406,6 +407,8 @@ class _ShelfViewState extends State<_ShelfView> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(24, 20, 24, 120),
         children: [
+          const NotesSearchBar(),
+          const SizedBox(height: 14),
           ListenableBuilder(
             listenable: NotesStore.instance,
             builder: (context, _) => BackpackTabBar(tab: _tab, onChanged: _setTab, due: NotesStore.instance.box.dueToday),

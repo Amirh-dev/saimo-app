@@ -7,6 +7,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
+import 'package:simo_learn/features/free_study/free_study.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar_store.dart';
 import 'package:simo_learn/features/study_hall/hall_mochi.dart';
@@ -59,10 +60,14 @@ class StudyDeskScreen extends StatefulWidget {
     this.hallRepository,
     this.tasksApi,
     this.clock,
+    this.autostart = false,
   });
 
   final Map<String, dynamic> task;
   final VoidCallback onPop;
+
+  /// Starts the timer on opening (free study, from the home).
+  final bool autostart;
   final HallSoundMixer? mixer;
 
   /// Tests pin a character; the app uses the saved one.
@@ -134,6 +139,11 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
     _mixer.restore(play: true);
     _store.load();
     _start();
+    if (widget.autostart) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_timer.isRunning && !_timer.isCompleted) _toggle();
+      });
+    }
     _loadHall();
     _hallRefresh = Timer.periodic(const Duration(minutes: 1), (_) => _loadHall());
   }
@@ -328,6 +338,26 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
     return _timer.elapsedSeconds > 0 ? _Stage.paused : _Stage.ready;
   }
 
+  /// A free study session still going: it has no plan, it ends when you say.
+  bool get _free => isFreeStudyTask(_task) && !_timer.isCompleted;
+
+  /// Ends a free study session; the app then asks what it was.
+  Future<void> _finish() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      HapticFeedback.mediumImpact();
+      _breakTick?.cancel();
+      _breakEnds = null;
+      final done = await _timer.complete();
+      if (!done && mounted) {
+        showReToast(context, 'ثبت نشد. اینترنتت رو چک کن و دوباره بزن.', ReToastType.failed);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _toggle() async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -354,7 +384,13 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
     final picked = await showDeskTasksSheet(context, api: api, currentId: _task['id'] as String?, onPlan: _goPlan);
     if (picked == null || !mounted || picked['id'] == _task['id']) return;
     final wasRunning = _timer.isRunning;
-    if (wasRunning) await _timer.pause();
+    // Leaving a free session for a task ends it, so it is named, not left
+    // half open.
+    if (_free) {
+      await _timer.complete();
+    } else if (wasRunning) {
+      await _timer.pause();
+    }
     final today = _today;
     setState(() => _task = picked);
     _loadTask(picked);
@@ -460,14 +496,13 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
     }
   }
 
-  void _openBuilding() {
+  Future<void> _openBuilding() async {
     final page = StudyHallScreen(avatar: _avatar, repository: _hallRepo);
     if (_saver || MediaQuery.disableAnimationsOf(context)) {
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
-      return;
+      return _afterBuilding(await Navigator.of(context).push(MaterialPageRoute<bool>(builder: (_) => page)));
     }
     // The camera pulls back out of your window to the whole building.
-    Navigator.of(context).push(PageRouteBuilder<void>(
+    return _afterBuilding(await Navigator.of(context).push(PageRouteBuilder<bool>(
       transitionDuration: const Duration(milliseconds: 650),
       reverseTransitionDuration: const Duration(milliseconds: 450),
       pageBuilder: (_, __, ___) => page,
@@ -482,7 +517,15 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
           ),
         );
       },
-    ));
+    )));
+  }
+
+  /// The building's «شروع مطالعه» comes back here: a break ends, a stopped
+  /// timer starts.
+  Future<void> _afterBuilding(bool? study) async {
+    if (study != true || !mounted) return;
+    if (_breakEnds != null) return _endBreak();
+    if (!_timer.isRunning && !_timer.isCompleted) await _toggle();
   }
 
   // ------------------------------------------------------------------ build
@@ -867,9 +910,10 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
     } else {
       big = _clock(_timer.elapsedSeconds);
       // The bar is the task's own time; the سالن goes on the line under it.
-      progress = _timer.progress;
+      progress = _free ? 0 : _timer.progress;
       final planned = _timer.totalSeconds ~/ 60;
-      lineStart = ReText(planned > 0 ? 'از $planned دقیقه' : '', key: const ValueKey('desk-planned'), fontSize: 11.5, fontWeight: 800, color: muted);
+      lineStart = ReText(_free ? 'هر وقت خواستی تمومش کن' : (planned > 0 ? 'از $planned دقیقه' : ''),
+          key: const ValueKey('desk-planned'), fontSize: 11.5, fontWeight: 800, color: muted);
       if (hall != null) {
         final today = _today, f = hall.floorFor(today), floor = hall.floors[f];
         final hi = f + 1 < hall.floors.length ? hall.floors[f + 1].fromMinutes * 60 : null;
@@ -901,7 +945,22 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
         button('برگرد سر درس', key: const ValueKey('desk-break-end'), onTap: _endBreak)
       else if (stage == _Stage.done)
         button('تسک بعدی', key: const ValueKey('desk-next-task'), onTap: _openTasks)
-      else
+      else if (_free) ...[
+        // Free study: pause and go on, and «تموم کردم» to end it.
+        button(
+          stage == _Stage.running ? 'مکث' : 'ادامه',
+          key: const ValueKey('desk-toggle'),
+          onTap: _busy ? null : _toggle,
+          main: stage != _Stage.running,
+        ),
+        const SizedBox(width: 10),
+        button(
+          'تموم کردم',
+          key: const ValueKey('desk-finish'),
+          onTap: _busy || stage == _Stage.ready ? null : _finish,
+          main: stage == _Stage.running,
+        ),
+      ] else
         // One button: «شروع» in the main colour, «توقف» in a quiet one.
         button(
           stage == _Stage.running ? 'توقف' : 'شروع',
@@ -944,7 +1003,7 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
               child: ReText('این تسک تموم شد', key: ValueKey('desk-stage'), fontSize: 12.5, fontWeight: 900, color: AppColors.success),
             ),
           const SizedBox(height: 6),
-          ClipRRect(
+          if (!_free || breakLeft != null) ClipRRect(
             borderRadius: BorderRadius.circular(100),
             child: TweenAnimationBuilder<double>(
               tween: Tween(end: progress),
