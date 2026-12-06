@@ -48,6 +48,10 @@ class HallAvatarStore extends ChangeNotifier {
     await load();
     if (!_custom && server != null) {
       await save(server);
+    } else if (_custom && server != null && _avatar.look.skinItem?.premium == true && server.look.skin != _avatar.look.skin) {
+      // The server serves a premium skin only while premium lasts: it ended
+      // (or another phone changed the skin).
+      await save(_avatar.copyWith(mochi: _avatar.look.copyWith(skin: server.look.skin)));
     } else if (_custom && server == null) {
       try {
         await upload(_avatar);

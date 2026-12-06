@@ -332,7 +332,7 @@ mutation SetHallAvatar($avatar: String!) {
 
   static const _wardrobe = r'''
 query HallWardrobe {
-  hallWardrobe { version items { slot id name hours wear face top phones } }
+  hallWardrobe { version items { slot id name hours wear face top phones premium back color } }
 }
 ''';
 

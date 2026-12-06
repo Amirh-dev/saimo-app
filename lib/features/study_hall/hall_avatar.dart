@@ -139,7 +139,7 @@ String hallMochiSvg(HallMochi m, {String? silhouette, String viewBox = '-60 -176
   var g = hallMochiElements(m, phones: phones, mood: mood);
   if (silhouette != null) {
     g = g
-        .replaceAllMapped(RegExp(r'(fill|stroke)="#[0-9A-Fa-f]{6}"'), (m) => '${m[1]}="$silhouette"')
+        .replaceAllMapped(RegExp(r'(fill|stroke)="(#[0-9A-Fa-f]{6}|url\(#[^)]*\))"'), (m) => '${m[1]}="$silhouette"')
         .replaceAll(RegExp(r' opacity="[.0-9]+"'), '');
   }
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="$viewBox"><g transform="translate(0 -2) scale(.9) translate(-100 -200)">$g</g></svg>';

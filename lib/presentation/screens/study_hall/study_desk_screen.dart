@@ -522,7 +522,8 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
     final fresh = [
       for (final e in hallWardrobe.entries)
         for (final i in e.value)
-          if (i.hours > seen && i.hours <= hours) (slot: e.key, item: i),
+          // Premium skins (legendary too) open with اشتراک ویژه, not hours alone.
+          if (!i.premium && i.hours > seen && i.hours <= hours) (slot: e.key, item: i),
     ];
     await prefs.setInt(_unlockSeenKey, math.max(seen, hours));
     if (fresh.isEmpty || !mounted) return;

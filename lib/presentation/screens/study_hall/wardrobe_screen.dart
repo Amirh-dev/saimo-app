@@ -1,19 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:simo_learn/data/graphql/graphql_repository.dart';
+import 'package:simo_learn/features/premium/premium_repository.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar.dart';
 import 'package:simo_learn/features/study_hall/hall_mochi.dart';
+import 'package:simo_learn/presentation/screens/premium/index.dart' show openPremium;
 import 'package:simo_learn/presentation/widgets/re_text.dart';
 import 'package:simo_learn/utils/colors.dart';
 
 /// «کمد موچی»: hair (and its colour), outfit, hat, accessory, wrist,
 /// and tattoo, a few of each open from the start and the rest unlocked by total study hours. Locked items can be
 /// tried on but not saved (docs: docs/design/study-hall/remote-items/wardrobe.html).
+/// The «ویژه» tab (premium skins) shows while premium is on sale; its skins
+/// are tried on freely and saved with اشتراک ویژه.
 class WardrobeScreen extends StatefulWidget {
-  const WardrobeScreen({super.key, required this.initial, required this.totalSeconds});
+  const WardrobeScreen({super.key, required this.initial, required this.totalSeconds, this.loadPremium});
 
   final HallMochi initial;
   final int totalSeconds;
+
+  /// The premium status; by default asked from the server (null: unknown,
+  /// treated as off).
+  final Future<PremiumStatus?> Function()? loadPremium;
 
   @override
   State<WardrobeScreen> createState() => _WardrobeScreenState();
@@ -42,6 +52,11 @@ const _vbTall = '-76 -196 152 192';
 /// The arms, for wrist items.
 const _vbArms = '-72 -86 144 84';
 
+/// Skins with capes, wings and swords.
+const _vbSkin = '-92 -204 184 202';
+
+const _gold = Color(0xFFF0C040);
+
 String _hoursLeft(int hours, int total) => '${((hours * 3600 - total) / 3600).ceil()}';
 
 /// The lock label used everywhere locked items show.
@@ -49,14 +64,49 @@ String _slotThing(HallSlot s, HallItem i) => switch (s) {
       HallSlot.outfit => 'لباس ${i.name}',
       HallSlot.hair => 'موی ${i.name}',
       HallSlot.tattoo => 'تتوی ${i.name}',
-      HallSlot.acc || HallSlot.hat || HallSlot.wrist => i.name,
+      HallSlot.acc || HallSlot.hat || HallSlot.wrist || HallSlot.skin => i.name,
     };
+
+/// Hair, outfit, hat and acc: a skin covers them.
+const _covered = {HallSlot.hair, HallSlot.outfit, HallSlot.hat, HallSlot.acc};
 
 class _WardrobeScreenState extends State<WardrobeScreen> {
   late HallMochi _m = widget.initial;
   HallSlot _tab = HallSlot.hair;
 
   int get _total => widget.totalSeconds;
+
+  /// Premium on sale (the switch), and the user has it.
+  bool _premiumOn = false;
+  bool _premium = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPremium();
+  }
+
+  Future<void> _loadPremium() async {
+    PremiumStatus? status;
+    try {
+      status = await (widget.loadPremium?.call() ?? PremiumRepository(context.read<GraphQLRepository>()).status());
+    } catch (_) {
+      status = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _premiumOn = status?.enabled ?? false;
+      _premium = _premiumOn && (status?.active ?? false);
+    });
+  }
+
+  /// Tabs: the skin tab only while premium is on sale (or a skin is worn).
+  List<HallSlot> get _slots => [
+        for (final s in HallSlot.values)
+          if (s != HallSlot.skin || _premiumOn || _m.skin != 'none') s,
+      ];
+
+  bool _needsPremium(HallItem i) => i.premium && !_premium;
 
   void _wear(HallSlot slot, HallItem item) {
     HapticFeedback.selectionClick();
@@ -68,14 +118,18 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     var m = _m;
     for (final s in HallSlot.values) {
       final i = hallItem(s, m.of(s));
-      if (i != null && i.hours * 3600 > _total) m = m.wear(s, widget.initial.of(s));
+      if (i != null && (i.hours * 3600 > _total || _needsPremium(i))) m = m.wear(s, widget.initial.of(s));
     }
+    // Taking hair, outfit… back off a skin-free look may have taken the
+    // skin off; the saved look decides.
+    if (hallItem(HallSlot.skin, widget.initial.skin) case final i? when !_needsPremium(i)) m = m.copyWith(skin: widget.initial.skin);
     setState(() => _m = m);
   }
 
   @override
   Widget build(BuildContext context) {
-    final locked = _m.lockedItems(_total);
+    final locked = _m.lockedItems(_total, premium: _premium);
+    final premiumLock = locked.where(_needsPremium).firstOrNull;
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -110,7 +164,11 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                   ]),
                 ),
               ),
-              locked.isEmpty ? _saveBar() : _lockedBar(locked.first),
+              premiumLock != null
+                  ? _premiumBar(premiumLock)
+                  : locked.isEmpty
+                      ? _saveBar()
+                      : _lockedBar(locked.first),
             ],
           ),
         ),
@@ -194,7 +252,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
   Widget _tabs() => SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(children: [
-          for (final s in HallSlot.values)
+          for (final s in _slots)
             Padding(
               padding: const EdgeInsetsDirectional.only(end: 6),
               child: GestureDetector(
@@ -207,6 +265,10 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(color: _tab == s ? AppColors.black1 : AppColors.gray1, borderRadius: BorderRadius.circular(100)),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (s == HallSlot.skin) ...[
+                      Icon(Icons.workspace_premium_rounded, size: 16, color: _tab == s ? _gold : const Color(0xFFC99A1E)),
+                      const SizedBox(width: 4),
+                    ],
                     ReText(s.label, fontSize: 13, fontWeight: 900, color: _tab == s ? Colors.white : _muted),
                     if (_m.of(s) != 'none') ...[
                       const SizedBox(width: 5),
@@ -250,8 +312,10 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
 
   /// The thumbnail look for [item] in [slot]: your Mochi wearing it.
   String _thumb(HallSlot slot, String id) {
-    final m = _m.wear(slot, id);
+    // Other tabs show your Mochi without its skin, or nothing would change.
+    final m = (_covered.contains(slot) || slot == HallSlot.tattoo ? _m.copyWith(skin: 'none') : _m).wear(slot, id);
     return switch (slot) {
+      HallSlot.skin => hallMochiSvg(m, viewBox: _vbSkin),
       // Tattoos are small: the face only, without anything on the head.
       HallSlot.tattoo => hallMochiSvg(m.copyWith(hair: 'none', acc: 'none', hat: 'none'), viewBox: '-52 -112 104 96'),
       HallSlot.hair => hallMochiSvg(m.copyWith(acc: 'none', hat: 'none'), viewBox: _vbTall),
@@ -286,7 +350,8 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
               svg: _thumb(slot, i.id),
               name: i.name,
               selected: _m.of(slot) == i.id,
-              hours: i.hours * 3600 > _total ? i.hours : null,
+              hours: i.hours * 3600 > _total && !_needsPremium(i) ? i.hours : null,
+              premium: _needsPremium(i),
               progress: i.hours == 0 ? 1 : (_total / (i.hours * 3600)).clamp(0, 1).toDouble(),
               onTap: () => _wear(slot, i),
             ),
@@ -327,7 +392,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     HallItem? best;
     for (final items in hallWardrobe.values) {
       for (final i in items) {
-        if (i.hours * 3600 > _total && (best == null || i.hours < best.hours)) best = i;
+        if (!i.premium && i.hours * 3600 > _total && (best == null || i.hours < best.hours)) best = i;
       }
     }
     return best;
@@ -371,6 +436,56 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
       ),
     );
   }
+
+  /// A premium skin tried on without premium: keep it with اشتراک ویژه.
+  Widget _premiumBar(HallItem item) => Container(
+        key: const ValueKey('wardrobe-premium'),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: Color(0xFFF0F0F2)))),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(color: _gold, borderRadius: BorderRadius.circular(100)),
+                child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.workspace_premium_rounded, size: 13, color: Color(0xFF4A3200)),
+                  SizedBox(width: 3),
+                  ReText('اسکین ویژه', fontSize: 11, fontWeight: 900, color: Color(0xFF4A3200)),
+                ]),
+              ),
+              const SizedBox(width: 8),
+              Expanded(child: ReText(item.name, fontSize: 15, fontWeight: 1000, color: AppColors.black1, textAlign: TextAlign.right)),
+            ]),
+            const SizedBox(height: 6),
+            ReText(
+              item.hours > 0
+                  ? 'این نسخهٔ افسانه‌ای با اشتراک ویژه و ${item.hours} ساعت مطالعه باز می‌شود.'
+                  : 'این اسکین مخصوص اشتراک ویژه است. با فعال کردن اشتراک، آن را نگه می‌دارید و بقیهٔ اسکین‌های ویژه هم برایتان باز می‌شود.',
+              fontSize: 12.5,
+              fontWeight: 700,
+              color: _muted,
+              textAlign: TextAlign.right,
+              maxLines: 3,
+              overflow: TextOverflow.visible,
+            ),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(child: _button('برگرد', key: const ValueKey('wardrobe-undo'), main: false, onTap: _undoLocked)),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 2,
+                child: _button('دیدن اشتراک ویژه', key: const ValueKey('wardrobe-see-premium'), onTap: () async {
+                  await openPremium(context);
+                  if (mounted) await _loadPremium();
+                }),
+              ),
+            ]),
+          ],
+        ),
+      );
 
   Widget _lockedBar(HallItem item) {
     final slot = HallSlot.values.firstWhere((s) => _m.of(s) == item.id && hallItem(s, item.id) == item);
@@ -449,7 +564,8 @@ class _Bar extends StatelessWidget {
 }
 
 class _Tile extends StatelessWidget {
-  const _Tile({super.key, required this.svg, required this.name, required this.selected, required this.onTap, this.hours, this.progress = 1});
+  const _Tile(
+      {super.key, required this.svg, required this.name, required this.selected, required this.onTap, this.hours, this.progress = 1, this.premium = false});
 
   final String svg;
   final String name;
@@ -459,6 +575,9 @@ class _Tile extends StatelessWidget {
   /// Set while locked: the hours it needs.
   final int? hours;
   final double progress;
+
+  /// Needs اشتراک ویژه: a gold «ویژه» badge (tried on, not dimmed).
+  final bool premium;
 
   @override
   Widget build(BuildContext context) {
@@ -481,6 +600,20 @@ class _Tile extends StatelessWidget {
                 SizedBox(height: locked ? 16 : 10),
               ],
             ),
+            if (premium)
+              Positioned(
+                top: 6,
+                left: 6,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(color: _gold, borderRadius: BorderRadius.circular(100)),
+                  child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.workspace_premium_rounded, size: 11, color: Color(0xFF4A3200)),
+                    SizedBox(width: 2),
+                    ReText('ویژه', fontSize: 10, fontWeight: 900, color: Color(0xFF4A3200)),
+                  ]),
+                ),
+              ),
             if (locked) ...[
               Positioned(
                 top: 6,
