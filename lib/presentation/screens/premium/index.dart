@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shamsi_date/shamsi_date.dart';
+import 'package:simo_learn/data/analytics/analytics_events.dart';
+import 'package:simo_learn/data/analytics/app_analytics.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/features/premium/premium_repository.dart';
 import 'package:simo_learn/presentation/screens/consultants/payment_tab.dart';
@@ -36,7 +38,7 @@ bool _opening = false;
 
 /// Opens the premium page when the admin has switched premium on; otherwise
 /// (or on a server from before paid premium) the old "free for now" sheet.
-Future<void> openPremium(BuildContext context) async {
+Future<void> openPremium(BuildContext context, {required String source}) async {
   if (_opening) return;
   _opening = true;
   try {
@@ -57,6 +59,7 @@ Future<void> openPremium(BuildContext context) async {
       showFreePremiumMessage(context);
       return;
     }
+    AppAnalytics.instance.premiumViewed(source: source, active: status.active);
     await Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => PremiumPlansScreen(
           repository: repo, initial: status, preview: preview),
@@ -158,15 +161,19 @@ class _PremiumPlansScreenState extends State<PremiumPlansScreen> {
     try {
       final key =
           '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(0x7fffffff)}';
+      final renewal = _status?.active ?? false;
+      AppAnalytics.instance.premiumCheckoutBegan(months: plan.durationMonths, amountToman: plan.price, renewal: renewal);
       final start = await _repo.purchase(plan.id, key);
       if (start.succeeded) {
         tab?.close();
+        _logPurchase(start, plan, renewal);
         await _bought(start);
         return;
       }
       final redirect = start.redirectUrl;
       if (redirect == null) {
         tab?.close();
+        AppAnalytics.instance.premiumCheckoutEnded('error');
         if (mounted) {
           showReToast(context, 'پرداخت شروع نشد. لطفاً دوباره امتحان کنید.',
               ReToastType.error);
@@ -198,17 +205,21 @@ class _PremiumPlansScreenState extends State<PremiumPlansScreen> {
       }
       if (!mounted) return;
       if (status.succeeded) {
+        _logPurchase(status, plan, renewal);
         await _bought(status);
       } else if (status.pending) {
+        AppAnalytics.instance.premiumCheckoutEnded('pending');
         showReToast(
             context,
             'پرداخت شما در حال تأیید است. چند دقیقهٔ دیگر دوباره سر بزنید.',
             ReToastType.info);
       } else {
+        AppAnalytics.instance.premiumCheckoutEnded('failed');
         showReToast(context, 'پرداخت انجام نشد.', ReToastType.error);
       }
     } catch (error) {
       tab?.close();
+      AppAnalytics.instance.premiumCheckoutEnded('error');
       if (mounted) {
         showReToast(
             context,
@@ -219,6 +230,10 @@ class _PremiumPlansScreenState extends State<PremiumPlansScreen> {
       if (mounted) setState(() => _buying = false);
     }
   }
+
+  void _logPurchase(PremiumPurchase purchase, PremiumPlan plan, bool renewal) =>
+      AppAnalytics.instance.premiumPurchased(
+          transactionId: purchase.id, months: plan.durationMonths, amountToman: plan.price, renewal: renewal);
 
   Future<void> _bought(PremiumPurchase purchase) async {
     await _load();

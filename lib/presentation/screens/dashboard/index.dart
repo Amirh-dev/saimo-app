@@ -406,7 +406,7 @@ class _ProfileCard extends StatelessWidget {
                         isPremium: isPremium,
                         onTap: isPremium
                             ? null
-                            : () => openPremium(context),
+                            : () => openPremium(context, source: 'dashboard'),
                       ),
                     ],
                   ),

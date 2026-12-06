@@ -6,6 +6,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image/image.dart' as img;
 import 'package:shamsi_date/shamsi_date.dart';
+import 'package:simo_learn/data/analytics/analytics_events.dart';
+import 'package:simo_learn/data/analytics/app_analytics.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/data/share/file_share.dart';
 import 'package:simo_learn/features/premium/image_pdf.dart';
@@ -64,6 +66,7 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
       });
     } catch (error) {
       if (!mounted || week != _week) return;
+      if (error.toString().contains('اشتراک ویژه')) AppAnalytics.instance.premiumGateShown('report');
       setState(() {
         _error = error;
         _loading = false;
@@ -94,6 +97,7 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
       final j = Jalali.fromDateTime(report.start);
       final name = 'saimo-report-${j.year}-${j.month.toString().padLeft(2, '0')}-${j.day.toString().padLeft(2, '0')}.pdf';
       final shared = await shareFile(pdf, name: name, mime: 'application/pdf', title: 'گزارش هفتگی سایمو');
+      if (shared) AppAnalytics.instance.weeklyReportShared();
       if (!shared && mounted) {
         showReToast(context, 'فرستادن فایل روی این دستگاه ممکن نیست.', ReToastType.error);
       }
@@ -131,7 +135,7 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
             child: _loading
                 ? const Center(child: ReDotsLoader(color: AppColors.primary))
                 : _needsPremium
-                    ? _Locked(onPremium: () => openPremium(context))
+                    ? _Locked(onPremium: () => openPremium(context, source: 'report'))
                     : _error != null
                         ? _Failed(onRetry: _load)
                         : InteractiveViewer(

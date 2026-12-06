@@ -698,7 +698,7 @@ class _ProfileHomeContent extends StatelessWidget {
               onSectionSelected: onSectionSelected,
             ),
             _ProfileAccountMenu(
-              onPremium: () => openPremium(context),
+              onPremium: () => openPremium(context, source: 'profile'),
               onAccountDetails: onOpenAccountDetails,
               onSettings: onOpenSettings,
               onSupport: () => openSupport(context),
@@ -4826,7 +4826,7 @@ class _ProfileSummaryCard extends StatelessWidget {
                       isPremium: isPremium,
                       onTap: isPremium
                           ? null
-                          : () => openPremium(context),
+                          : () => openPremium(context, source: 'profile'),
                     ),
                     // Subscription days come with paid plans in a later version.
                     // Row(

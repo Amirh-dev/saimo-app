@@ -182,6 +182,59 @@ extension AnalyticsEvents on AppAnalytics {
         if (amountToman != null) 'currency': 'IRR',
       });
 
+  // --------------------------------------------------------------- premium
+
+  /// The premium page opened. [source]: `profile`, `dashboard`, `wardrobe`,
+  /// `report`, `push`; [active] whether the student already has premium.
+  void premiumViewed({required String source, required bool active}) =>
+      log('premium_viewed', {'source': source, 'active': active});
+
+  /// A premium-only feature showed its lock: `skin` or `report`.
+  void premiumGateShown(String feature) =>
+      log('premium_gate', {'feature': feature});
+
+  /// The student pressed pay for a premium plan. Amounts are toman; Google
+  /// Analytics gets them as rial (IRR).
+  void premiumCheckoutBegan({
+    required int months,
+    required int amountToman,
+    required bool renewal,
+  }) =>
+      log('begin_checkout', {
+        'item_category': 'premium',
+        'months': months,
+        'renewal': renewal,
+        'amount_toman': amountToman,
+        'value': amountToman * 10,
+        'currency': 'IRR',
+      });
+
+  /// A premium payment that did not succeed: `failed`, `pending` or
+  /// `error` (the gateway never opened).
+  void premiumCheckoutEnded(String outcome) =>
+      log('checkout_result', {'item_category': 'premium', 'outcome': outcome});
+
+  /// A premium purchase was paid and premium is on.
+  void premiumPurchased({
+    required String transactionId,
+    required int months,
+    required int amountToman,
+    required bool renewal,
+  }) =>
+      log('purchase', {
+        'transaction_id': transactionId,
+        'item_category': 'premium',
+        'months': months,
+        'renewal': renewal,
+        'amount_toman': amountToman,
+        'value': amountToman * 10,
+        'currency': 'IRR',
+      });
+
+  /// The weekly report PDF was made and handed to the share sheet (or
+  /// downloaded on the web).
+  void weeklyReportShared() => log('weekly_report_shared');
+
   // ------------------------------------------------------------------ chat
 
   void messageSent() => log('message_sent');

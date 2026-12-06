@@ -494,7 +494,7 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
           );
         case PushDestination.premium:
           AppTabsShell.select(navigator.context, AppTabsShell.home);
-          unawaited(openPremium(navigator.context));
+          unawaited(openPremium(navigator.context, source: 'push'));
         case PushDestination.tasks:
           AppTabsShell.select(navigator.context, AppTabsShell.tasks);
         case PushDestination.taskAlarm:

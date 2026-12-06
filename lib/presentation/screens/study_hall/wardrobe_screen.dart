@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:simo_learn/data/analytics/analytics_events.dart';
+import 'package:simo_learn/data/analytics/app_analytics.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/features/premium/premium_repository.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar.dart';
@@ -110,6 +112,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
 
   void _wear(HallSlot slot, HallItem item) {
     HapticFeedback.selectionClick();
+    if (_needsPremium(item)) AppAnalytics.instance.premiumGateShown('skin');
     setState(() => _m = _m.wear(slot, item.id));
   }
 
@@ -478,7 +481,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
               Expanded(
                 flex: 2,
                 child: _button('دیدن اشتراک ویژه', key: const ValueKey('wardrobe-see-premium'), onTap: () async {
-                  await openPremium(context);
+                  await openPremium(context, source: 'wardrobe');
                   if (mounted) await _loadPremium();
                 }),
               ),

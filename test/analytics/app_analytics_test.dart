@@ -187,4 +187,22 @@ void main() {
       expect((await only('note_test_submitted'))['score_pct'], 60);
     });
   });
+
+  test('premium events: checkout and purchase in rial, tagged premium', () async {
+    analytics.attach(backend);
+    analytics
+      ..premiumViewed(source: 'wardrobe', active: false)
+      ..premiumCheckoutBegan(months: 6, amountToman: 2700000, renewal: false)
+      ..premiumPurchased(transactionId: 'p1', months: 6, amountToman: 2700000, renewal: false)
+      ..premiumCheckoutEnded('failed')
+      ..premiumGateShown('report');
+    await Future<void>.delayed(Duration.zero);
+    expect([for (final e in backend.events) e.$1],
+        ['premium_viewed', 'begin_checkout', 'purchase', 'checkout_result', 'premium_gate']);
+    final purchase = backend.events[2].$2;
+    expect(purchase['item_category'], 'premium');
+    expect(purchase['value'], 27000000);
+    expect(purchase['currency'], 'IRR');
+    expect(backend.events[3].$2, {'item_category': 'premium', 'outcome': 'failed'});
+  });
 }
