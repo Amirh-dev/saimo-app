@@ -112,6 +112,32 @@ void main() {
     expect(task['durationSeconds'], kFreeStudyBlockMinutes * 60);
   });
 
+  test('the desk can set a length and a title', () async {
+    final task = await FreeStudyApi(repo).create(minutes: 25, title: '  حل تست  ');
+    final input = repo.inputs('createTask').single;
+    expect(input['durationM'], 25);
+    expect(input['title'], 'حل تست');
+    expect(task['durationSeconds'], 25 * 60);
+  });
+
+  test('a session given a length at the desk never grows', () async {
+    TimedFreeStudy.instance.debugReset();
+    await TimedFreeStudy.instance.add('free-1');
+    addTearDown(TimedFreeStudy.instance.debugReset);
+    final extender = FreeStudyExtender(timer: timer, api: () => FreeStudyApi(repo))..attach();
+    addTearDown(extender.detach);
+    timer.resumeRunning(
+      taskId: 'free-1',
+      totalSeconds: 25 * 60,
+      elapsedSeconds: 22 * 60,
+      startedAt: DateTime.now(),
+      taskData: _free(minutes: 25),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(repo.inputs('updateTask'), isEmpty);
+    expect(timer.totalSeconds, 25 * 60);
+  });
+
   test('a running session grows by a block before it runs out', () async {
     final extender = FreeStudyExtender(timer: timer, api: () => FreeStudyApi(repo))..attach();
     addTearDown(extender.detach);
@@ -236,10 +262,69 @@ void main() {
       return opened;
     }
 
-    testWidgets('one tap makes a session and opens the desk running', (tester) async {
-      final opened = await pumpCard(tester);
+    DashboardTaskItem item(String id, String title, {int done = 0, int plan = 60, bool finished = false}) => DashboardTaskItem(
+          id: id,
+          title: title,
+          percentage: plan == 0 ? 0 : done * 100 / plan,
+          doneDuration: done,
+          maxDuration: plan,
+          durationText: '',
+          elapsedSeconds: done * 60,
+          isDone: finished,
+        );
+
+    testWidgets('the tasks come first; free study is the last, quiet choice', (tester) async {
+      final opened = await pumpCard(tester, today: [
+        item('fresh', 'زیست فصل ۲', plan: 30),
+        item('half', 'مرور مشتق', done: 20),
+        item('almost', 'حل تست حرکت', done: 40),
+        item('finished', 'فیزیک', done: 60, finished: true),
+      ]);
       expect(find.text('شروع مطالعه'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('free-study-start')));
+      await tester.pumpAndSettle();
+      expect(find.text('سراغ کدوم بریم؟'), findsOneWidget);
+      expect(find.text('فیزیک'), findsNothing);
+      // Half-done, closest to the end first, then not started.
+      final ys = [
+        for (final id in ['almost', 'half', 'fresh']) tester.getTopLeft(find.byKey(ValueKey('start-task-$id'))).dy,
+      ];
+      expect(ys, orderedEquals([...ys]..sort()));
+      expect(tester.getTopLeft(find.byKey(const ValueKey('start-free'))).dy, greaterThan(ys.last));
+
+      await tester.tap(find.byKey(const ValueKey('start-task-half')));
+      await tester.pumpAndSettle();
+      expect(repo.inputs('createTask'), isEmpty);
+      expect(opened.single.$1['id'], 'half');
+      expect(opened.single.$2, isTrue);
+    });
+
+    testWidgets('a tap on the card, not the button, only shows the desk', (tester) async {
+      final opened = await pumpCard(tester, today: [item('fresh', 'زیست فصل ۲')]);
+      expect(find.byKey(const ValueKey('free-study-view-chip')), findsOneWidget);
+      await tester.tapAt(tester.getTopLeft(find.byKey(const ValueKey('free-study-card'))) + const Offset(60, 40));
+      await tester.pumpAndSettle();
+      expect(find.text('سراغ کدوم بریم؟'), findsNothing);
+      expect(repo.inputs('createTask'), isEmpty);
+      expect(opened.single.$1, isEmpty);
+      expect(opened.single.$2, isFalse);
+    });
+
+    testWidgets('nothing unfinished today: straight to free study, no question', (tester) async {
+      final opened = await pumpCard(tester, today: [item('finished', 'فیزیک', done: 60, finished: true)]);
+      await tester.tap(find.byKey(const ValueKey('free-study-start')));
+      await tester.pumpAndSettle();
+      expect(find.text('سراغ کدوم بریم؟'), findsNothing);
+      expect(repo.inputs('createTask'), hasLength(1));
+      expect(opened.single.$1['id'], 'free-1');
+      expect(opened.single.$2, isTrue);
+    });
+
+    testWidgets('free study, when chosen, makes a session and opens the desk running', (tester) async {
+      final opened = await pumpCard(tester, today: [item('fresh', 'زیست فصل ۲')]);
+      await tester.tap(find.byKey(const ValueKey('free-study-start')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('start-free')));
       await tester.pumpAndSettle();
       expect(repo.inputs('createTask'), hasLength(1));
       expect(opened.single.$1['id'], 'free-1');

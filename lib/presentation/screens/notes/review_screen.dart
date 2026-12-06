@@ -11,6 +11,7 @@ import 'package:simo_learn/presentation/screens/notes/note_reader_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_note_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/report_sheet.dart';
+import 'package:simo_learn/presentation/widgets/math_text.dart';
 import 'package:simo_learn/presentation/widgets/re_button.dart';
 import 'package:simo_learn/presentation/widgets/re_dots_loader.dart';
 import 'package:simo_learn/presentation/widgets/re_text.dart' show toPersianNumber;
@@ -818,6 +819,17 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
       final text = toPersianNumber(p.text, separated: false);
       if (revealed) {
         // A long answer wraps as text; a short one sits in a green pill.
+        if (MathText.hasMath(p.text)) {
+          return WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+              decoration: BoxDecoration(color: kRightSoft, borderRadius: BorderRadius.circular(10)),
+              child: MathText(p.text, style: style(1000, kRightInk).copyWith(height: 1.7), textAlign: TextAlign.center),
+            ),
+          );
+        }
         if (text.length > 24) return TextSpan(text: ' $text ', style: style(1000, kRightInk, background: kRightSoft));
         return WidgetSpan(
           alignment: PlaceholderAlignment.middle,
@@ -854,7 +866,7 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
       Text.rich(
         TextSpan(children: [
           for (final p in item.cloze)
-            if (!p.blank) TextSpan(text: toPersianNumber(p.text, separated: false), style: style(800, AppColors.black1)) else blank(p),
+            if (!p.blank) ...mathSpans(p.text, style(800, AppColors.black1)) else blank(p),
         ]),
         textDirection: TextDirection.rtl,
         textAlign: TextAlign.center,

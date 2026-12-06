@@ -1,6 +1,7 @@
 import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/own_card_formats.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
+import 'package:simo_learn/presentation/widgets/math_text.dart';
 
 /// One search over the backpack: the student's own notes (every block), the
 /// bought notes (their titles and sections) and every flashcard in the box.
@@ -188,7 +189,7 @@ List<SearchDoc> cardDocs(List<ReviewItem> cards) => [
             kind: SearchKind.card,
             noteId: c.noteId,
             source: c.noteTitle.isEmpty ? 'فلش‌کارت' : 'فلش‌کارت، ${c.noteTitle}',
-            text: cardText(c),
+            text: plainMath(cardText(c)),
             card: c,
           ),
     ];

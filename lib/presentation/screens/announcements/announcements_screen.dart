@@ -17,6 +17,7 @@ import 'package:simo_learn/presentation/widgets/_widgets.dart';
 import 'package:simo_learn/utils/_utils.dart';
 import 'package:simo_learn/utils/jalali_text.dart';
 import 'package:solar_icons/solar_icons.dart';
+import 'package:simo_learn/presentation/screens/messages/messages_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Opens what a message's button points at and counts the tap.
@@ -160,7 +161,8 @@ class HomeAnnouncementRow extends StatelessWidget {
           onTap: () {
             HapticFeedback.selectionClick();
             AnnouncementsStore.instance.reportOpened(card.id, AnnouncementVia.home);
-            context.to<void>(const AnnouncementsScreen());
+            // The team's messages now live in its chat.
+            context.to<void>(const TeamChatScreen());
           },
           child: Container(
             padding: const EdgeInsetsDirectional.fromSTEB(10, 10, 12, 10),
@@ -325,7 +327,7 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
       }
       rows.add(Padding(
         padding: const EdgeInsets.only(bottom: 12),
-        child: _MessageCard(item: item, onButton: () => openAnnouncementButton(context, item)),
+        child: AnnouncementCard(item: item, onButton: () => openAnnouncementButton(context, item)),
       ));
     }
     if (_items.length < _total) {
@@ -388,8 +390,9 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
   }
 }
 
-class _MessageCard extends StatelessWidget {
-  const _MessageCard({required this.item, required this.onButton});
+/// One message from the team: picture, title, text, time and button.
+class AnnouncementCard extends StatelessWidget {
+  const AnnouncementCard({required this.item, required this.onButton});
 
   final Announcement item;
   final VoidCallback onButton;

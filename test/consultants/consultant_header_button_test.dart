@@ -44,7 +44,7 @@ void main() {
     ActiveCounselorStore.instance.set(null);
     await _pumpButton(tester);
 
-    expect(find.text('انتخاب مشاور'), findsOneWidget);
+    expect(find.byKey(const ValueKey('consultant-choose')), findsOneWidget);
     expect(find.bySemanticsLabel('انتخاب مشاور'), findsOneWidget);
   });
 
@@ -56,7 +56,7 @@ void main() {
     ));
     await _pumpButton(tester);
 
-    expect(find.text('انتخاب مشاور'), findsNothing);
+    expect(find.byKey(const ValueKey('consultant-choose')), findsNothing);
     // No photo: the counselor's initial stands in.
     expect(find.text('س'), findsOneWidget);
     expect(
@@ -69,7 +69,7 @@ void main() {
       (tester) async {
     ActiveCounselorStore.instance.set(null);
     await _pumpButton(tester);
-    expect(find.text('انتخاب مشاور'), findsOneWidget);
+    expect(find.byKey(const ValueKey('consultant-choose')), findsOneWidget);
 
     ActiveCounselorStore.instance.set(const ActiveCounselor(
       userID: 'counselor-1',
@@ -78,7 +78,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('انتخاب مشاور'), findsNothing);
+    expect(find.byKey(const ValueKey('consultant-choose')), findsNothing);
     expect(find.text('ر'), findsOneWidget);
   });
 

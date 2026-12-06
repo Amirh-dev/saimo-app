@@ -850,9 +850,14 @@ $kTaskFields
     }
   }
 
+  /// A free session with no length set: it shows what was studied, not a
+  /// countdown. One given a length at the desk counts down like a task.
+  bool _openFree(Map<String, dynamic> task) =>
+      isFreeStudyTask(task) && !TimedFreeStudy.instance.contains(task['id']);
+
   /// A free study session going on has no plan: the minutes so far.
   int? _freeElapsedSeconds(Map<String, dynamic> task) {
-    if (!isFreeStudyTask(task)) return null;
+    if (!_openFree(task)) return null;
     final duration = task['durationSeconds'] as int? ?? 0;
     return math.max(0, duration - _timedTaskRemainingSeconds(task));
   }
@@ -883,7 +888,7 @@ $kTaskFields
   }
 
   double _timedTaskRemainingProgress(Map<String, dynamic> task) {
-    if (isFreeStudyTask(task)) return 1;
+    if (_openFree(task)) return 1;
     final duration = task['durationSeconds'] as int? ?? 0;
     if (duration <= 0) return 0;
     final remaining = _timedTaskRemainingSeconds(task);
@@ -897,7 +902,7 @@ $kTaskFields
   }
 
   String _timedTaskDurationLabel(Map<String, dynamic> task) {
-    if (isFreeStudyTask(task)) return 'آزاد';
+    if (_openFree(task)) return 'آزاد';
     return formatTaskSeconds(task['durationSeconds'] as int? ?? 0);
   }
 
@@ -1017,12 +1022,18 @@ $kTaskFields
                   height: 20,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: color.withOpacity(0.12),
+                    color: isUnnamedFreeStudy(task)
+                        ? _warnFill
+                        : color.withOpacity(0.12),
                   ),
                   child: Icon(
-                    status == 'done' ? Icons.check : Icons.timer_outlined,
+                    isUnnamedFreeStudy(task)
+                        ? Icons.warning_amber_rounded
+                        : status == 'done'
+                            ? Icons.check
+                            : Icons.timer_outlined,
                     size: 12,
-                    color: color,
+                    color: isUnnamedFreeStudy(task) ? _warnIcon : color,
                   ),
                 ),
                 const SizedBox(height: 3),
@@ -1060,20 +1071,27 @@ $kTaskFields
     final color = _timedTaskColor(status);
     final hasProgress = _timedTaskShowsProgress(task);
     final isDone = status == 'done';
+    // A free session nobody named: it must not pass for a normal task.
+    final unnamed = isUnnamedFreeStudy(task);
     final cardHeight =
         hasProgress ? _timedCardWithProgressHeight : _timedCardHeight;
+    void openTask() =>
+        unnamed ? _nameFreeStudy(task) : _showTaskDetails(task, timed: true);
 
     return Opacity(
-      opacity: isDone ? 0.55 : 1,
+      opacity: isDone && !unnamed ? 0.55 : 1,
       child: Container(
+        key: unnamed ? ValueKey('unnamed-free-${task['id']}') : null,
         alignment: Alignment.center,
         margin: EdgeInsets.symmetric(
             vertical: hasProgress ? _timedCardProgressMargin : 0),
         height: cardHeight,
         decoration: BoxDecoration(
-          color: const Color(0xfffafafa),
+          color: unnamed ? _warnTint : const Color(0xfffafafa),
           borderRadius: BorderRadius.circular(32),
-          border: Border.all(color: AppColors.gray2),
+          border: Border.all(
+            color: unnamed ? _warnLine : AppColors.gray2,
+          ),
           boxShadow: [
             BoxShadow(
               color: AppColors.black1.withOpacity(0.05),
@@ -1107,7 +1125,7 @@ $kTaskFields
                 children: [
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: () => _showTaskDetails(task, timed: true),
+                    onTap: openTask,
                     child: const Icon(
                       Icons.arrow_back_ios,
                       size: 11,
@@ -1119,13 +1137,13 @@ $kTaskFields
                     flex: 6,
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTap: () => _showTaskDetails(task, timed: true),
+                      onTap: openTask,
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           ReText(
-                            task['title'] ?? '',
+                            unnamed ? 'مطالعه‌ی بی‌نام' : task['title'] ?? '',
                             fontSize: titleSize,
                             fontWeight: FontWeight.w900,
                             color: AppColors.black1,
@@ -1133,14 +1151,18 @@ $kTaskFields
                           ),
                           const SizedBox(height: 2),
                           ReText(
-                            task['subtitle'] ?? '',
+                            unnamed
+                                ? 'بزن و بگو چی خوندی'
+                                : task['subtitle'] ?? '',
                             fontSize: subtitleSize,
-                            color: Color.lerp(
-                              AppColors.gray,
-                              Colors.transparent,
-                              0.25,
-                            ),
-                            fontWeight: FontWeight.w600,
+                            color: unnamed
+                                ? _warnText
+                                : Color.lerp(
+                                    AppColors.gray,
+                                    Colors.transparent,
+                                    0.25,
+                                  ),
+                            fontWeight: unnamed ? FontWeight.w800 : FontWeight.w600,
                             maxLines: 1,
                           ),
                         ],
@@ -1148,7 +1170,25 @@ $kTaskFields
                     ),
                   ),
                   const SizedBox(width: 12),
-                  status == 'done'
+                  unnamed
+                      ? GestureDetector(
+                          onTap: openTask,
+                          behavior: HitTestBehavior.opaque,
+                          child: Container(
+                            width: 32,
+                            height: 32,
+                            decoration: const BoxDecoration(
+                              color: _warnFill,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.priority_high_rounded,
+                              color: _warnIcon,
+                              size: 20,
+                            ),
+                          ),
+                        )
+                      : status == 'done'
                       ? _ReportChip(
                           report: task['report'] as TaskReport?,
                           onTap: () => _reportTask(task, timed: true),
@@ -1492,6 +1532,27 @@ $kTaskFields
   SheetTaskState _sheetTaskState(Map<String, dynamic> task,
           {required bool timed}) =>
       sheetTaskStateFor(task, timed: timed, timer: _timer);
+
+  /// An unnamed free session asks only what it was (the step after a
+  /// session), not the whole edit page.
+  Future<void> _nameFreeStudy(Map<String, dynamic> task) async {
+    final id = task['id'] as String?;
+    if (id == null) return;
+    final repository = context.read<GraphQLRepository>();
+    final seconds = (task['elapsedSeconds'] as int?) ??
+        (task['durationSeconds'] as int? ?? 0);
+    final saved = await showNameFreeStudyPopup(
+      context,
+      studied: Duration(seconds: seconds),
+      onDetails: (details) => FreeStudyApi(repository)
+          .name(id, title: details.title, tags: details.tags),
+      suggestTags: TagSuggestionRepository(repository).suggestTags,
+      tagCatalog: () => GlobalData.instance.tagCatalog,
+    );
+    if (!saved || !mounted) return;
+    showReToast(context, 'ثبت شد؛ حالا معلومه چی خوندی.', ReToastType.success);
+    await _reloadActiveView();
+  }
 
   Future<void> _showTaskDetails(Map<String, dynamic> task,
       {required bool timed}) async {
@@ -2068,3 +2129,11 @@ class _WeekArrow extends StatelessWidget {
     );
   }
 }
+
+/// An unnamed free session's warning look: soft pastel butter yellow, not
+/// the app's orange.
+const Color _warnTint = Color(0xFFFFF8E6);
+const Color _warnLine = Color(0xFFFBE7B5);
+const Color _warnFill = Color(0xFFFFE6A8);
+const Color _warnIcon = Color(0xFFC98A2B);
+const Color _warnText = Color(0xFF8C6A33);

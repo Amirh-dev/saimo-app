@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:simo_learn/presentation/screens/announcements/announcements_screen.dart';
+import 'package:simo_learn/presentation/screens/messages/messages_screen.dart';
 import 'package:simo_learn/presentation/screens/consultants/consultant_header_button.dart';
 import 'package:simo_learn/presentation/screens/dashboard/index.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_tab.dart';
@@ -260,8 +260,8 @@ class _TabHeaderRow extends StatelessWidget {
       children: [
         const ConsultantHeaderButton(),
         const SizedBox(width: 8),
-        // Messages from the team, on every tab.
-        const AnnouncementBell(),
+        // Chats and the team's messages, on every tab.
+        const MessagesButton(),
         Expanded(child: title),
         if (canPop) ...[
           const SizedBox(width: 8),

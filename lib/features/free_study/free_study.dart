@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/presentation/screens/tasks/task_mapping.dart';
 import 'package:simo_learn/presentation/screens/tasks/task_timer_service.dart';
@@ -33,6 +34,15 @@ bool isFreeStudyTask(Map<String, dynamic>? task) {
   if (task == null || task['title'] != kFreeStudyTitle) return false;
   final status = task['status'];
   if (status == 'done' || status == 'COMPLETED') return false;
+  return task['type'] == null || task['type'] == 'TIMED';
+}
+
+/// A finished free session nobody named: still «مطالعه آزاد», so the task
+/// list cannot say what was studied. The list marks it to be named.
+bool isUnnamedFreeStudy(Map<String, dynamic>? task) {
+  if (task == null || task['title'] != kFreeStudyTitle) return false;
+  final status = task['status'];
+  if (status != 'done' && status != 'COMPLETED') return false;
   return task['type'] == null || task['type'] == 'TIMED';
 }
 
@@ -68,15 +78,17 @@ mutation FreeStudyDelete($id: ID!) {
 }
 ''';
 
-  /// A new free study task for now, as the screens map tasks.
-  Future<Map<String, dynamic>> create({DateTime? now}) async {
+  /// A new free study task for now, as the screens map tasks. [minutes] and
+  /// [title] come from the desk, where the student sets a length (and maybe
+  /// says what it is); the home's one-tap start uses the open block.
+  Future<Map<String, dynamic>> create({DateTime? now, int minutes = kFreeStudyBlockMinutes, String? title}) async {
     final data = await _repository.rawRequest(query: _create, variables: {
       'input': {
-        'title': kFreeStudyTitle,
+        'title': (title == null || title.trim().isEmpty) ? kFreeStudyTitle : title.trim(),
         'type': 'TIMED',
         // Now, so it sits where it happened in the day's list.
         'date': rfc3339Local(now ?? DateTime.now()),
-        'durationM': kFreeStudyBlockMinutes,
+        'durationM': minutes,
         'hasReminder': false,
       },
     });
@@ -128,6 +140,7 @@ class FreeStudyExtender {
   void attach() {
     if (_attached) return;
     _attached = true;
+    unawaited(TimedFreeStudy.instance.load());
     _timer.addListener(_check);
   }
 
@@ -144,6 +157,8 @@ class FreeStudyExtender {
     final task = _timer.taskData;
     final id = _timer.activeTaskId;
     if (id == null || !isFreeStudyTask(task)) return;
+    // A length the student chose ends there; only open sessions grow.
+    if (TimedFreeStudy.instance.contains(id)) return;
     if (_timer.remainingSeconds > kFreeStudyExtendWithin.inSeconds) return;
     final minutes = _timer.totalSeconds ~/ 60;
     if (minutes >= kFreeStudyMaxMinutes) return;
@@ -167,5 +182,52 @@ class FreeStudyExtender {
     } finally {
       _extending = false;
     }
+  }
+}
+
+/// The longest free session the desk lets a student set.
+const int kFreeStudyMaxChosenMinutes = 120;
+
+/// Unnamed free sessions started at the desk with a length the student
+/// chose: they count down and end there instead of growing in blocks. The
+/// server cannot tell them apart from open sessions, so this phone keeps
+/// their IDs.
+class TimedFreeStudy {
+  TimedFreeStudy._();
+
+  static final TimedFreeStudy instance = TimedFreeStudy._();
+  static const _key = 'free_study_timed';
+  static const _keep = 40;
+
+  final List<String> _ids = [];
+  bool _loaded = false;
+
+  bool contains(Object? id) => id is String && _ids.contains(id);
+
+  Future<void> load() async {
+    if (_loaded) return;
+    _loaded = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      for (final id in prefs.getStringList(_key) ?? const <String>[]) {
+        if (!_ids.contains(id)) _ids.add(id);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> add(String id) async {
+    if (_ids.contains(id)) return;
+    _ids.add(id);
+    if (_ids.length > _keep) _ids.removeRange(0, _ids.length - _keep);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_key, List.of(_ids));
+    } catch (_) {}
+  }
+
+  @visibleForTesting
+  void debugReset() {
+    _ids.clear();
+    _loaded = false;
   }
 }

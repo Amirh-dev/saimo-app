@@ -153,7 +153,7 @@ void main() {
     // The list afterwards: one session named, one left for later.
     repo.schedule
       ..add(_task('e', 'حل تست حرکت‌شناسی فیزیک دهم', today, hour: 9, minutes: 47, done: true, tags: ['فیزیک دهم']))
-      ..add(_task('f', 'مطالعه آزاد', today, hour: 13, minutes: 21, done: true));
+      ..add(_task('f', 'مطالعه آزاد', today, hour: 9, minutes: 21, done: true));
     await tester.pumpWidget(RepositoryProvider<GraphQLRepository>.value(
       value: repo,
       child: MaterialApp(
@@ -164,6 +164,17 @@ void main() {
     ));
     await tester.pumpAndSettle();
     await shoot('7_list_after');
+
+    // Tapping the unnamed session asks only what it was, not the edit page.
+    await tester.tap(find.byKey(const ValueKey('unnamed-free-f')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('free-study-title')), findsOneWidget);
+    expect(find.byKey(const ValueKey('task-report-step')), findsNothing);
+    expect(find.text('مرحله'), findsNothing);
+    await shoot('7b_name_popup');
+    await tester.tap(find.byKey(const ValueKey('free-study-later')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('free-study-title')), findsNothing);
 
     // The home card, idle and while studying.
     Widget home() => MaterialApp(

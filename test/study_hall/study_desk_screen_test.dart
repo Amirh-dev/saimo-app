@@ -165,7 +165,7 @@ void main() {
   });
 
   Future<(_FakeTimerRepository, HallSoundMixer, _FakeTasks)> open(WidgetTester tester,
-      {bool saver = false, int elapsed = 0, DateTime? clock, Size size = const Size(390, 844), int? unlockSeen, Map<String, dynamic>? task, bool autostart = false}) async {
+      {bool saver = false, int elapsed = 0, DateTime? clock, Size size = const Size(390, 844), int? unlockSeen, Map<String, dynamic>? task, bool autostart = false, FreeStudyApi? freeStudyApi}) async {
     tester.view
       ..physicalSize = size
       ..devicePixelRatio = 1;
@@ -191,6 +191,7 @@ void main() {
         timer: timer,
         hallRepository: hallRepo,
         tasksApi: tasks,
+        freeStudyApi: freeStudyApi,
         clock: () => at,
       ),
     ));
@@ -204,6 +205,57 @@ void main() {
       await tester.pump(const Duration(milliseconds: 80));
     }
   }
+
+  testWidgets('from the empty desk, free study asks a length and counts it down', (tester) async {
+    TimedFreeStudy.instance.debugReset();
+    addTearDown(TimedFreeStudy.instance.debugReset);
+    SharedPreferences.setMockInitialValues({});
+    final storage = await TokenStorage.create();
+    final repo = _CreateRepo(storage);
+    await open(tester, task: const {}, freeStudyApi: FreeStudyApi(repo));
+    expect(find.byKey(const ValueKey('desk-free')), findsOneWidget);
+    tester.widget<FilledButton>(find.byKey(const ValueKey('desk-free'))).onPressed!();
+    await settle(tester);
+    expect(find.text('چند دقیقه می‌خونی؟'), findsOneWidget);
+    // No more than 120.
+    await tester.tap(find.byKey(const ValueKey('desk-free-preset-120')));
+    await settle(tester);
+    expect(tester.widget<GestureDetector>(find.ancestor(of: find.byIcon(Icons.add_rounded), matching: find.byType(GestureDetector)).first).onTap, isNull);
+    await tester.tap(find.byKey(const ValueKey('desk-free-preset-25')));
+    await settle(tester);
+    tester.widget<FilledButton>(find.byKey(const ValueKey('desk-free-start'))).onPressed!();
+    await settle(tester);
+    expect(repo.created.single['durationM'], 25);
+    expect(repo.created.single['title'], kFreeStudyTitle);
+    expect(TimedFreeStudy.instance.contains('free-9'), isTrue);
+    expect(timer.activeTaskId, 'free-9');
+    expect(timer.isRunning, isTrue);
+    // A length set: it counts down like a task, with «تموم کردم» kept.
+    expect(find.text('از ۲۵ دقیقه'), findsOneWidget);
+    expect(find.text('هر وقت خواستی تمومش کن'), findsNothing);
+    expect(find.text('تموم کردم'), findsOneWidget);
+    await timer.pause();
+    timer.clear();
+    await settle(tester);
+  });
+
+  testWidgets('an empty desk is only to look at; picking a task starts it', (tester) async {
+    await open(tester, task: const {});
+    expect(find.byKey(const ValueKey('desk-empty')), findsOneWidget);
+    expect(find.text('هنوز تسکی سر میز نیست'), findsOneWidget);
+    expect(timer.isRunning, isFalse);
+
+    tester.widget<FilledButton>(find.byKey(const ValueKey('desk-pick-task'))).onPressed!();
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('desk-task-t2')));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('desk-empty')), findsNothing);
+    expect(timer.activeTaskId, 't2');
+    expect(timer.isRunning, isTrue);
+    await timer.pause();
+    timer.clear();
+    await settle(tester);
+  });
 
   Future<void> close(WidgetTester tester) async {
     // A running timer ticks; stop it so no periodic timer is left behind.
@@ -582,6 +634,31 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('empty desk screenshot', skip: shotDir == null, (tester) async {
+    await open(tester, saver: true, clock: _night, task: const {});
+    await settle(tester);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await settle(tester);
+    final b = tester.renderObject<RenderRepaintBoundary>(find.byKey(const ValueKey('shot')));
+    final png = await tester.runAsync(() async {
+      final image = await b.toImage(pixelRatio: 2);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      return data!.buffer.asUint8List();
+    });
+    File('$shotDir/desk_empty.png').writeAsBytesSync(png!);
+    tester.widget<FilledButton>(find.byKey(const ValueKey('desk-free'))).onPressed!();
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('desk-free-preset-25')));
+    await settle(tester);
+    final png2 = await tester.runAsync(() async {
+      final image = await b.toImage(pixelRatio: 2);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      return data!.buffer.asUint8List();
+    });
+    File('$shotDir/desk_free_sheet.png').writeAsBytesSync(png2!);
+    await close(tester);
+  });
+
   testWidgets('a planned task keeps its one button', (tester) async {
     await open(tester, saver: true);
     expect(find.text('تموم کردم'), findsNothing);
@@ -764,4 +841,34 @@ void main() {
     total = 48 * 3600;
     await close(tester);
   });
+}
+
+class _CreateRepo extends GraphQLRepository {
+  _CreateRepo(TokenStorage storage)
+      : super(
+          Client(link: Link.function((request, [forward]) => const Stream<Response>.empty())),
+          tokenStorage: storage,
+          logger: GraphQLConsoleLogger(endpoint: 'https://example.invalid/graphql'),
+        );
+
+  final created = <Map<String, dynamic>>[];
+
+  @override
+  Future<Map<String, dynamic>> rawRequest({required String query, Map<String, dynamic> variables = const {}, bool requiresAuth = true}) async {
+    if (!query.contains('createTask')) return const {};
+    final input = variables['input'] as Map<String, dynamic>;
+    created.add(input);
+    return {
+      'createTask': {
+        'id': 'free-9',
+        'title': input['title'],
+        'type': 'TIMED',
+        'date': input['date'],
+        'durationM': input['durationM'],
+        'elapsedSeconds': 0,
+        'status': 'TODO',
+        'tags': const [],
+      },
+    };
+  }
 }

@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
 import 'package:simo_learn/features/notes/own_quiz.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
+import 'package:simo_learn/presentation/screens/notes/own/formula_sheet.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_kit.dart';
+import 'package:simo_learn/presentation/widgets/math_text.dart';
 import 'package:simo_learn/utils/_utils.dart';
 
 /// The hint an empty block shows: one or two words, nothing more.
@@ -233,10 +235,35 @@ class _OwnBlockViewState extends State<OwnBlockView> {
       if (key == 'text' && b.type == OwnBlockType.key && _quizHas(QuizPart.formula)) {
         return _QuizCover(height: 48, onTap: () => _tapQuiz(QuizPart.formula));
       }
-      final spans = key == 'text' && widget.quiz != null ? _quizSpans(value, style) : kitSpans(value, style);
-      return Text.rich(TextSpan(children: spans), textAlign: align, textDirection: TextDirection.rtl);
+      if (key == 'text' && widget.quiz != null && !MathText.hasMath(value)) {
+        return Text.rich(TextSpan(children: _quizSpans(value, style)), textAlign: align, textDirection: TextDirection.rtl);
+      }
+      return _rich(value, style, align: align);
     }
-    return _field(key, value, set, style: style, hint: hint, align: align, shortcuts: shortcuts);
+    final field = _field(key, value, set, style: style, hint: hint, align: align, shortcuts: shortcuts);
+    if (!MathText.hasMath(value)) return field;
+    // The formulas typed so far, drawn; a tap opens the formula sheet on one.
+    // A block that is only a formula has no field: the sheet is its editor.
+    final only = RegExp(r'^\$[^$\n]+\$$').hasMatch(value.trim());
+    final preview = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => editFormulaIn(context, _c(key, value), preferFirst: true),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(color: Kit.yellow.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(14)),
+        child: _rich(value, style, align: align),
+      ),
+    );
+    if (only) return preview;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [field, const SizedBox(height: 8), preview]);
+  }
+
+  /// Read-only text: marks drawn, and formulas typeset when there are any.
+  Widget _rich(String value, TextStyle style, {TextAlign align = TextAlign.right}) {
+    if (MathText.hasMath(value)) {
+      return MathText(value.replaceAll(RegExp(r'\*\*|=='), ''), style: style, textAlign: align);
+    }
+    return Text.rich(TextSpan(children: kitSpans(value, style)), textAlign: align, textDirection: TextDirection.rtl);
   }
 
   Widget _items({required Widget Function(int i) marker, TextStyle? style}) {
@@ -267,7 +294,7 @@ class _OwnBlockViewState extends State<OwnBlockView> {
                         _focus('item${i + 1}');
                       },
                     )
-                  : Text.rich(TextSpan(children: kitSpans(shown[i], st)), textDirection: TextDirection.rtl),
+                  : _rich(shown[i], st),
             ),
             if (widget.editing && widget.selected && b.items.length > 1)
               Semantics(
@@ -396,10 +423,12 @@ class _OwnBlockViewState extends State<OwnBlockView> {
                           const SizedBox(height: 6),
                           _QuizCover(onTap: () => _tapQuiz(QuizPart.meaning)),
                         ])
-                      : Text.rich(
-                          TextSpan(children: [TextSpan(text: '${b.term} ', style: termStyle), ...kitSpans(b.text, Kit.style())]),
-                          textDirection: TextDirection.rtl,
-                        ),
+                      : MathText.hasMath(b.text)
+                          ? MathText('${b.term} ${b.text}', style: Kit.style())
+                          : Text.rich(
+                              TextSpan(children: [TextSpan(text: '${b.term} ', style: termStyle), ...kitSpans(b.text, Kit.style())]),
+                              textDirection: TextDirection.rtl,
+                            ),
         );
       case OwnBlockType.key:
         return KitBox(

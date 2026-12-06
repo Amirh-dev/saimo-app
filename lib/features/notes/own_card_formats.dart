@@ -78,7 +78,8 @@ String headingBefore(List<OwnBlock> blocks, OwnBlock block) {
 /// The words of a text, with their positions, for picking blanks.
 List<({String word, int start, int end})> wordsOf(String text) {
   final out = <({String word, int start, int end})>[];
-  for (final m in RegExp(r'\S+').allMatches(text)) {
+  // A $…$ formula is one word, however many spaces it has inside.
+  for (final m in RegExp(r'\$[^$\n]+?\$\S*|\S+').allMatches(text)) {
     out.add((word: m.group(0)!, start: m.start, end: m.end));
   }
   return out;

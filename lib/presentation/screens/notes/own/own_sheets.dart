@@ -11,6 +11,7 @@ import 'package:simo_learn/presentation/screens/notes/own/box_draw_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_block_view.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_kit.dart';
 import 'package:simo_learn/presentation/screens/notes/pastel_cover.dart';
+import 'package:simo_learn/presentation/widgets/math_text.dart';
 import 'package:simo_learn/presentation/widgets/notice_card.dart';
 import 'package:simo_learn/presentation/widgets/re_button.dart';
 import 'package:simo_learn/presentation/widgets/re_toast.dart';
@@ -438,7 +439,9 @@ class _WordPicker extends StatelessWidget {
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: picked.contains(i) ? AppColors.primary : const Color(0xFFE4E4EC), width: picked.contains(i) ? 2 : 1),
                   ),
-                  child: Text(words[i].word, textDirection: TextDirection.rtl, style: Kit.style(size: 14.5, weight: 700, height: 1.7)),
+                  child: MathText.hasMath(words[i].word)
+                      ? MathText(words[i].word, style: Kit.style(size: 14.5, weight: 700, height: 1.7), textAlign: TextAlign.center)
+                      : Text(words[i].word, textDirection: TextDirection.rtl, style: Kit.style(size: 14.5, weight: 700, height: 1.7)),
                 ),
               ),
             ),
@@ -621,8 +624,8 @@ class _FlipFace extends StatelessWidget {
         ? Text.rich(
             TextSpan(children: [
               for (final p in card.cloze)
-                p.blank
-                    ? WidgetSpan(
+                if (p.blank)
+                  WidgetSpan(
                         alignment: PlaceholderAlignment.middle,
                         child: Container(
                           width: 54,
@@ -630,8 +633,9 @@ class _FlipFace extends StatelessWidget {
                           margin: const EdgeInsets.symmetric(horizontal: 3),
                           decoration: const BoxDecoration(color: Kit.lilac, border: Border(bottom: BorderSide(color: Kit.lilacInk, width: 2))),
                         ),
-                      )
-                    : TextSpan(text: p.text),
+                  )
+                else
+                  ...mathSpans(p.text, Kit.style(size: 16, weight: 800, height: 1.9)),
             ]),
             textAlign: TextAlign.center,
             textDirection: TextDirection.rtl,

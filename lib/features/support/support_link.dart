@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
+import 'package:simo_learn/features/team_chat/messages_store.dart';
+import 'package:simo_learn/presentation/screens/messages/messages_screen.dart';
 import 'package:simo_learn/presentation/widgets/_widgets.dart';
 import 'package:simo_learn/utils/_utils.dart';
 import 'package:solar_icons/solar_icons.dart';
@@ -86,15 +88,23 @@ query SupportLink {
   return _cached ?? SupportContacts.fallback;
 }
 
-/// Opens the support sheet: Telegram and Bale, whichever are set.
+/// Opens the support sheet: the chat with the team (when signed in), then
+/// Telegram and Bale, whichever are set.
 Future<void> openSupport(BuildContext context) {
+  final signedIn = MessagesStore.instance.repository != null;
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (_) => SupportSheet(
+    builder: (sheetContext) => SupportSheet(
       load: () => fetchSupportContacts(context.read<GraphQLRepository>()),
       initial: _cached,
+      onTeamChat: signedIn
+          ? () {
+              Navigator.of(sheetContext).pop();
+              context.to<void>(const TeamChatScreen());
+            }
+          : null,
     ),
   );
 }
@@ -115,9 +125,12 @@ enum SupportMessenger {
 }
 
 class SupportSheet extends StatefulWidget {
-  const SupportSheet({super.key, required this.load, this.initial});
+  const SupportSheet({super.key, required this.load, this.initial, this.onTeamChat});
 
   final Future<SupportContacts> Function() load;
+
+  /// Opens the chat with «تیم سایمو»; offered first when set.
+  final VoidCallback? onTeamChat;
 
   /// Shown at once while [load] refreshes it.
   final SupportContacts? initial;
@@ -229,6 +242,10 @@ class _SupportSheetState extends State<SupportSheet> {
                   textAlign: TextAlign.right,
                 ),
                 const SizedBox(height: 18),
+                if (widget.onTeamChat != null) ...[
+                  _TeamTile(onTap: widget.onTeamChat!),
+                  const SizedBox(height: 10),
+                ],
                 if (contacts == null)
                   const SizedBox(
                     height: 120,
@@ -255,6 +272,58 @@ class _SupportSheetState extends State<SupportSheet> {
                 ],
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The chat with the team, inside the app.
+class _TeamTile extends StatelessWidget {
+  const _TeamTile({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.gray1,
+      borderRadius: BorderRadius.circular(22),
+      child: InkWell(
+        key: const ValueKey('support-team-chat'),
+        borderRadius: BorderRadius.circular(22),
+        onTap: onTap,
+        child: const Padding(
+          padding: EdgeInsets.all(12),
+          child: Row(
+            children: [
+              TeamAvatar(size: 46),
+              SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ReText(
+                      'پیام به تیم سایمو',
+                      color: AppColors.black1,
+                      fontSize: 15,
+                      fontWeight: 900,
+                      textAlign: TextAlign.right,
+                    ),
+                    SizedBox(height: 2),
+                    ReText(
+                      'همین‌جا توی اپ، بدون رفتن به پیام‌رسان',
+                      color: AppColors.gray,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      textAlign: TextAlign.right,
+                    ),
+                  ],
+                ),
+              ),
+              Icon(SolarIconsOutline.altArrowLeft, size: 18, color: AppColors.gray),
+            ],
           ),
         ),
       ),

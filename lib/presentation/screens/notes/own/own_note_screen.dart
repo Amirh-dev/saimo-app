@@ -14,6 +14,7 @@ import 'package:simo_learn/features/notes/own_quiz.dart';
 import 'package:simo_learn/presentation/screens/goals/goal_widgets.dart' show Pressable;
 import 'package:simo_learn/presentation/screens/notes/notes_tab.dart' show openReview;
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
+import 'package:simo_learn/presentation/screens/notes/own/formula_sheet.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_block_view.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_kit.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_sheets.dart';
@@ -1374,6 +1375,15 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
                       label: 'هایلایت',
                       onTap: () => field.toggle('=='),
                       child: Container(width: 20, height: 14, decoration: BoxDecoration(color: Kit.yellowBrush, borderRadius: BorderRadius.circular(4))),
+                    ),
+                    _Tool(
+                      label: 'فرمول',
+                      onTap: () => editFormulaIn(context, field),
+                      child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(Icons.functions_rounded, size: 20, color: AppColors.black1),
+                        SizedBox(width: 4),
+                        NText('فرمول', size: 12.5, weight: 800, maxLines: 1),
+                      ]),
                     ),
                     if (b != null && _convertible(b).isNotEmpty) divider,
                     if (b != null && _convertible(b).isNotEmpty)

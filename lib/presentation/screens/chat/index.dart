@@ -226,6 +226,42 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 }
 
+/// Something shown in a chat's timeline that is not a chat message (a team
+/// announcement), placed by its time among the messages.
+class ChatTimelineItem {
+  const ChatTimelineItem({required this.id, required this.at, required this.builder});
+
+  final String id;
+  final DateTime at;
+  final WidgetBuilder builder;
+}
+
+/// What a chat with the Saimo team adds to a plain chat room.
+class ChatRoomExtras {
+  const ChatRoomExtras({
+    this.avatar,
+    this.subtitle,
+    this.hintText,
+    this.timeline = const [],
+    this.staffNames,
+    this.empty,
+  });
+
+  /// In place of the advisor's photo.
+  final Widget? avatar;
+
+  /// Under the title while connected, in place of presence.
+  final String? subtitle;
+  final String? hintText;
+  final List<ChatTimelineItem> timeline;
+
+  /// Who wrote each team message, by message ID; asked again as messages come.
+  final Future<Map<String, String>> Function()? staffNames;
+
+  /// Shown with no messages and nothing in [timeline].
+  final Widget? empty;
+}
+
 class ChatRoomScreen extends StatefulWidget {
   const ChatRoomScreen({
     super.key,
@@ -235,7 +271,10 @@ class ChatRoomScreen extends StatefulWidget {
     this.title,
     this.advisor,
     this.onBrowseAdvisors,
+    this.extras,
   });
+
+  final ChatRoomExtras? extras;
 
   final String chatID;
   final String? currentUserID;
@@ -287,6 +326,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
   String? _outgoingSeenReadAt;
   Future<void>? _markReadFuture;
   bool _markReadAgain = false;
+  var _staffNames = <String, String>{};
+  Timer? _staffNamesDebounce;
 
   static const Duration _connectionGrace = Duration(seconds: 3);
 
@@ -331,6 +372,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     _initialMessagesSubscription?.cancel();
     _connectionDebounce?.cancel();
     _targetViewingChatTimer?.cancel();
+    _staffNamesDebounce?.cancel();
     _scrollController.dispose();
     _messageController.dispose();
     super.dispose();
@@ -419,6 +461,22 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     });
     _markChatRead(source: 'initial_load');
     _scrollToBottomSoon();
+    _refreshStaffNames(soon: false);
+  }
+
+  /// Asks again who wrote the team's messages (live events do not say).
+  void _refreshStaffNames({bool soon = true}) {
+    final load = widget.extras?.staffNames;
+    if (load == null) return;
+    _staffNamesDebounce?.cancel();
+    _staffNamesDebounce = Timer(soon ? const Duration(milliseconds: 600) : Duration.zero, () async {
+      try {
+        final names = await load();
+        if (mounted) setState(() => _staffNames = {..._staffNames, ...names});
+      } catch (_) {
+        // Names are a nicety; the messages show without them.
+      }
+    });
   }
 
   void _handleInitialMessageError(Object error, [StackTrace? _]) {
@@ -450,6 +508,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
         _hasMore = olderMessages.length == _pageSize;
         _isLoadingOlder = false;
       });
+      _refreshStaffNames();
     } catch (error) {
       if (!mounted) return;
       setState(() => _isLoadingOlder = false);
@@ -519,6 +578,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
         }
         if (message.senderID != _currentUserID) {
           _markChatRead(source: 'incoming_message');
+          _refreshStaffNames();
         }
         if (shouldScroll) _scrollToBottomSoon();
         return;
@@ -928,6 +988,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
                     ),
                     isOnline: _isTargetViewingChat,
                     avatar: widget.advisor?.avatar,
+                    avatarWidget: widget.extras?.avatar,
                     onBack: () => Navigator.of(context).pop(),
                     onAdvisor:
                         widget.advisor == null ? null : _openAdvisorSheet,
@@ -940,8 +1001,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
                     onCancelReply: () => setState(() => _replyingTo = null),
                     onSend: _sendMessage,
                     onAttachment: _showUnsupportedAttachmentAction,
-                    hintText:
-                        widget.advisor == null ? 'پیام...' : 'پیام به مشاور...',
+                    hintText: widget.extras?.hintText ??
+                        (widget.advisor == null ? 'پیام...' : 'پیام به مشاور...'),
                   ),
                 ],
               ),
@@ -967,28 +1028,40 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
       );
     }
 
-    if (_messages.isEmpty) {
-      return AdvisorWelcome(advisor: widget.advisor, onStarter: _sendStarter);
+    final timeline = widget.extras?.timeline ?? const <ChatTimelineItem>[];
+    if (_messages.isEmpty && timeline.isEmpty) {
+      return widget.extras?.empty ??
+          AdvisorWelcome(advisor: widget.advisor, onStarter: _sendStarter);
     }
+
+    // Oldest first, like _messages; the list shows it from the bottom.
+    final List<Object> entries = timeline.isEmpty
+        ? _messages
+        : ([..._messages, ...timeline]..sort((a, b) => _entryTime(a).compareTo(_entryTime(b))));
 
     return ListView.builder(
       controller: _scrollController,
       reverse: true,
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(0, 18, 0, 18),
-      itemCount: _messages.length + (_isLoadingOlder ? 1 : 0),
+      itemCount: entries.length + (_isLoadingOlder ? 1 : 0),
       itemBuilder: (context, index) {
-        if (_isLoadingOlder && index == _messages.length) {
+        if (_isLoadingOlder && index == entries.length) {
           return const Padding(
             padding: EdgeInsets.only(top: 8),
             child: Center(child: CircularProgressIndicator.adaptive()),
           );
         }
-        final messageIndex = _messages.length - index - 1;
-        final message = _messages[messageIndex];
+        final entry = entries[entries.length - index - 1];
+        if (entry is ChatTimelineItem) {
+          return KeyedSubtree(key: ValueKey('timeline-${entry.id}'), child: entry.builder(context));
+        }
+        final message = entry as ChatMessage;
+        final isMine = message.senderID == _currentUserID;
         return _MessageBubble(
           message: message,
-          isMine: message.senderID == _currentUserID,
+          isMine: isMine,
+          label: isMine ? null : _staffNames[message.id],
           isSelected: message.id == _selectedMessageID,
           onReply: () => setState(() => _replyingTo = message),
           onLongPress: (position) => _openMessageActions(message, position),
@@ -996,6 +1069,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
       },
     );
   }
+
+  static DateTime _entryTime(Object entry) => entry is ChatTimelineItem
+      ? entry.at
+      : DateTime.tryParse((entry as ChatMessage).createdAt) ?? DateTime.now();
 
   String _roomSubtitle(
     UserActivity? activity, {
@@ -1009,6 +1086,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
         _displayConnectionStatus == InboxConnectionStatus.disconnected) {
       return 'اتصال زنده قطع است';
     }
+    final custom = widget.extras?.subtitle;
+    if (custom != null) return custom;
     if (isTargetViewingChat) return 'آنلاین';
     final taskName = activity?.currentTaskName?.trim();
     if (taskName != null && taskName.isNotEmpty) {
@@ -1056,8 +1135,12 @@ class _ChatRoomHeader extends StatelessWidget {
     required this.onBack,
     required this.connectionStatus,
     this.avatar,
+    this.avatarWidget,
     this.onAdvisor,
   });
+
+  /// Drawn in place of [avatar] (the team's logo).
+  final Widget? avatarWidget;
 
   final String title;
   final String subtitle;
@@ -1153,7 +1236,7 @@ class _ChatRoomHeader extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 9),
-                      AdvisorAvatar(path: avatar, size: 46),
+                      avatarWidget ?? AdvisorAvatar(path: avatar, size: 46),
                       const SizedBox(width: 3),
                       _CircleIconButton(
                         icon: SolarIconsOutline.altArrowRight,
@@ -1196,6 +1279,7 @@ class _MessageBubble extends StatefulWidget {
   const _MessageBubble({
     required this.message,
     required this.isMine,
+    this.label,
     required this.isSelected,
     required this.onReply,
     required this.onLongPress,
@@ -1203,6 +1287,9 @@ class _MessageBubble extends StatefulWidget {
 
   final ChatMessage message;
   final bool isMine;
+
+  /// Who wrote it, above the text («مریم از تیم سایمو»).
+  final String? label;
   final bool isSelected;
   final VoidCallback onReply;
   final ValueChanged<Offset> onLongPress;
@@ -1358,6 +1445,16 @@ class _MessageBubbleState extends State<_MessageBubble> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
+                            if (widget.label != null && !message.isDeleted)
+                              Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: ReText(
+                                  '${widget.label} از تیم سایمو',
+                                  color: AppColors.secondary,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ).bMargin(3),
                             if (message.replyTo != null && !message.isDeleted)
                               _InlineReplyPreview(
                                 reply: message.replyTo!,

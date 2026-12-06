@@ -117,10 +117,18 @@ class KitTextController extends TextEditingController {
     final hidden = base.copyWith(color: const Color(0x00000000), fontSize: 0.01, letterSpacing: 0);
     final caret = selection;
     final children = <InlineSpan>[];
-    final re = RegExp(r'(\*\*)(.+?)(\*\*)|(==)(.+?)(==)');
+    final re = RegExp(r'(\*\*)(.+?)(\*\*)|(==)(.+?)(==)|(?<!\\)\$[^$\n]+?(?<!\\)\$');
     var at = 0;
     for (final m in re.allMatches(text)) {
       if (m.start > at) children.add(TextSpan(text: text.substring(at, m.start), style: base));
+      if (m.group(1) == null && m.group(4) == null) {
+        // A formula: its TeX stays out of sight unless the caret is in it;
+        // the typeset one shows under the field.
+        final here = caret.isValid && caret.start <= m.end && caret.end >= m.start;
+        children.add(TextSpan(text: m[0], style: here ? shown : hidden));
+        at = m.end;
+        continue;
+      }
       final inside = caret.isValid && caret.start <= m.end && caret.end >= m.start;
       final faint = inside ? shown : hidden;
       if (m.group(1) != null) {
@@ -138,6 +146,40 @@ class KitTextController extends TextEditingController {
     }
     if (at < text.length) children.add(TextSpan(text: text.substring(at), style: base));
     return TextSpan(style: base, children: children);
+  }
+
+  static final _formula = RegExp(r'(?<!\\)\$([^$\n]+?)(?<!\\)\$');
+
+  /// The formula ($…$) the caret is in or touches, if any.
+  TextRange? formulaAt([int? offset]) {
+    final at = offset ?? (selection.isValid ? selection.baseOffset : text.length);
+    for (final m in _formula.allMatches(text)) {
+      if (at >= m.start && at <= m.end) return TextRange(start: m.start, end: m.end);
+    }
+    return null;
+  }
+
+  /// The TeX of the formula at [range].
+  String texAt(TextRange range) => text.substring(range.start + 1, range.end - 1);
+
+  /// Puts [tex] in the text as a formula: in place of [replace], else at the
+  /// caret (a space keeps it apart from the word before).
+  void putFormula(String tex, {TextRange? replace}) {
+    final mark = '\$$tex\$';
+    final s = selection.isValid ? selection : TextSelection.collapsed(offset: text.length);
+    final from = replace?.start ?? s.start, to = replace?.end ?? s.end;
+    final before = text.substring(0, from), after = text.substring(to);
+    final padBefore = before.isNotEmpty && !before.endsWith(' ') && !before.endsWith('\n') ? ' ' : '';
+    final padAfter = after.isNotEmpty && !after.startsWith(' ') && !after.startsWith('\n') ? ' ' : '';
+    final put = '$padBefore$mark$padAfter';
+    value = TextEditingValue(text: '$before$put$after', selection: TextSelection.collapsed(offset: from + put.length - padAfter.length));
+    onEdited?.call();
+  }
+
+  /// Takes the formula at [range] out of the text.
+  void removeFormula(TextRange range) {
+    value = TextEditingValue(text: text.replaceRange(range.start, range.end, ''), selection: TextSelection.collapsed(offset: range.start));
+    onEdited?.call();
   }
 
   /// Wraps the selection in [mark] (or removes it when already wrapped).

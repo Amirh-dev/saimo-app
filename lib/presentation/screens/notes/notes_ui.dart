@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:simo_learn/presentation/widgets/math_text.dart';
 import 'package:simo_learn/presentation/widgets/re_text.dart';
 import 'package:simo_learn/utils/_utils.dart';
 import 'package:solar_icons/solar_icons.dart';
@@ -46,6 +47,23 @@ class NText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Note content may hold $…$ formulas; those are typeset like the book.
+    if (MathText.hasMath(text)) {
+      return MathText(
+        text,
+        style: TextStyle(
+          fontSize: size,
+          height: height,
+          color: color,
+          letterSpacing: -0.5,
+          fontFamily: AppFonts.iranSansVar,
+          fontVariations: AppFonts.fontVariations(weight),
+        ),
+        textAlign: align,
+        maxLines: maxLines,
+        overflow: maxLines == null ? TextOverflow.visible : TextOverflow.ellipsis,
+      );
+    }
     return ReText(
       text,
       fontSize: size,

@@ -101,14 +101,59 @@ Future<TaskReport?> showFreeStudyPopup(
   );
 }
 
+/// A finished free session left unnamed, tapped in the task list: only the
+/// «چی خوندی؟» step of [showFreeStudyPopup], no report. True when saved.
+Future<bool> showNameFreeStudyPopup(
+  BuildContext context, {
+  required Duration studied,
+  required Future<void> Function(FreeStudyDetails details) onDetails,
+  Future<List<String>> Function(String title)? suggestTags,
+  TagCatalog Function()? tagCatalog,
+}) async {
+  var saved = false;
+  await showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    barrierLabel: 'بستن',
+    barrierColor: AppColors.black1.withValues(alpha: 0.28),
+    transitionDuration: const Duration(milliseconds: 260),
+    pageBuilder: (context, animation, secondary) => _TaskReportPopup(
+      initial: null,
+      finishesTask: false,
+      onSubmit: (_) async {},
+      free: _FreeStudy(
+        studied: studied,
+        onDetails: (details) async {
+          await onDetails(details);
+          saved = true;
+        },
+        suggestTags: suggestTags,
+        tagCatalog: tagCatalog,
+        nameOnly: true,
+      ),
+    ),
+    transitionBuilder: (context, animation, secondary, child) {
+      final curved = CurvedAnimation(parent: animation, curve: AppMotion.settle, reverseCurve: Curves.easeIn);
+      return FadeTransition(
+        opacity: curved,
+        child: ScaleTransition(scale: Tween<double>(begin: 0.94, end: 1).animate(curved), child: child),
+      );
+    },
+  );
+  return saved;
+}
+
 class _FreeStudy {
   const _FreeStudy({
     required this.studied,
     required this.onDetails,
     required this.suggestTags,
     required this.tagCatalog,
+    this.nameOnly = false,
   });
 
+  /// Only naming: no step bar, no report; saving or «بعداً» closes it.
+  final bool nameOnly;
   final Duration studied;
   final Future<void> Function(FreeStudyDetails details) onDetails;
   final Future<List<String>> Function(String title)? suggestTags;
@@ -231,6 +276,10 @@ class _TaskReportPopupState extends State<_TaskReportPopup> {
           .onDetails((title: title, tags: List.unmodifiable(_tags.selected)));
       if (!mounted) return;
       HapticFeedback.lightImpact();
+      if (widget.free!.nameOnly) {
+        Navigator.of(context).pop();
+        return;
+      }
       setState(() {
         _saving = false;
         _named = title;
@@ -250,6 +299,10 @@ class _TaskReportPopupState extends State<_TaskReportPopup> {
 
   void _later() {
     FocusScope.of(context).unfocus();
+    if (widget.free!.nameOnly) {
+      Navigator.of(context).pop();
+      return;
+    }
     setState(() {
       _naming = false;
       _error = null;
@@ -341,11 +394,13 @@ class _TaskReportPopupState extends State<_TaskReportPopup> {
                             : widget.finishesTask
                                 ? 'با ثبت گزارش، تسک تموم می‌شه.'
                                 : 'تسک تموم شد.',
-                        subtitle: widget.free == null
+                        subtitle: widget.free == null || widget.free!.nameOnly
                             ? null
                             : _named ?? 'به آمار امروزت اضافه شد.',
                       ),
-                      if (widget.free != null)
+                      if (widget.free?.nameOnly ?? false)
+                        const _NameWarning().tMargin(10),
+                      if (widget.free != null && !widget.free!.nameOnly)
                         _Steps(current: _naming ? 0 : 1).tMargin(14),
                       AnimatedSize(
                         duration: const Duration(milliseconds: 260),
@@ -1062,6 +1117,47 @@ class _PopupButton extends StatelessWidget {
                   color: textColor,
                 ),
         ),
+      ),
+    );
+  }
+}
+
+/// Why an unnamed session should be named, as a soft pastel warning (the
+/// same butter yellow the task list marks it with).
+class _NameWarning extends StatelessWidget {
+  const _NameWarning();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('free-study-name-warning'),
+      padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF6DE),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFFBE7B5)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: const BoxDecoration(color: Color(0xFFFFE6A8), shape: BoxShape.circle),
+            child: const Icon(Icons.priority_high_rounded, size: 18, color: Color(0xFFC98A2B)),
+          ),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: ReText(
+              'بگو چی بوده تا توی آمار و برنامه‌ت معلوم باشه.',
+              textAlign: TextAlign.right,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF8C6A33),
+              maxLines: 2,
+              overflow: TextOverflow.visible,
+            ),
+          ),
+        ],
       ),
     );
   }

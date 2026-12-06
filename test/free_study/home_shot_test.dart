@@ -122,7 +122,7 @@ Future<DashboardCubit> _pumpHome(WidgetTester tester, {int goals = 3}) async {
   final cubit = DashboardCubit(
       _Repository(goals: goals, [
         _task('a', 'حل تست حرکت‌شناسی', 45, elapsed: 45 * 60, done: true),
-        _task('b', 'مرور مشتق', 60, elapsed: 0),
+        _task('b', 'مرور مشتق', 60, elapsed: 20 * 60),
         _task('c', 'زیست فصل ۲', 30),
       ]),
       settle: Duration.zero);
@@ -194,6 +194,11 @@ void main() {
       for (var f = 0; f < 30; f++) {
         await tester.pump(const Duration(milliseconds: 50));
       }
+    }
+    if (Platform.environment['SHOT_SHEET'] == '1') {
+      await tester.tap(find.byKey(const ValueKey('free-study-start')));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
     }
     final b = tester.renderObject<RenderRepaintBoundary>(
         find.byKey(const ValueKey('shot')));

@@ -15,7 +15,8 @@ import 'package:simo_learn/utils/_utils.dart';
 import 'package:solar_icons/solar_icons.dart';
 
 /// The counselor button in the screens' headers. Without a counselor it is
-/// a gold «انتخاب مشاور» pill that a soft light crosses now and then, and
+/// a gold round button (no text since Dec 2026, beside the chat button) that
+/// a soft light crosses now and then, and
 /// opens the list of counselors; with one, it is the counselor's photo and
 /// opens the chat.
 class ConsultantHeaderButton extends StatefulWidget {
@@ -193,7 +194,7 @@ class _CounselorAvatar extends StatelessWidget {
   }
 }
 
-/// The gold pill shown until a counselor is chosen. Every few seconds a
+/// The gold button shown until a counselor is chosen. Every few seconds a
 /// faint band of light crosses it, enough to catch the eye without
 /// nagging; it stays still when the system asks for less motion.
 class _ChooseCounselorPill extends StatefulWidget {
@@ -243,24 +244,13 @@ class _ChooseCounselorPillState extends State<_ChooseCounselorPill>
         ),
         borderRadius: BorderRadius.all(Radius.circular(100)),
       ),
+      // As big as the chat button beside it.
       child: SizedBox(
-        height: 36,
-        child: Padding(
-          padding: EdgeInsetsDirectional.only(start: 10, end: 14),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(SolarIconsBold.userSpeakRounded,
-                  size: 17, color: AppColors.black1),
-              SizedBox(width: 6),
-              ReText(
-                'انتخاب مشاور',
-                fontSize: 12.5,
-                fontWeight: FontWeight.w800,
-                color: AppColors.black1,
-              ),
-            ],
-          ),
+        width: 42,
+        height: 42,
+        child: Center(
+          child: Icon(SolarIconsBold.userSpeakRounded,
+              size: 21, color: AppColors.black1),
         ),
       ),
     );

@@ -9,15 +9,18 @@ import 'package:simo_learn/features/dashboard/dashboard_repository.dart';
 import 'package:simo_learn/features/free_study/free_study.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar_store.dart';
+import 'package:simo_learn/presentation/screens/dashboard/start_study_sheet.dart';
 import 'package:simo_learn/presentation/screens/study_hall/study_desk_screen.dart';
 import 'package:simo_learn/presentation/screens/tasks/task_timer_service.dart';
 import 'package:simo_learn/presentation/widgets/re_text.dart';
 import 'package:simo_learn/presentation/widgets/re_toast.dart';
 import 'package:simo_learn/utils/_utils.dart';
 
-/// «شروع مطالعه» on the home: one tap and the timer runs at the desk, with no
-/// task to pick or plan first; when it stops, the app asks what it was. While
-/// a timer runs, the card leads back to the desk instead.
+/// «شروع مطالعه» on the home. With unfinished tasks today it first offers
+/// those (the half-done ones on top), and only last, quietly, free study;
+/// with none it goes straight to free study: the timer runs
+/// with no task and the app asks afterwards what it was. While a timer runs,
+/// the card leads back to the desk instead.
 class FreeStudyCard extends StatefulWidget {
   const FreeStudyCard({
     super.key,
@@ -26,6 +29,7 @@ class FreeStudyCard extends StatefulWidget {
     this.api,
     this.timer,
     this.openDesk,
+    this.chooser,
   });
 
   /// Today's tasks, to go on with a free session left paused.
@@ -39,6 +43,10 @@ class FreeStudyCard extends StatefulWidget {
   final TaskTimerService? timer;
   final Future<void> Function(BuildContext context, Map<String, dynamic> task,
       {required bool autostart})? openDesk;
+
+  /// Tests answer the «سراغ کدوم بریم؟» sheet themselves.
+  final Future<StartChoice?> Function(
+      BuildContext context, List<DashboardTaskItem> today)? chooser;
 
   @override
   State<FreeStudyCard> createState() => _FreeStudyCardState();
@@ -59,6 +67,13 @@ class _FreeStudyCardState extends State<FreeStudyCard> {
       builder: (_) =>
           StudyDeskScreen(task: task, onPop: () {}, autostart: autostart),
     ));
+  }
+
+  /// Just the desk, no task and no timer: to look at it.
+  Future<void> _viewDesk() async {
+    HapticFeedback.selectionClick();
+    await _open(<String, dynamic>{}, autostart: false);
+    widget.onBack?.call();
   }
 
   Future<void> _tap() async {
@@ -83,11 +98,24 @@ class _FreeStudyCardState extends State<FreeStudyCard> {
       return;
     }
 
+    // Planned work first; free study only if the student insists. With
+    // nothing unfinished today there is nothing to ask: free study at once.
+    final today = widget.todayTasks ?? const <DashboardTaskItem>[];
+    if (unfinishedTasks(today).isNotEmpty) {
+      final choice =
+          await (widget.chooser ?? showStartStudySheet)(context, today);
+      if (!mounted || choice == null) return;
+      if (choice case StartTask(:final task)) {
+        await _open(task.toMap(), autostart: true);
+        widget.onBack?.call();
+        return;
+      }
+    }
+
     setState(() => _starting = true);
     Map<String, dynamic>? task;
     try {
-      final api =
-          widget.api ?? FreeStudyApi(context.read<GraphQLRepository>());
+      final api = widget.api ?? FreeStudyApi(context.read<GraphQLRepository>());
       task = await api.create();
     } catch (error) {
       debugPrint('Free study start failed: $error');
@@ -111,16 +139,14 @@ class _FreeStudyCardState extends State<FreeStudyCard> {
       builder: (context, _) {
         final studying = _studying;
         final card = _desk(studying);
-        return Semantics(
-          button: true,
-          label: studying ? 'برگرد سر میز' : 'شروع مطالعه',
-          excludeSemantics: true,
-          child: GestureDetector(
-            key: const ValueKey('free-study-start'),
-            behavior: HitTestBehavior.opaque,
-            onTap: _tap,
-            child: KeyedSubtree(key: const ValueKey('free-study-card'), child: card),
-          ),
+        // The orange button starts studying; the rest of the card only
+        // opens the desk to look at (or, while studying, goes back to it).
+        return GestureDetector(
+          key: const ValueKey('free-study-view'),
+          behavior: HitTestBehavior.opaque,
+          onTap: studying ? _tap : _viewDesk,
+          child:
+              KeyedSubtree(key: const ValueKey('free-study-card'), child: card),
         );
       },
     );
@@ -141,7 +167,10 @@ class _FreeStudyCardState extends State<FreeStudyCard> {
           colors: [Color(0xFF2F3363), Color(0xFF1B1D33)],
         ),
         boxShadow: [
-          BoxShadow(color: const Color(0xFF1B1D33).withValues(alpha: 0.28), blurRadius: 24, offset: const Offset(0, 12)),
+          BoxShadow(
+              color: const Color(0xFF1B1D33).withValues(alpha: 0.28),
+              blurRadius: 24,
+              offset: const Offset(0, 12)),
         ],
       ),
       clipBehavior: Clip.antiAlias,
@@ -173,7 +202,8 @@ class _FreeStudyCardState extends State<FreeStudyCard> {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: RadialGradient(colors: [
-                  const Color(0xFFFFC566).withValues(alpha: studying ? 0.45 : 0.22),
+                  const Color(0xFFFFC566)
+                      .withValues(alpha: studying ? 0.45 : 0.22),
                   const Color(0xFFFFC566).withValues(alpha: 0),
                 ]),
               ),
@@ -185,10 +215,44 @@ class _FreeStudyCardState extends State<FreeStudyCard> {
             width: 116,
             height: 132,
             child: SvgPicture.string(
-              hallAvatarSvg(avatar, viewBox: '-64 -176 128 150', mood: 'normal'),
+              hallAvatarSvg(avatar,
+                  viewBox: '-64 -176 128 150', mood: 'normal'),
               alignment: Alignment.bottomCenter,
             ),
           ),
+          if (!studying)
+            Positioned(
+              left: 14,
+              top: 14,
+              child: Semantics(
+                button: true,
+                label: 'دیدن میز من',
+                excludeSemantics: true,
+                child: Container(
+                  key: const ValueKey('free-study-view-chip'),
+                  height: 28,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(100),
+                    border:
+                        Border.all(color: Colors.white.withValues(alpha: 0.16)),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.chair_alt_rounded,
+                          size: 14, color: Color(0xFFE4E5F0)),
+                      SizedBox(width: 4),
+                      ReText('میز من',
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFFE4E5F0)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           Positioned(
             right: 18,
             top: 18,
@@ -207,26 +271,61 @@ class _FreeStudyCardState extends State<FreeStudyCard> {
                 const SizedBox(height: 4),
                 if (studying)
                   ReText(_clock(_timer.elapsedSeconds),
-                      key: const ValueKey('free-study-clock'), fontSize: 22, fontWeight: FontWeight.w900, color: const Color(0xFFFFC566))
+                      key: const ValueKey('free-study-clock'),
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
+                      color: const Color(0xFFFFC566))
                 else
-                  const ReText('اول بخون، آخرش ثبتش کن.',
-                      fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFFB9BBCB), maxLines: 1),
+                  const ReText('تسک‌های امروزت منتظرتن.',
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFFB9BBCB),
+                      maxLines: 1),
                 const Spacer(),
-                Container(
-                  height: 42,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary,
-                    borderRadius: BorderRadius.circular(100),
-                    boxShadow: [BoxShadow(color: AppColors.primary.withValues(alpha: 0.45), blurRadius: 16, offset: const Offset(0, 6))],
+                Semantics(
+                  button: true,
+                  label: studying ? 'برگرد سر میز' : 'شروع مطالعه',
+                  excludeSemantics: true,
+                  child: GestureDetector(
+                    key: const ValueKey('free-study-start'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _tap,
+                    child: Container(
+                      height: 42,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary,
+                        borderRadius: BorderRadius.circular(100),
+                        boxShadow: [
+                          BoxShadow(
+                              color: AppColors.primary.withValues(alpha: 0.45),
+                              blurRadius: 16,
+                              offset: const Offset(0, 6))
+                        ],
+                      ),
+                      child: _starting
+                          ? const Center(
+                              child: SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2.4,
+                                      color: AppColors.white)))
+                          : Row(mainAxisSize: MainAxisSize.min, children: [
+                              Icon(
+                                  studying
+                                      ? Icons.chair_alt_rounded
+                                      : Icons.play_arrow_rounded,
+                                  color: AppColors.white,
+                                  size: 20),
+                              const SizedBox(width: 6),
+                              ReText(studying ? 'برگرد سر میز' : 'شروع مطالعه',
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w900,
+                                  color: AppColors.white),
+                            ]),
+                    ),
                   ),
-                  child: _starting
-                      ? const Center(child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.4, color: AppColors.white)))
-                      : Row(mainAxisSize: MainAxisSize.min, children: [
-                          Icon(studying ? Icons.chair_alt_rounded : Icons.play_arrow_rounded, color: AppColors.white, size: 20),
-                          const SizedBox(width: 6),
-                          ReText(studying ? 'برگرد سر میز' : 'شروع مطالعه', fontSize: 14, fontWeight: FontWeight.w900, color: AppColors.white),
-                        ]),
                 ),
               ],
             ),
@@ -235,7 +334,6 @@ class _FreeStudyCardState extends State<FreeStudyCard> {
       ),
     );
   }
-
 }
 
 /// Night buildings with a few warm windows, as from the desk's window.
@@ -246,22 +344,34 @@ class _SkylinePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final rnd = math.Random(7);
     final body = Paint()..color = const Color(0xFF262A4F);
-    final lit = Paint()..color = const Color(0xFFFFD27A).withValues(alpha: 0.75);
+    final lit = Paint()
+      ..color = const Color(0xFFFFD27A).withValues(alpha: 0.75);
     final dim = Paint()..color = const Color(0xFF34396A);
     // Stars.
     final star = Paint()..color = Colors.white.withValues(alpha: 0.5);
     for (var i = 0; i < 14; i++) {
-      canvas.drawCircle(Offset(rnd.nextDouble() * size.width, rnd.nextDouble() * size.height * .4), rnd.nextDouble() * 1.1 + .4, star);
+      canvas.drawCircle(
+          Offset(rnd.nextDouble() * size.width,
+              rnd.nextDouble() * size.height * .4),
+          rnd.nextDouble() * 1.1 + .4,
+          star);
     }
     var x = -6.0;
     while (x < size.width) {
       final w = 34 + rnd.nextDouble() * 30;
       final h = size.height * (.35 + rnd.nextDouble() * .3);
       final top = size.height - 26 - h;
-      canvas.drawRRect(RRect.fromRectAndCorners(Rect.fromLTWH(x, top, w, h), topLeft: const Radius.circular(3), topRight: const Radius.circular(3)), body);
+      canvas.drawRRect(
+          RRect.fromRectAndCorners(Rect.fromLTWH(x, top, w, h),
+              topLeft: const Radius.circular(3),
+              topRight: const Radius.circular(3)),
+          body);
       for (var wy = top + 8; wy < size.height - 36; wy += 13) {
         for (var wx = x + 6; wx < x + w - 8; wx += 11) {
-          canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(wx, wy, 6, 7), const Radius.circular(1.5)), rnd.nextDouble() < .22 ? lit : dim);
+          canvas.drawRRect(
+              RRect.fromRectAndRadius(
+                  Rect.fromLTWH(wx, wy, 6, 7), const Radius.circular(1.5)),
+              rnd.nextDouble() < .22 ? lit : dim);
         }
       }
       x += w + 4;
@@ -276,5 +386,6 @@ class _SkylinePainter extends CustomPainter {
 String _clock(int seconds) {
   final h = seconds ~/ 3600, m = (seconds % 3600) ~/ 60, s = seconds % 60;
   String two(int v) => v.toString().padLeft(2, '0');
-  return convertToPersianNumbers(h > 0 ? '$h:${two(m)}:${two(s)}' : '${two(m)}:${two(s)}');
+  return convertToPersianNumbers(
+      h > 0 ? '$h:${two(m)}:${two(s)}' : '${two(m)}:${two(s)}');
 }

@@ -443,7 +443,7 @@ class _Side extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         NText(label, size: 11.5, weight: 900, color: AppColors.gray, maxLines: 1),
         const SizedBox(height: 2),
-        Text(text, style: _style(15, 800), textDirection: TextDirection.rtl),
+        NText(text, size: 15, weight: 800),
       ]),
     );
   }

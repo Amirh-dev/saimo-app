@@ -26,6 +26,8 @@ import 'package:simo_learn/data/notifications/task_reminder_service.dart';
 import 'package:simo_learn/data/notifications/timer_end_notice.dart';
 import 'package:simo_learn/features/announcements/announcements_repository.dart';
 import 'package:simo_learn/features/announcements/announcements_store.dart';
+import 'package:simo_learn/features/team_chat/messages_store.dart';
+import 'package:simo_learn/presentation/screens/messages/messages_screen.dart';
 import 'package:simo_learn/features/notes/notes_repository.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
@@ -81,6 +83,7 @@ class MyApp extends StatelessWidget {
             unawaited(HomeWidgets.instance.clear());
             ActiveCounselorStore.instance.clear();
             AnnouncementsStore.instance.clear();
+            MessagesStore.instance.clear();
             NotesStore.instance.clear();
             WidgetsBinding.instance.addPostFrameCallback((_) {
               final navigator = _rootNavigatorKey.currentState;
@@ -393,12 +396,15 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
         unawaited(TaskReminderService.instance.sync());
       }
       unawaited(AnnouncementsStore.instance.refresh());
+      unawaited(MessagesStore.instance.refresh());
       unawaited(NotesStore.instance.refresh());
     }
   }
 
   void _handleInboxEvent(InboxEvent event) {
     if (event is! NewMessageInboxEvent) return;
+    // The header's unread count and «پیام‌ها».
+    unawaited(MessagesStore.instance.refresh(force: true));
     final message = event.message;
     if (message.content.trim().isEmpty) return;
     if (!ActiveChatTracker.instance.shouldNotifyForMessageFrom(
@@ -462,9 +468,9 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
             AnnouncementsStore.instance.reportOpened(id, AnnouncementVia.push);
           }
           AppTabsShell.select(navigator.context, AppTabsShell.home);
+          // The team's messages live in its chat.
           navigator.push<void>(
-            MaterialPageRoute<void>(
-                builder: (_) => const AnnouncementsScreen()),
+            MaterialPageRoute<void>(builder: (_) => const TeamChatScreen()),
           );
         case PushDestination.home:
           AppTabsShell.select(navigator.context, AppTabsShell.home);
@@ -501,14 +507,19 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
           // conversation opens on top of the inbox, so back goes room, inbox,
           // then home.
           final senderID = data['senderID'];
-          navigator.push<void>(
-            MaterialPageRoute<void>(
-              builder: (_) => ChatScreen(
-                initialChatUserID:
-                    (senderID != null && senderID.isNotEmpty) ? senderID : null,
+          unawaited(MessagesStore.instance.isTeam(senderID).then((team) {
+            navigator.push<void>(
+              MaterialPageRoute<void>(
+                builder: (_) => team
+                    ? const TeamChatScreen()
+                    : ChatScreen(
+                        initialChatUserID: (senderID != null && senderID.isNotEmpty)
+                            ? senderID
+                            : null,
+                      ),
               ),
-            ),
-          );
+            );
+          }));
       }
     });
   }
@@ -694,6 +705,10 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
       // The bell's count and the home message row.
       AnnouncementsStore.instance
         ..attach(AnnouncementsRepository(context.read<GraphQLRepository>()))
+        ..refresh(force: true);
+      // Chats and the team chat, for the header button and «پیام‌ها».
+      MessagesStore.instance
+        ..attach(MessagesRepository(context.read<GraphQLRepository>()))
         ..refresh(force: true);
       // The Leitner box summary for the home card and the notes tab.
       NotesStore.instance
