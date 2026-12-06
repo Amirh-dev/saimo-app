@@ -12,6 +12,9 @@ import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
 import 'package:simo_learn/presentation/screens/notes/box_art.dart';
 import 'package:simo_learn/presentation/screens/notes/free_card_sheet.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_tab.dart';
+import 'package:simo_learn/presentation/screens/notes/own/formula_sheet.dart';
+import 'package:simo_learn/presentation/widgets/math_text.dart';
+import 'package:simo_learn/presentation/widgets/re_button.dart';
 
 import '../tasks/support/app_fonts.dart';
 
@@ -189,6 +192,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('کارت تازه'), findsNothing);
     expect((await SharedPreferences.getInstance()).getString(FreeCardSheet.subjectKey), 'فیزیک');
+  });
+
+  test('a formula is one word when picking blanks', () {
+    expect(sentenceWords(r'سرعت متوسط $v = \frac{d}{t}$ است.'), ['سرعت', 'متوسط', r'$v = \frac{d}{t}$', 'است.']);
+  });
+
+  testWidgets('«فرمول» writes a formula into the question; it shows typeset and goes on the card', (tester) async {
+    final handle = tester.ensureSemantics();
+    final repo = await openSheet(tester);
+    await tester.enterText(find.byType(TextField).at(0), 'سرعت متوسط:');
+    await tester.enterText(find.byType(TextField).at(1), 'جابه‌جایی تقسیم بر زمان');
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('فرمول، رو: سوال'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FormulaSheet), findsOneWidget);
+    final field = tester.widget<TextField>(find.descendant(of: find.byType(FormulaSheet), matching: find.byType(TextField)));
+    field.controller!.value = const TextEditingValue(text: 'v = d / t', selection: TextSelection.collapsed(offset: 9));
+    await tester.pump();
+    await tester.tap(find.descendant(of: find.byType(FormulaSheet), matching: find.byType(ReButton)));
+    await tester.pumpAndSettle();
+    expect(find.byType(FormulaSheet), findsNothing);
+    // Typeset under the field and on the preview card.
+    expect(find.byType(MathText), findsNWidgets(2));
+    await shoot(tester, 'formula');
+    await tester.tap(find.text('بذارش تو جعبه'));
+    await tester.pumpAndSettle();
+    expect((repo.made.single['front'] as String).replaceAll(' ', ''), r'سرعتمتوسط:$v=\frac{d}{t}$');
+    handle.dispose();
   });
 
   testWidgets('blanks: tap words, one card each', (tester) async {

@@ -32,6 +32,7 @@ class Announcement {
     this.buttonLabel,
     this.buttonPage,
     this.buttonUrl,
+    this.largeOnHome = false,
   });
 
   final String id;
@@ -48,6 +49,10 @@ class Announcement {
   final AnnouncementPage? buttonPage;
   final String? buttonUrl;
 
+  /// The home card the team chose: large, with the picture across the top,
+  /// instead of the compact row.
+  final bool largeOnHome;
+
   bool get hasButton =>
       (buttonLabel?.trim().isNotEmpty ?? false) &&
       (buttonPage != null || buttonUrl != null);
@@ -63,6 +68,7 @@ class Announcement {
         buttonLabel: buttonLabel,
         buttonPage: buttonPage,
         buttonUrl: buttonUrl,
+        largeOnHome: largeOnHome,
       );
 
   static String? _text(Object? value) {
@@ -84,6 +90,7 @@ class Announcement {
       // An unknown page still gets a button; it opens home.
       buttonPage: page == null ? null : (_pageNames[page] ?? AnnouncementPage.home),
       buttonUrl: _text(json['buttonURL']),
+      largeOnHome: json['homeStyle'] == 'LARGE',
     );
   }
 }
@@ -128,7 +135,7 @@ class AnnouncementsRepository {
   final GraphQLRepository _graphql;
 
   static const _fields =
-      'id sentAt title body imageURL imageThumbURL buttonLabel buttonPage buttonURL seen';
+      'id sentAt title body imageURL imageThumbURL buttonLabel buttonPage buttonURL seen homeStyle';
 
   /// The inbox, newest first. [limit] 0 fetches only the counts and the home
   /// card.

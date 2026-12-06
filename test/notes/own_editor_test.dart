@@ -162,16 +162,13 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
-  testWidgets('the keyboard bar can change the block type', (tester) async {
+  testWidgets('no button changes the block type', (tester) async {
     final note = _note();
     await show(tester, note);
     await tester.tap(find.text('متن اول'));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('نوع بلاک'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('نکته').last);
-    await tester.pumpAndSettle();
-    expect(note.blocks.first.type, OwnBlockType.tip);
+    expect(find.bySemanticsLabel('نوع بلاک'), findsNothing);
+    expect(find.text('نوع'), findsNothing);
     await tester.pump(const Duration(seconds: 2));
   });
 

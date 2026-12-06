@@ -122,6 +122,7 @@ flutter:
   assets:
     - assets/images/
     - assets/images/leitner/
+    - assets/images/premium/
     - assets/icons/
     - assets/sounds/
   fonts:

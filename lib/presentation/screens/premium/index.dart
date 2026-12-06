@@ -1,162 +1,308 @@
-// ignore_for_file: deprecated_member_use
+import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/widgets.dart';
-import 'package:simo_learn/presentation/widgets/_widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:shamsi_date/shamsi_date.dart';
+import 'package:simo_learn/data/graphql/graphql_repository.dart';
+import 'package:simo_learn/features/premium/premium_repository.dart';
+import 'package:simo_learn/presentation/screens/consultants/payment_tab.dart';
+import 'package:simo_learn/presentation/screens/consultants/payment_tab_screen.dart';
+import 'package:simo_learn/presentation/screens/consultants/payment_webview_screen.dart';
+import 'package:simo_learn/presentation/screens/consultants/plans_sheet.dart'
+    show durationAdjective, durationLabel, formatToman;
+import 'package:simo_learn/presentation/screens/notes/notes_ui.dart'
+    show errorText;
+import 'package:simo_learn/presentation/widgets/modal.dart'
+    show showFreePremiumMessage;
+import 'package:simo_learn/presentation/widgets/re_dots_loader.dart';
+import 'package:simo_learn/presentation/widgets/re_text.dart';
+import 'package:simo_learn/presentation/widgets/re_toast.dart';
 import 'package:simo_learn/utils/_utils.dart';
 import 'package:solar_icons/solar_icons.dart';
 
-const String _crownAsset = 'assets/images/premium_crown.png';
+const _bg = Color(0xFFF6F7FA);
+const _ink = AppColors.black1;
+const _muted = Color(0xFF6B6F80);
+const _gold = Color(0xFFF0C040);
+const _goldInk = Color(0xFF4A3200);
 
-const List<_PremiumPlan> _premiumPlans = [
-  _PremiumPlan(
-    title: 'یک ماهه',
-    price: '۵۰۰,۰۰۰',
-    accent: AppColors.secondary,
-    crownBackground: Color(0xFFEEF0FF),
-  ),
-  _PremiumPlan(
-    title: 'شش ماهه',
-    price: '۲,۷۰۰,۰۰۰',
-    accent: AppColors.primary,
-    crownBackground: Color(0xFFFFEFEB),
-  ),
-  _PremiumPlan(
-    title: 'یک ساله',
-    price: '۶,۷۰۰,۰۰۰',
-    accent: Color(0xFFF0A813),
-    crownBackground: Color(0xFFFFF7E7),
-  ),
-];
-
-class _PremiumPlan {
-  const _PremiumPlan({
-    required this.title,
-    required this.price,
-    required this.accent,
-    required this.crownBackground,
-  });
-
-  final String title;
-  final String price;
-  final Color accent;
-  final Color crownBackground;
+/// Opens the premium page when the admin has switched premium on; otherwise
+/// (or on a server from before paid premium) the old "free for now" sheet.
+Future<void> openPremium(BuildContext context) async {
+  final repo = PremiumRepository(context.read<GraphQLRepository>());
+  PremiumStatus? status;
+  try {
+    status = await repo.status();
+  } catch (_) {
+    status = null;
+  }
+  if (!context.mounted) return;
+  if (status == null || !status.enabled) {
+    showFreePremiumMessage(context);
+    return;
+  }
+  await Navigator.of(context).push(MaterialPageRoute<void>(
+    builder: (_) => PremiumPlansScreen(repository: repo, initial: status),
+  ));
 }
 
-Future<void> showPremiumBanner(BuildContext context) {
-  return showDialog<void>(
-    context: context,
-    barrierColor: AppColors.white.withOpacity(0.52),
-    builder: (dialogContext) => _PremiumBannerDialog(
-      onViewPlans: () {
-        Navigator.of(dialogContext).pop();
-        context.to(const PremiumPlansScreen());
-      },
-    ),
-  );
-}
-
+/// The premium sales page. Starts with what premium gives, keeps a quick-buy
+/// bar at the bottom, and takes plans and prices from the admin panel.
 class PremiumPlansScreen extends StatefulWidget {
-  const PremiumPlansScreen({super.key});
+  const PremiumPlansScreen({super.key, this.repository, this.initial});
+
+  final PremiumRepository? repository;
+  final PremiumStatus? initial;
 
   @override
   State<PremiumPlansScreen> createState() => _PremiumPlansScreenState();
 }
 
 class _PremiumPlansScreenState extends State<PremiumPlansScreen> {
-  int _expandedPlan = 0;
+  late final PremiumRepository _repo =
+      widget.repository ?? PremiumRepository(context.read<GraphQLRepository>());
+  PremiumStatus? _status;
+  Object? _error;
+  String? _selectedId;
+  bool _buying = false;
 
   @override
-  Widget build(BuildContext context) {
-    return AppBottomNavigationScaffold(
-      currentIndex: 4,
-      onTap: (index) {
-        if (index == 4) {
-          Navigator.of(context).maybePop();
-          return;
+  void initState() {
+    super.initState();
+    final initial = widget.initial;
+    if (initial != null) {
+      _apply(initial);
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    }
+  }
+
+  void _apply(PremiumStatus status) {
+    _status = status;
+    _error = null;
+    final plans = status.plans;
+    if (plans.isEmpty) {
+      _selectedId = null;
+    } else if (!plans.any((p) => p.id == _selectedId)) {
+      _selectedId =
+          plans.firstWhere((p) => p.isDefault, orElse: () => plans.first).id;
+    }
+  }
+
+  Future<void> _load() async {
+    setState(() => _error = null);
+    try {
+      final status = await _repo.status();
+      if (mounted) setState(() => _apply(status));
+    } catch (error) {
+      if (mounted) setState(() => _error = error);
+    }
+  }
+
+  PremiumPlan? get _selected {
+    final plans = _status?.plans ?? const <PremiumPlan>[];
+    for (final p in plans) {
+      if (p.id == _selectedId) return p;
+    }
+    return null;
+  }
+
+  Future<void> _buy() async {
+    final plan = _selected;
+    if (plan == null || _buying) return;
+    setState(() => _buying = true);
+    // Web: open the tab inside the tap, or the browser blocks it.
+    PaymentTab? tab;
+    if (kIsWeb) tab = openPaymentTab();
+    try {
+      final key =
+          '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(0x7fffffff)}';
+      final start = await _repo.purchase(plan.id, key);
+      if (start.succeeded) {
+        tab?.close();
+        await _bought(start);
+        return;
+      }
+      final redirect = start.redirectUrl;
+      if (redirect == null) {
+        tab?.close();
+        if (mounted) {
+          showReToast(context, 'پرداخت شروع نشد. لطفاً دوباره امتحان کنید.',
+              ReToastType.error);
         }
-        navigateToIndex(context, index, 6);
-      },
-      body: ColoredBox(
-        color: AppColors.white,
-        child: SafeArea(
-          bottom: false,
-          child: ColoredBox(
-            color: AppColors.gray1,
-            child: Column(
-              children: [
-                const _PremiumHeader(),
-                Expanded(
-                  child: ListView.separated(
-                    physics: const BouncingScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(32, 16, 32, 28),
-                    itemCount: _premiumPlans.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 12),
-                    itemBuilder: (context, index) {
-                      return _PremiumPlanCard(
-                        key: ValueKey('premium-plan-$index'),
-                        plan: _premiumPlans[index],
-                        expanded: index == _expandedPlan,
-                        onTap: () => setState(() => _expandedPlan = index),
-                        onPurchase: () => showReToast(
-                          context,
-                          'درگاه پرداخت به‌زودی فعال می‌شه',
-                          ReToastType.info,
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
+        return;
+      }
+      tab?.navigate(redirect);
+      if (!mounted) return;
+      await Navigator.of(context).push<PaymentWebViewResult>(MaterialPageRoute(
+        builder: (_) => kIsWeb
+            ? PaymentTabScreen(
+                redirectURL: redirect,
+                tab: tab,
+                checkStatus: () async =>
+                    (await _repo.purchaseStatus(start.id)).status,
+              )
+            : PaymentWebViewScreen(redirectURL: redirect),
+      ));
+      // Ask the server, whatever way the payment screen closed: the bank may
+      // have finished even if the student left early.
+      var status = await _repo
+          .purchaseStatus(start.id)
+          .catchError((Object _) => start);
+      for (var i = 0; i < 3 && status.pending; i++) {
+        await Future<void>.delayed(const Duration(seconds: 2));
+        status = await _repo
+            .purchaseStatus(start.id)
+            .catchError((Object _) => status);
+      }
+      if (!mounted) return;
+      if (status.succeeded) {
+        await _bought(status);
+      } else if (status.pending) {
+        showReToast(
+            context,
+            'پرداخت شما در حال تأیید است. چند دقیقهٔ دیگر دوباره سر بزنید.',
+            ReToastType.info);
+      } else {
+        showReToast(context, 'پرداخت انجام نشد.', ReToastType.error);
+      }
+    } catch (error) {
+      tab?.close();
+      if (mounted) {
+        showReToast(
+            context,
+            errorText(error, 'خرید ناموفق بود. لطفاً دوباره امتحان کنید.'),
+            ReToastType.error);
+      }
+    } finally {
+      if (mounted) setState(() => _buying = false);
+    }
   }
-}
 
-class _PremiumHeader extends StatelessWidget {
-  const _PremiumHeader();
+  Future<void> _bought(PremiumPurchase purchase) async {
+    final until = purchase.premiumUntil;
+    showReToast(
+        context,
+        until == null
+            ? 'اشتراک ویژهٔ شما فعال شد.'
+            : 'اشتراک ویژهٔ شما تا ${jalaliDate(until)} فعال شد.',
+        ReToastType.success);
+    await _load();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: 86,
-      padding: const EdgeInsets.symmetric(horizontal: 32),
-      decoration: const BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.only(
-          bottomLeft: Radius.circular(48),
-          bottomRight: Radius.circular(48),
+    final status = _status;
+    Widget body;
+    if (status == null && _error == null) {
+      body = const Center(
+          child: ReDotsLoader(color: AppColors.primary, dotRadius: 5));
+    } else if (status == null) {
+      body = _ErrorView(onRetry: _load);
+    } else {
+      body = _content(status);
+    }
+    final plans = status?.plans ?? const <PremiumPlan>[];
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: _bg,
+        appBar: AppBar(
+          backgroundColor: _bg,
+          surfaceTintColor: _bg,
+          elevation: 0,
+          centerTitle: true,
+          foregroundColor: _ink,
+          title: const ReText('اشتراک ویژه',
+              fontSize: 16, fontWeight: FontWeight.w800, color: _ink),
         ),
+        body: body,
+        bottomNavigationBar: status != null && status.enabled && plans.isNotEmpty
+            ? _QuickBuyBar(
+                plans: plans,
+                selectedId: _selectedId,
+                active: status.active,
+                until: status.until,
+                buying: _buying,
+                onSelect: (id) => setState(() => _selectedId = id),
+                onBuy: _buy,
+              )
+            : null,
       ),
-      child: const Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    );
+  }
+
+  Widget _content(PremiumStatus status) {
+    return RefreshIndicator(
+      color: AppColors.primary,
+      onRefresh: _load,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         children: [
-          Row(
-            children: [
-              // Notifications are not built yet; bring the bell back with them.
-              // _PremiumHeaderIcon(
-              //   icon: SolarIconsOutline.bell,
-              //   showBadge: true,
-              // ),
-              // SizedBox(width: 8),
-              _PremiumHeaderIcon(
-                icon: SolarIconsOutline.chatRound,
-                showBadge: true,
-              ),
-              SizedBox(width: 8),
-              _PremiumHeaderIcon(
-                icon: Icons.sports_martial_arts_rounded,
-              ),
-            ],
+          if (status.active) ...[
+            _ActiveCard(until: status.until),
+            const SizedBox(height: 18),
+          ],
+          const _Heading('با اشتراک ویژه چه چیزهایی به دست می‌آورید؟'),
+          const SizedBox(height: 12),
+          const _SkinsBenefit(),
+          const SizedBox(height: 12),
+          const _LegendBenefit(),
+          const SizedBox(height: 12),
+          const _ReportBenefit(),
+          const SizedBox(height: 12),
+          const _Benefit(
+            icon: SolarIconsBold.chatRoundDots,
+            iconBg: Color(0xFFFFF1D6),
+            iconColor: Color(0xFFC98A00),
+            title: 'پاسخ سریع‌تر',
+            body: 'پیام‌های شما به تیم سایمو زودتر از بقیه بررسی می‌شود.',
           ),
-          ReText(
-            'اشتراک ویژه',
-            color: AppColors.black1,
-            fontSize: 16,
-            fontWeight: 1000,
+          const SizedBox(height: 26),
+          const _Heading('رایگان و ویژه کنار هم'),
+          const SizedBox(height: 12),
+          const _CompareTable(),
+          if (status.enabled && status.plans.isNotEmpty) ...[
+            const SizedBox(height: 26),
+            _Heading(status.active
+                ? 'تمدید اشتراک'
+                : 'یک دوره را انتخاب کنید'),
+            const SizedBox(height: 12),
+            for (final plan in status.plans) ...[
+              _PlanTile(
+                plan: plan,
+                selected: plan.id == _selectedId,
+                onTap: () => setState(() => _selectedId = plan.id),
+              ),
+              const SizedBox(height: 10),
+            ],
+          ] else if (!status.enabled || status.plans.isEmpty) ...[
+            const SizedBox(height: 20),
+            const _Note(
+                'فروش اشتراک ویژه فعلاً بسته است. به‌زودی دوباره باز می‌شود.'),
+          ],
+          const SizedBox(height: 8),
+          const _TrustLine(
+            icon: SolarIconsOutline.lockKeyhole,
+            text: 'پرداخت از درگاه امن بانکی انجام می‌شود.',
+          ),
+          const _TrustLine(
+            icon: SolarIconsOutline.restart,
+            text:
+                'تمدید خودکار ندارد؛ هر وقت خواستید، خودتان تمدید می‌کنید.',
+          ),
+          const SizedBox(height: 26),
+          const _Heading('سؤال‌های رایج'),
+          const SizedBox(height: 12),
+          const _Faq(
+            q: 'آیا امکانات رایگان کمتر می‌شود؟',
+            a: 'نه. تایمر، برنامه، تسک‌ها، یادآورها و آمار هفته برای همه رایگان می‌ماند.',
+          ),
+          const _Faq(
+            q: 'اگر الان تمدید کنم، روزهای باقی‌مانده چه می‌شود؟',
+            a: 'روزهای باقی‌مانده از بین نمی‌رود و به دورهٔ جدید اضافه می‌شود.',
           ),
         ],
       ),
@@ -164,497 +310,794 @@ class _PremiumHeader extends StatelessWidget {
   }
 }
 
-class _PremiumHeaderIcon extends StatelessWidget {
-  const _PremiumHeaderIcon({
-    required this.icon,
-    this.showBadge = false,
-  });
+/// «۱۵ خرداد ۱۴۰۶».
+String jalaliDate(DateTime date) {
+  final j = Jalali.fromDateTime(date.toLocal());
+  return convertToPersianNumbers('${j.day} ${j.formatter.mN} ${j.year}');
+}
 
+/// The end premium would have after buying [months] now.
+DateTime premiumEndAfter(DateTime? until, int months, DateTime now) {
+  final from = until != null && until.isAfter(now) ? until : now;
+  return DateTime(from.year, from.month + months, from.day, from.hour,
+      from.minute, from.second);
+}
+
+// ---------------------------------------------------------------------------
+
+class _Heading extends StatelessWidget {
+  const _Heading(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => ReText(text,
+      fontSize: 17,
+      fontWeight: FontWeight.w900,
+      color: _ink,
+      textAlign: TextAlign.right,
+      overflow: TextOverflow.visible);
+}
+
+class _Card extends StatelessWidget {
+  const _Card({required this.child, this.gradient});
+  final Widget child;
+  final List<Color>? gradient;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: gradient == null ? Colors.white : null,
+          gradient: gradient == null
+              ? null
+              : LinearGradient(
+                  colors: gradient!,
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter),
+          borderRadius: BorderRadius.circular(22),
+          boxShadow: const [
+            BoxShadow(
+                color: Color(0x0F23232B), blurRadius: 14, offset: Offset(0, 4))
+          ],
+        ),
+        child: child,
+      );
+}
+
+class _BenefitTitle extends StatelessWidget {
+  const _BenefitTitle(
+      {required this.icon,
+      required this.iconBg,
+      required this.iconColor,
+      required this.title});
   final IconData icon;
-  final bool showBadge;
+  final Color iconBg;
+  final Color iconColor;
+  final String title;
 
   @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 28,
-      height: 40,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Icon(icon, size: 21, color: AppColors.black1),
-          if (showBadge)
-            Positioned(
-              top: 5,
-              right: 1,
-              child: Container(
-                width: 6,
-                height: 6,
-                decoration: const BoxDecoration(
-                  color: AppColors.primary,
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Row(children: [
+        Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+              color: iconBg, borderRadius: BorderRadius.circular(11)),
+          child: Icon(icon, size: 19, color: iconColor),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: ReText(title,
+              fontSize: 15,
+              fontWeight: FontWeight.w900,
+              color: _ink,
+              textAlign: TextAlign.right,
+              overflow: TextOverflow.visible),
+        ),
+      ]);
 }
 
-class _PremiumPlanCard extends StatelessWidget {
-  const _PremiumPlanCard({
-    super.key,
-    required this.plan,
-    required this.expanded,
-    required this.onTap,
-    required this.onPurchase,
-  });
-
-  final _PremiumPlan plan;
-  final bool expanded;
-  final VoidCallback onTap;
-  final VoidCallback onPurchase;
+class _Body extends StatelessWidget {
+  const _Body(this.text);
+  final String text;
 
   @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: AnimatedSize(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        alignment: Alignment.topCenter,
-        child: Container(
-          decoration: BoxDecoration(
-            color: AppColors.whiteSec,
-            borderRadius: BorderRadius.circular(32),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.black1.withOpacity(0.045),
-                blurRadius: 28,
-                offset: const Offset(0, 10),
-              ),
-            ],
+  Widget build(BuildContext context) => ReText(text,
+      fontSize: 13,
+      fontWeight: FontWeight.w500,
+      color: _muted,
+      lineHeight: 1.9,
+      textAlign: TextAlign.right,
+      overflow: TextOverflow.visible);
+}
+
+class _Benefit extends StatelessWidget {
+  const _Benefit(
+      {required this.icon,
+      required this.iconBg,
+      required this.iconColor,
+      required this.title,
+      required this.body});
+  final IconData icon;
+  final Color iconBg;
+  final Color iconColor;
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) => _Card(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          _BenefitTitle(
+              icon: icon, iconBg: iconBg, iconColor: iconColor, title: title),
+          const SizedBox(height: 8),
+          _Body(body),
+        ]),
+      );
+}
+
+class _Skin extends StatelessWidget {
+  const _Skin(this.name, this.colors);
+  final String name;
+  final List<Color> colors;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+              colors: colors,
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+        child: Image.asset('assets/images/premium/skin_$name.png',
+            fit: BoxFit.contain, alignment: Alignment.bottomCenter),
+      );
+}
+
+class _SkinsBenefit extends StatelessWidget {
+  const _SkinsBenefit();
+
+  @override
+  Widget build(BuildContext context) => _Card(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const _BenefitTitle(
+            icon: SolarIconsBold.crown,
+            iconBg: Color(0xFFF1ECFF),
+            iconColor: Color(0xFF7A5AF0),
+            title: 'اسکین‌های ویژه برای موچی',
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _PlanSummary(plan: plan, expanded: expanded),
-              if (expanded) ...[
-                const SizedBox(height: 20),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 24),
-                  child: _BenefitsTitle(),
-                ),
-                const SizedBox(height: 14),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 24),
-                  child: _PremiumBenefits(),
-                ),
-                const SizedBox(height: 20),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: ReButton(
-                    key: const ValueKey('purchase-premium-plan'),
-                    text: 'پرداخت و فعال‌سازی',
-                    height: 56,
-                    background: AppColors.secondary,
-                    borderRadius: 40,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    onPressed: onPurchase,
-                  ),
-                ),
-                const SizedBox(height: 16),
+          const SizedBox(height: 8),
+          const _Body(
+              'جادوآموز، سامورایی، پادشاه، فضانورد و شخصیت‌های دیگر، هر کدام با نسخهٔ دختر و پسر. اسکین‌های تازه هم به‌مرور اضافه می‌شوند.'),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 92,
+            child: Row(children: [
+              for (final (i, s) in const [
+                ('north', [Color(0xFFDDE6EE), Color(0xFFB4C6D6)]),
+                ('samurai', [Color(0xFFE2E6F7), Color(0xFFB4BDE6)]),
+                ('astronaut', [Color(0xFF1E2450), Color(0xFF0E1230)]),
+                ('dragon', [Color(0xFFDFF3D8), Color(0xFFA9DC98)]),
+              ].indexed) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(child: _Skin(s.$1, s.$2)),
               ],
-            ],
+            ]),
           ),
+        ]),
+      );
+}
+
+class _LegendBenefit extends StatelessWidget {
+  const _LegendBenefit();
+
+  @override
+  Widget build(BuildContext context) => const _Card(
+        gradient: [Color(0xFFFFFBF0), Color(0xFFFFF3D6)],
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          _BenefitTitle(
+            icon: SolarIconsBold.stars,
+            iconBg: Color(0xFFFFE9A8),
+            iconColor: Color(0xFFB07800),
+            title: 'نسخهٔ افسانه‌ای، جایزهٔ ساعت‌های مطالعه',
+          ),
+          SizedBox(height: 10),
+          Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+            SizedBox(
+              width: 92,
+              height: 100,
+              child: _Skin('legend', [Color(0xFF3A2A10), Color(0xFF1A1206)]),
+            ),
+            SizedBox(width: 12),
+            Expanded(
+              child: _Body(
+                  'بعضی اسکین‌ها نسخهٔ طلایی دارند که فقط با ساعت مطالعه باز می‌شود. یعنی این نسخه را نمی‌توان فقط خرید؛ باید ساعت‌هایش را هم درس خوانده باشید.'),
+            ),
+          ]),
+        ]),
+      );
+}
+
+class _ReportBenefit extends StatelessWidget {
+  const _ReportBenefit();
+
+  static const _sample = 'assets/images/premium/report_sample.jpg';
+
+  void _open(BuildContext context) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (_) => Scaffold(
+        backgroundColor: const Color(0xFF15151B),
+        appBar: AppBar(
+          backgroundColor: const Color(0xFF15151B),
+          foregroundColor: Colors.white,
+          elevation: 0,
+          centerTitle: true,
+          title: const ReText('نمونهٔ گزارش هفتگی',
+              fontSize: 15, fontWeight: FontWeight.w800, color: Colors.white),
+        ),
+        body: InteractiveViewer(
+          maxScale: 5,
+          child: Center(child: Image.asset(_sample)),
         ),
       ),
-    );
+    ));
   }
-}
-
-class _PlanSummary extends StatelessWidget {
-  const _PlanSummary({
-    required this.plan,
-    required this.expanded,
-  });
-
-  final _PremiumPlan plan;
-  final bool expanded;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 96,
-      decoration: BoxDecoration(
-        color: AppColors.whiteSec,
-        borderRadius: BorderRadius.circular(32),
-        boxShadow: expanded
-            ? [
-                BoxShadow(
-                  color: AppColors.black1.withOpacity(0.055),
-                  blurRadius: 20,
-                  offset: const Offset(0, 10),
-                ),
-              ]
-            : const [],
-      ),
-      child: Directionality(
-        textDirection: TextDirection.rtl,
-        child: Row(
-          children: [
-            Container(
-              width: 64,
-              height: 80,
-              margin: const EdgeInsets.only(right: 8),
-              alignment: Alignment.center,
+  Widget build(BuildContext context) => _Card(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const _BenefitTitle(
+            icon: SolarIconsBold.chart,
+            iconBg: Color(0xFFFFEDE6),
+            iconColor: AppColors.primary,
+            title: 'گزارش کامل از درس‌خواندنتان',
+          ),
+          const SizedBox(height: 8),
+          const _Body(
+              'ببینید در چه ساعت‌هایی درس می‌خوانید، هر درس چقدر وقت گرفته، دقت تست‌هایتان در هر درس چقدر است و هفته به هفته چقدر پیشرفت کرده‌اید. هر هفته هم یک گزارش PDF برایتان آماده می‌شود که می‌توانید برای پدر و مادر یا مشاورتان بفرستید.'),
+          const SizedBox(height: 12),
+          GestureDetector(
+            onTap: () => _open(context),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(10, 16, 10, 14),
               decoration: BoxDecoration(
-                color: plan.crownBackground,
-                borderRadius: BorderRadius.circular(28),
+                gradient: const LinearGradient(
+                    colors: [Color(0xFFF1ECFF), Color(0xFFFFE9F2)],
+                    begin: Alignment.topRight,
+                    end: Alignment.bottomLeft),
+                borderRadius: BorderRadius.circular(18),
               ),
-              child: Image.asset(
-                _crownAsset,
-                width: 42,
-                height: 38,
-                fit: BoxFit.contain,
-              ),
-            ),
-            const SizedBox(width: 14),
-            Directionality(
-              textDirection: TextDirection.ltr,
-              child: Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    ReText(
-                      plan.title,
-                      color: AppColors.black1,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        ReText(
-                          plan.price,
-                          color: AppColors.black1,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w900,
-                        ),
-                        const SizedBox(width: 5),
-                        ReText(
-                          'تومان',
-                          color: plan.accent,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
+              child: Center(
+                child: Transform.rotate(
+                  angle: 0.035,
+                  child: Container(
+                    width: 200,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      boxShadow: const [
+                        BoxShadow(
+                            color: Color(0x2E3B3552),
+                            blurRadius: 16,
+                            offset: Offset(0, 6))
                       ],
                     ),
-                  ],
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Image.asset(_sample, fit: BoxFit.cover),
+                    ),
+                  ),
                 ),
               ),
             ),
-            const SizedBox(width: 12),
-            Padding(
-              padding: const EdgeInsets.only(left: 20),
-              child: Icon(
-                expanded
-                    ? SolarIconsOutline.altArrowUp
-                    : SolarIconsOutline.altArrowDown,
-                size: 16,
-                color: AppColors.gray,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+          ),
+          const SizedBox(height: 10),
+          _OutlineButton(
+              label: 'دیدن نمونهٔ گزارش', onTap: () => _open(context)),
+        ]),
+      );
 }
 
-class _BenefitsTitle extends StatelessWidget {
-  const _BenefitsTitle();
+class _OutlineButton extends StatelessWidget {
+  const _OutlineButton({required this.label, required this.onTap});
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Container(
+            height: 44,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFE2E3EA), width: 1.5),
+            ),
+            child: ReText(label,
+                fontSize: 13.5, fontWeight: FontWeight.w800, color: _ink),
+          ),
+        ),
+      );
+}
+
+class _CompareTable extends StatelessWidget {
+  const _CompareTable();
+
+  static const _rows = <(String, String?, String?)>[
+    ('تایمر، برنامهٔ روزانه، تسک‌ها و یادآور', '✓', '✓'),
+    ('کمد موچی و آیتم‌های ساعت مطالعه', '✓', '✓'),
+    ('اسکین‌های ویژه', null, '✓'),
+    ('نسخه‌های افسانه‌ای', null, '✓'),
+    ('گزارش هفتگی PDF', null, '✓'),
+    ('پاسخ تیم سایمو', 'عادی', 'سریع‌تر'),
+  ];
+
+  Widget _cell(String? v, {bool premium = false}) {
+    if (v == null) {
+      return Container(
+          width: 12,
+          height: 2.5,
+          decoration: BoxDecoration(
+              color: const Color(0xFFC9CBD4),
+              borderRadius: BorderRadius.circular(2)));
+    }
+    if (v == '✓') {
+      return Icon(Icons.check_rounded,
+          size: 20, color: premium ? AppColors.primary : AppColors.success);
+    }
+    return ReText(v,
+        fontSize: 12,
+        fontWeight: FontWeight.w800,
+        color: premium ? AppColors.primary : _muted,
+        textAlign: TextAlign.center);
+  }
+
+  @override
+  Widget build(BuildContext context) => _Card(
+        child: Column(children: [
+          const Row(children: [
+            Expanded(child: SizedBox()),
+            SizedBox(
+                width: 62,
+                child: ReText('رایگان',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: _muted,
+                    textAlign: TextAlign.center)),
+            SizedBox(
+                width: 62,
+                child: ReText('ویژه',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.primary,
+                    textAlign: TextAlign.center)),
+          ]),
+          for (final r in _rows) ...[
+            const Divider(height: 18, color: Color(0xFFF0F1F5)),
+            Row(children: [
+              Expanded(
+                child: ReText(r.$1,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: _ink,
+                    textAlign: TextAlign.right,
+                    overflow: TextOverflow.visible),
+              ),
+              SizedBox(width: 62, child: Center(child: _cell(r.$2))),
+              SizedBox(
+                  width: 62,
+                  child: Center(child: _cell(r.$3, premium: true))),
+            ]),
+          ],
+        ]),
+      );
+}
+
+class _PlanTile extends StatelessWidget {
+  const _PlanTile(
+      {required this.plan, required this.selected, required this.onTap});
+  final PremiumPlan plan;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 24,
-      child: Directionality(
-        textDirection: TextDirection.rtl,
-        child: Row(
-          children: [
-            Container(
-              width: 24,
-              height: 24,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: AppColors.secondary.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Icon(
-                SolarIconsOutline.infoCircle,
-                size: 16,
-                color: AppColors.secondary,
-              ),
+    final badge = plan.badge;
+    return GestureDetector(
+      onTap: onTap,
+      child: Stack(clipBehavior: Clip.none, children: [
+        AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
+          decoration: BoxDecoration(
+            color: selected ? const Color(0xFFFFF6F3) : Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+                color: selected ? AppColors.primary : const Color(0xFFE8E9EF),
+                width: selected ? 2 : 1.5),
+          ),
+          child: Row(children: [
+            _Radio(on: selected),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ReText(durationAdjective(plan.durationMonths),
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                        color: _ink,
+                        textAlign: TextAlign.right),
+                    if (plan.durationMonths > 1 || plan.discounted) ...[
+                      const SizedBox(height: 4),
+                      Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (plan.durationMonths > 1)
+                              ReText(
+                                  'ماهی ${formatToman(plan.monthlyPrice)} تومان',
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: _muted),
+                            if (plan.discounted)
+                              _DiscountChip(plan.discountPercent),
+                          ]),
+                    ],
+                  ]),
             ),
             const SizedBox(width: 8),
-            const ReText(
-              'مزایای اشتراک',
-              color: AppColors.black1,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
-          ],
+            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              if (plan.discounted)
+                ReText(formatToman(plan.basePrice),
+                    fontSize: 11.5,
+                    color: const Color(0xFFA0A3B0),
+                    decoration: TextDecoration.lineThrough),
+              ReText(formatToman(plan.price),
+                  fontSize: 16, fontWeight: FontWeight.w900, color: _ink),
+              const ReText('تومان', fontSize: 11, color: _muted),
+            ]),
+          ]),
         ),
-      ),
-    );
-  }
-}
-
-class _PremiumBenefits extends StatelessWidget {
-  const _PremiumBenefits();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Column(
-      children: [
-        _BenefitRow(label: 'ایجاد تسک', value: 'نامحدود'),
-        SizedBox(height: 12),
-        _BenefitRow(label: 'لیگ', value: 'آزاد'),
-        SizedBox(height: 12),
-        _BenefitRow(label: 'چالش‌ها', value: 'آزاد'),
-      ],
-    );
-  }
-}
-
-class _BenefitRow extends StatelessWidget {
-  const _BenefitRow({
-    required this.label,
-    required this.value,
-  });
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 24,
-      child: Directionality(
-        textDirection: TextDirection.rtl,
-        child: Row(
-          children: [
-            ReText(
-              label,
-              color: AppColors.gray,
-              fontSize: 13,
-              fontWeight: FontWeight.w400,
-            ),
-            const SizedBox(width: 14),
-            const Expanded(
-              child: Divider(
-                height: 1,
-                thickness: 1,
-                color: AppColors.gray2,
+        if (badge != null)
+          PositionedDirectional(
+            top: -10,
+            start: 16,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+              decoration: BoxDecoration(
+                color: selected ? AppColors.primary : _gold,
+                borderRadius: BorderRadius.circular(20),
               ),
+              child: ReText(badge,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w900,
+                  color: selected ? Colors.white : _goldInk),
             ),
-            const SizedBox(width: 14),
-            ReText(
-              value,
-              color: AppColors.black1,
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-            ),
-          ],
-        ),
-      ),
+          ),
+      ]),
     );
   }
 }
 
-class _PremiumBannerDialog extends StatelessWidget {
-  const _PremiumBannerDialog({required this.onViewPlans});
-
-  final VoidCallback onViewPlans;
-
-  static const double _dialogWidth = 328;
+class _Radio extends StatelessWidget {
+  const _Radio({required this.on});
+  final bool on;
 
   @override
-  Widget build(BuildContext context) {
-    return Dialog(
-      alignment: const Alignment(0, 0.16),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
-      elevation: 0,
-      shadowColor: Colors.transparent,
-      backgroundColor: Colors.transparent,
-      child: Container(
-        width: _dialogWidth,
+  Widget build(BuildContext context) => AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        width: 22,
+        height: 22,
         decoration: BoxDecoration(
-          color: AppColors.whiteSec,
-          borderRadius: BorderRadius.circular(32),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.black1.withOpacity(0.10),
-              blurRadius: 32,
-              offset: const Offset(0, 12),
-            ),
-          ],
+          shape: BoxShape.circle,
+          border: Border.all(
+              color: on ? AppColors.primary : const Color(0xFFCFD1DA),
+              width: on ? 7 : 2),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildGradientBanner(context),
-            const SizedBox(height: 19),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 24),
-              child: _BenefitsTitle(),
-            ),
-            const SizedBox(height: 15),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 24),
-              child: _PremiumBenefits(),
-            ),
-            const SizedBox(height: 32),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16),
-              child: _DialogPlanSummary(),
-            ),
-            const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: ReButton(
-                key: const ValueKey('view-premium-plans'),
-                text: 'مشاهده پلن‌ها',
-                height: 56,
-                background: AppColors.secondary,
-                borderRadius: 40,
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                onPressed: onViewPlans,
-              ),
-            ),
-            const SizedBox(height: 16),
-          ],
-        ),
-      ),
-    );
-  }
+      );
+}
 
-  Widget _buildGradientBanner(BuildContext context) {
+class _DiscountChip extends StatelessWidget {
+  const _DiscountChip(this.percent);
+  final int percent;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+        decoration: BoxDecoration(
+          color: const Color(0xFFE3F8EC),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: ReText(convertToPersianNumbers('$percent٪ تخفیف'),
+            fontSize: 11, fontWeight: FontWeight.w800, color: const Color(0xFF12924F)),
+      );
+}
+
+class _TrustLine extends StatelessWidget {
+  const _TrustLine({required this.icon, required this.text});
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(icon, size: 17, color: _muted),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: ReText(text,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: _muted,
+                lineHeight: 1.8,
+                textAlign: TextAlign.right,
+                overflow: TextOverflow.visible),
+          ),
+        ]),
+      );
+}
+
+class _Faq extends StatelessWidget {
+  const _Faq({required this.q, required this.a});
+  final String q;
+  final String a;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: _Card(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            ReText(q,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w900,
+                color: _ink,
+                textAlign: TextAlign.right,
+                overflow: TextOverflow.visible),
+            const SizedBox(height: 6),
+            _Body(a),
+          ]),
+        ),
+      );
+}
+
+class _Note extends StatelessWidget {
+  const _Note(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFF6E0),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: ReText(text,
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: _goldInk,
+            textAlign: TextAlign.right,
+            overflow: TextOverflow.visible),
+      );
+}
+
+class _ActiveCard extends StatelessWidget {
+  const _ActiveCard({required this.until});
+  final DateTime? until;
+
+  @override
+  Widget build(BuildContext context) {
+    final end = until;
+    final days = end == null
+        ? null
+        : max(0, (end.difference(DateTime.now()).inHours / 24).ceil());
     return Container(
-      height: 118,
-      margin: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color(0xFFFFCD45),
-            Color(0xFFF4B21A),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(24),
+            colors: [Color(0xFF2A2350), Color(0xFF161A2E)],
+            begin: Alignment.topRight,
+            end: Alignment.bottomLeft),
+        borderRadius: BorderRadius.circular(22),
       ),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          const Positioned(
-            top: -63,
-            left: 93,
-            child: Image(
-              image: AssetImage(_crownAsset),
-              width: 126,
-              height: 109,
-              fit: BoxFit.contain,
-            ),
-          ),
-          Positioned(
-            top: 13,
-            right: 10,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => Navigator.of(context).maybePop(),
-              child: Container(
-                width: 32,
-                height: 32,
-                alignment: Alignment.center,
-                decoration: const BoxDecoration(
-                  color: AppColors.whiteSec,
-                  shape: BoxShape.circle,
+      child: Row(children: [
+        Image.asset('assets/images/premium_crown.png', width: 44, height: 44),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const ReText('اشتراک ویژهٔ شما فعال است',
+                fontSize: 15,
+                fontWeight: FontWeight.w900,
+                color: Colors.white,
+                textAlign: TextAlign.right),
+            const SizedBox(height: 4),
+            ReText(
+                end == null
+                    ? 'اشتراک شما تاریخ پایان ندارد.'
+                    : 'تا ${jalaliDate(end)}',
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: const Color(0xCCFFFFFF),
+                textAlign: TextAlign.right),
+          ]),
+        ),
+        if (days != null)
+          Column(children: [
+            ReText(convertToPersianNumbers('$days'),
+                fontSize: 22, fontWeight: FontWeight.w900, color: _gold),
+            const ReText('روز مانده',
+                fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xCCFFFFFF)),
+          ]),
+      ]),
+    );
+  }
+}
+
+class _ErrorView extends StatelessWidget {
+  const _ErrorView({required this.onRetry});
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.wifi_off_rounded,
+                size: 40, color: _muted),
+            const SizedBox(height: 12),
+            const ReText('اطلاعات اشتراک دریافت نشد.',
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                color: _ink,
+                textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            SizedBox(
+                width: 160,
+                child: _OutlineButton(label: 'تلاش دوباره', onTap: onRetry)),
+          ]),
+        ),
+      );
+}
+
+/// Sticky bar: pick a length and pay without scrolling to the plans.
+class _QuickBuyBar extends StatelessWidget {
+  const _QuickBuyBar({
+    required this.plans,
+    required this.selectedId,
+    required this.active,
+    required this.until,
+    required this.buying,
+    required this.onSelect,
+    required this.onBuy,
+  });
+
+  final List<PremiumPlan> plans;
+  final String? selectedId;
+  final bool active;
+  final DateTime? until;
+  final bool buying;
+  final ValueChanged<String> onSelect;
+  final VoidCallback onBuy;
+
+  @override
+  Widget build(BuildContext context) {
+    PremiumPlan? selected;
+    for (final p in plans) {
+      if (p.id == selectedId) selected = p;
+    }
+    final end = selected == null
+        ? null
+        : premiumEndAfter(until, selected.durationMonths, DateTime.now());
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        boxShadow: [
+          BoxShadow(
+              color: Color(0x1A23232B), blurRadius: 20, offset: Offset(0, -4))
+        ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              for (final (i, p) in plans.indexed) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(
+                  child: _PlanChip(
+                    plan: p,
+                    selected: p.id == selectedId,
+                    onTap: () => onSelect(p.id),
+                  ),
                 ),
-                child: const Icon(
-                  Icons.close_rounded,
-                  size: 18,
-                  color: AppColors.black1,
+              ],
+            ]),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: ElevatedButton(
+                onPressed: buying || selected == null ? null : onBuy,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  disabledBackgroundColor: AppColors.primary.withAlpha(150),
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16)),
                 ),
+                child: buying
+                    ? const ReDotsLoader(dotRadius: 4)
+                    : ReText(
+                        selected == null
+                            ? 'یک دوره را انتخاب کنید'
+                            : '${active ? 'تمدید' : 'پرداخت و فعال‌سازی'}، ${formatToman(selected.price)} تومان',
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white),
               ),
             ),
-          ),
-          const Positioned(
-            left: 42,
-            right: 42,
-            bottom: 17,
-            child: ReText(
-              'برای استفاده از این بخش به\nاشتراک ویژه نیاز دارید!',
-              color: Color(0xFFB86800),
-              fontSize: 16,
-              fontWeight: FontWeight.w900,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              lineHeight: 1.45,
-            ),
-          ),
-        ],
+            if (end != null) ...[
+              const SizedBox(height: 6),
+              ReText(
+                  'اشتراک شما تا ${jalaliDate(end)} فعال می‌ماند.',
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: _muted,
+                  textAlign: TextAlign.center),
+            ],
+          ]),
+        ),
       ),
     );
   }
 }
 
-class _DialogPlanSummary extends StatelessWidget {
-  const _DialogPlanSummary();
+class _PlanChip extends StatelessWidget {
+  const _PlanChip(
+      {required this.plan, required this.selected, required this.onTap});
+  final PremiumPlan plan;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 64,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: const BoxDecoration(
-        color: AppColors.gray1,
-        borderRadius: BorderRadius.all(Radius.circular(24)),
-      ),
-      child: const Directionality(
-        textDirection: TextDirection.rtl,
-        child: Row(
-          children: [
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          decoration: BoxDecoration(
+            color: selected ? const Color(0xFFFFF1EC) : const Color(0xFFF5F5F9),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+                color: selected ? AppColors.primary : Colors.transparent,
+                width: 1.5),
+          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            ReText(durationLabel(plan.durationMonths),
+                fontSize: 13,
+                fontWeight: FontWeight.w900,
+                color: selected ? AppColors.primary : _ink,
+                textAlign: TextAlign.center),
             ReText(
-              'یک ماهه',
-              color: AppColors.gray,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-            ),
-            Spacer(),
-            ReText(
-              '۵۰۰,۰۰۰',
-              color: AppColors.black1,
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-            ),
-            SizedBox(width: 5),
-            ReText(
-              'تومان',
-              color: AppColors.secondary,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-            ),
-          ],
+                plan.discounted
+                    ? convertToPersianNumbers('${plan.discountPercent}٪ تخفیف')
+                    : '${formatToman(plan.price)} تومان',
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                color: plan.discounted ? const Color(0xFF12924F) : _muted,
+                textAlign: TextAlign.center),
+          ]),
         ),
-      ),
-    );
-  }
+      );
 }

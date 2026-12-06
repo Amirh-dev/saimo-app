@@ -144,9 +144,91 @@ class HomeAnnouncementRow extends StatelessWidget {
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOut,
           alignment: Alignment.topCenter,
-          child: card == null ? const SizedBox(width: double.infinity) : _row(context, card),
+          child: card == null
+              ? const SizedBox(width: double.infinity)
+              : card.largeOnHome
+                  ? _large(context, card)
+                  : _row(context, card),
         );
       },
+    );
+  }
+
+  void _open(BuildContext context, Announcement card) {
+    HapticFeedback.selectionClick();
+    AnnouncementsStore.instance.reportOpened(card.id, AnnouncementVia.home);
+    // The team's messages now live in its chat.
+    context.to<void>(const TeamChatScreen());
+  }
+
+  /// The large card: the picture across the top, the title and more of the
+  /// text under it, and «ببین» across the bottom.
+  Widget _large(BuildContext context, Announcement card) {
+    final image = card.imageUrl;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: Directionality(
+        textDirection: TextDirection.rtl,
+        child: GestureDetector(
+          key: const ValueKey('home-announcement'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _open(context, card),
+          child: Container(
+            key: const ValueKey('home-announcement-large'),
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: AppColors.gray1,
+              borderRadius: BorderRadius.circular(28),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (image != null)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(22),
+                    child: AspectRatio(aspectRatio: 2, child: _Thumb(url: image, radius: 0)),
+                  )
+                else
+                  Container(
+                    height: 64,
+                    decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(22)),
+                    child: const Icon(Icons.campaign_rounded, color: AppColors.whiteSec, size: 30),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 12, 10, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ReText(card.title, fontSize: 15, fontWeight: 1000, textAlign: TextAlign.right, maxLines: 2, lineHeight: 1.5),
+                      const SizedBox(height: 4),
+                      ReText(
+                        card.body,
+                        fontSize: 12.5,
+                        color: const Color(0xFF55576A),
+                        textAlign: TextAlign.right,
+                        maxLines: 4,
+                        lineHeight: 1.75,
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  height: 42,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppColors.whiteSec,
+                    borderRadius: BorderRadius.circular(21),
+                    boxShadow: [
+                      BoxShadow(color: AppColors.black1.withValues(alpha: 0.06), blurRadius: 8, offset: const Offset(0, 2)),
+                    ],
+                  ),
+                  child: const ReText('ببین', fontSize: 13.5, fontWeight: FontWeight.w900),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -158,12 +240,7 @@ class HomeAnnouncementRow extends StatelessWidget {
         child: GestureDetector(
           key: const ValueKey('home-announcement'),
           behavior: HitTestBehavior.opaque,
-          onTap: () {
-            HapticFeedback.selectionClick();
-            AnnouncementsStore.instance.reportOpened(card.id, AnnouncementVia.home);
-            // The team's messages now live in its chat.
-            context.to<void>(const TeamChatScreen());
-          },
+          onTap: () => _open(context, card),
           child: Container(
             padding: const EdgeInsetsDirectional.fromSTEB(10, 10, 12, 10),
             decoration: BoxDecoration(
@@ -190,6 +267,7 @@ class HomeAnnouncementRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      // One line each, kept short; the large style shows more.
                       ReText(card.title, fontSize: 13.5, fontWeight: 1000, textAlign: TextAlign.right, maxLines: 1),
                       const SizedBox(height: 3),
                       ReText(card.body, fontSize: 12, color: AppColors.gray, textAlign: TextAlign.right, maxLines: 1),

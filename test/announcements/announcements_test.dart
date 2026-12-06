@@ -44,6 +44,7 @@ Announcement _message(
   String? link,
   String? label,
   Duration ago = Duration.zero,
+  bool large = false,
 }) =>
     Announcement(
       id: id,
@@ -56,6 +57,7 @@ Announcement _message(
       buttonLabel: label,
       buttonPage: page,
       buttonUrl: link,
+      largeOnHome: large,
     );
 
 class _Inbox implements AnnouncementsRepository {
@@ -297,6 +299,43 @@ void main() {
     expect(find.byIcon(Icons.campaign_rounded), findsOneWidget);
     expect(find.text('۱'), findsOneWidget);
     await _shot(tester, 'home-message-text');
+    await _closeHome(tester, cubit);
+  });
+
+  testWidgets('the compact row stays one line each', (tester) async {
+    AnnouncementsStore.instance.set(
+      unreadCount: 1,
+      homeCard: _message('c1',
+          title: 'آزمون آزمایشی جمعه‌ی این هفته با تحلیل کامل',
+          body: 'برنامه‌ی این هفته‌ت رو با آزمون جمعه هماهنگ کن؛ دو روز مونده و تحلیلش هم بعد از آزمون توی اپ میاد.',
+          image: true),
+    );
+    final cubit = await _pumpHome(tester);
+    await _settleImages(tester);
+    expect(find.byKey(const ValueKey('home-announcement-large')), findsNothing);
+    final body = tester.widget<Text>(find.text('برنامه‌ی این هفته‌ت رو با آزمون جمعه هماهنگ کن؛ دو روز مونده و تحلیلش هم بعد از آزمون توی اپ میاد.'));
+    expect(body.maxLines, 1);
+    await _shot(tester, 'home-message-compact-long');
+    await _closeHome(tester, cubit);
+  });
+
+  testWidgets('the large card shows the picture across the top', (tester) async {
+    AnnouncementsStore.instance.set(
+      unreadCount: 1,
+      homeCard: _message('l1',
+          title: 'جزوه‌های فیزیک دوازدهم رسید',
+          body: 'فصل ۱ تا ۳ با تست‌های پرتکرار کنکور و پاسخ تشریحی، تو کوله‌پشتی منتظرته. تا آخر هفته با تخفیف.',
+          image: true,
+          large: true),
+    );
+    final cubit = await _pumpHome(tester);
+    await _settleImages(tester);
+    expect(find.byKey(const ValueKey('home-announcement-large')), findsOneWidget);
+    await _shot(tester, 'home-message-large');
+    await tester.tap(find.byKey(const ValueKey('home-announcement')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(TeamChatScreen), findsOneWidget);
     await _closeHome(tester, cubit);
   });
 

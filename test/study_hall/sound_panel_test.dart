@@ -132,6 +132,8 @@ void main() {
     await tester.pumpWidget(_app(HallSoundMixer(player: _FakePlayer()), suggest: (b) async => sent.add(b)));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.byKey(const ValueKey('hall-sound-suggest')), 200);
+    await tester.ensureVisible(find.byKey(const ValueKey('hall-sound-suggest')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('hall-sound-suggest')));
     await tester.pumpAndSettle();
     expect(find.text('پیشنهاد صدا'), findsOneWidget);

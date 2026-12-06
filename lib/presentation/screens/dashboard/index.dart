@@ -36,7 +36,7 @@ import 'package:simo_learn/presentation/screens/tasks/task_timer_service.dart';
 import 'package:simo_learn/presentation/widgets/app_bottom_navigation_bar.dart';
 import 'package:simo_learn/presentation/widgets/app_exit_guard.dart';
 import 'package:simo_learn/presentation/widgets/_widgets.dart';
-import 'package:simo_learn/presentation/widgets/modal.dart';
+import 'package:simo_learn/presentation/screens/premium/index.dart';
 import 'package:simo_learn/presentation/widgets/re_text.dart';
 import 'package:simo_learn/presentation/widgets/user_avatar.dart';
 import 'package:simo_learn/utils/_utils.dart';
@@ -406,7 +406,7 @@ class _ProfileCard extends StatelessWidget {
                         isPremium: isPremium,
                         onTap: isPremium
                             ? null
-                            : () => showFreePremiumMessage(context),
+                            : () => openPremium(context),
                       ),
                     ],
                   ),

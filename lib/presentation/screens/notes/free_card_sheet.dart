@@ -5,10 +5,13 @@ import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
+import 'package:simo_learn/features/notes/own_card_formats.dart' show wordsOf;
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/own/box_draw_screen.dart';
+import 'package:simo_learn/presentation/screens/notes/own/formula_sheet.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_kit.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_sheets.dart';
+import 'package:simo_learn/presentation/widgets/math_text.dart';
 import 'package:simo_learn/presentation/widgets/net_image.dart';
 import 'package:simo_learn/presentation/widgets/re_dots_loader.dart';
 import 'package:simo_learn/presentation/widgets/re_toast.dart';
@@ -70,8 +73,8 @@ enum FreeCardKind {
   final IconData icon;
 }
 
-/// The words of [text] in order (split on spaces).
-List<String> sentenceWords(String text) => text.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+/// The words of [text] in order (split on spaces; a $…$ formula is one word).
+List<String> sentenceWords(String text) => [for (final w in wordsOf(text.trim())) w.word];
 
 /// The picked words as blanks: neighbours join into one, (first, last).
 List<(int, int)> blankGroups(Set<int> picked) {
@@ -125,10 +128,11 @@ class FreeCardSheet extends StatefulWidget {
 
 class _FreeCardSheetState extends State<FreeCardSheet> {
   FreeCardKind _kind = FreeCardKind.question;
-  final _front = TextEditingController();
-  final _back = TextEditingController();
-  final _sentence = TextEditingController();
-  final _pictureQuestion = TextEditingController();
+  // Kit controllers: they keep $…$ formulas out of sight in the field.
+  final _front = KitTextController();
+  final _back = KitTextController();
+  final _sentence = KitTextController();
+  final _pictureQuestion = KitTextController();
   final _frontFocus = FocusNode();
   Set<int> _picked = {};
   ({String key, String url})? _picture;
@@ -615,6 +619,9 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
     ];
   }
 
+  static final _clozeStyle =
+      TextStyle(fontFamily: AppFonts.iranSansVar, fontVariations: AppFonts.fontVariations(800), fontSize: 16, color: AppColors.black1, height: 1.8);
+
   Widget _preview(List<CardDraft> drafts) {
     final Widget face;
     final at = drafts.isEmpty ? 0 : _previewAt.clamp(0, drafts.length - 1);
@@ -642,12 +649,11 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
                         text: _flipped ? ' ${p.text} ' : (many && !_together ? ' ……${faNum(at + 1)} ' : ' …… '),
                         style: const TextStyle(backgroundColor: Color(0xFFFFE9DF), color: AppColors.primary),
                       )
-                    : TextSpan(text: p.text),
+                    : TextSpan(children: mathSpans(p.text, _clozeStyle)),
             ]),
             textAlign: TextAlign.center,
             maxLines: 5,
-            style:
-                TextStyle(fontFamily: AppFonts.iranSansVar, fontVariations: AppFonts.fontVariations(800), fontSize: 16, color: AppColors.black1, height: 1.8),
+            style: _clozeStyle,
           );
         }
       case FreeCardKind.picture:
@@ -739,10 +745,12 @@ class _KindBar extends StatelessWidget {
       );
 }
 
+/// A labelled box; «فرمول» beside the label writes a formula into it, and
+/// the formulas in it show typeset under it (a tap opens one again).
 class _Field extends StatelessWidget {
   const _Field({required this.label, required this.controller, this.hint = '', this.lines = 1, this.focusNode});
   final String label;
-  final TextEditingController controller;
+  final KitTextController controller;
   final String hint;
   final int lines;
   final FocusNode? focusNode;
@@ -751,8 +759,32 @@ class _Field extends StatelessWidget {
   Widget build(BuildContext context) {
     OutlineInputBorder border(Color c, double w) => OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide(color: c, width: w));
     final style = TextStyle(fontFamily: AppFonts.iranSansVar, fontVariations: AppFonts.fontVariations(700), fontSize: 14, color: AppColors.black1, height: 1.7);
+    final math = MathText.hasMath(controller.text);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Padding(padding: const EdgeInsets.fromLTRB(6, 0, 6, 6), child: NText(label, size: 12.5, weight: 800, color: AppColors.gray, maxLines: 1)),
+      Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(6, 0, 0, 6),
+        child: Row(children: [
+          Expanded(child: NText(label, size: 12.5, weight: 800, color: AppColors.gray, maxLines: 1)),
+          Semantics(
+            button: true,
+            label: 'فرمول، $label',
+            excludeSemantics: true,
+            child: GestureDetector(
+              onTap: () => editFormulaIn(context, controller),
+              child: Container(
+                height: 28,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(100)),
+                child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.functions_rounded, size: 16, color: AppColors.black1),
+                  SizedBox(width: 3),
+                  NText('فرمول', size: 12, weight: 900, maxLines: 1),
+                ]),
+              ),
+            ),
+          ),
+        ]),
+      ),
       TextField(
         controller: controller,
         focusNode: focusNode,
@@ -774,6 +806,18 @@ class _Field extends StatelessWidget {
           focusedBorder: border(AppColors.primary, 2),
         ),
       ),
+      if (math) ...[
+        const SizedBox(height: 6),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => editFormulaIn(context, controller, preferFirst: true),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(color: Kit.yellow.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(14)),
+            child: NText(controller.text, size: 14, weight: 700, height: 1.7),
+          ),
+        ),
+      ],
     ]);
   }
 }

@@ -1,0 +1,150 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:ferry/ferry.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gql_exec/gql_exec.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:simo_learn/data/auth/token_storage.dart';
+import 'package:simo_learn/data/graphql/graphql_console_logger.dart';
+import 'package:simo_learn/data/graphql/graphql_repository.dart';
+import 'package:simo_learn/features/premium/premium_repository.dart';
+import 'package:simo_learn/presentation/screens/premium/index.dart';
+import '../tasks/support/app_fonts.dart';
+
+Map<String, dynamic> _plan(String id, int months, int base, int price,
+        {String? badge, bool isDefault = false}) =>
+    {
+      'id': id,
+      'durationMonths': months,
+      'basePrice': base,
+      'price': price,
+      'discountPercent': base == price ? 0 : (base - price) * 100 ~/ base,
+      'monthlyPrice': price ~/ months,
+      'badge': badge,
+      'isDefault': isDefault,
+    };
+
+class _Repo extends GraphQLRepository {
+  _Repo(TokenStorage storage, {this.active = false})
+      : super(
+          Client(link: Link.function((request, [forward]) => const Stream<Response>.empty())),
+          tokenStorage: storage,
+          logger: GraphQLConsoleLogger(endpoint: 'https://example.invalid/graphql'),
+        );
+
+  bool active;
+  final requests = <({String query, Map<String, dynamic> variables})>[];
+
+  @override
+  Future<Map<String, dynamic>> rawRequest({required String query, Map<String, dynamic> variables = const {}, bool requiresAuth = true}) async {
+    requests.add((query: query, variables: variables));
+    if (query.contains('purchasePremium')) {
+      active = true;
+      return {
+        'purchasePremium': {'purchaseID': 'p1', 'status': 'SUCCEEDED', 'redirectURL': null, 'premiumUntil': '2027-06-06T10:00:00Z'},
+      };
+    }
+    return {
+      'premiumStatus': {
+        'enabled': true,
+        'active': active,
+        'until': active ? DateTime.now().add(const Duration(days: 40)).toUtc().toIso8601String() : null,
+        'plans': [
+          _plan('m1', 1, 500000, 500000),
+          _plan('m6', 6, 3000000, 2700000, badge: 'محبوب‌ترین', isDefault: true),
+          _plan('m12', 12, 6000000, 4800000, badge: 'به‌صرفه‌ترین'),
+        ],
+      },
+    };
+  }
+}
+
+Future<void> _shot(WidgetTester tester, String name) async {
+  const dir = String.fromEnvironment('SHOT_DIR');
+  if (dir.isEmpty) return;
+  await tester.runAsync(() async {
+    for (final element in find.byType(Image).evaluate()) {
+      await precacheImage((element.widget as Image).image, element);
+    }
+  });
+  await tester.pump();
+  final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(const Key('shot')));
+  final bytes = await tester.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: 2);
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    return data!.buffer.asUint8List();
+  });
+  File('$dir/$name.png').writeAsBytesSync(bytes!);
+}
+
+void main() {
+  setUpAll(loadAppFonts);
+
+  Future<_Repo> pumpScreen(WidgetTester tester, {bool active = false, Size size = const Size(390, 844)}) async {
+    SharedPreferences.setMockInitialValues({});
+    final repo = (await tester.runAsync(() async => _Repo(await TokenStorage.create(), active: active)))!;
+    tester.view.physicalSize = size * 2;
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      home: RepaintBoundary(
+        key: const Key('shot'),
+        child: PremiumPlansScreen(repository: PremiumRepository(repo)),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump();
+    return repo;
+  }
+
+  testWidgets('starts with the benefits and keeps a quick-buy bar with server prices', (tester) async {
+    await pumpScreen(tester);
+    expect(find.text('با اشتراک ویژه چه چیزهایی به دست می‌آورید؟'), findsOneWidget);
+    expect(find.textContaining('اگر اشتراک تمام'), findsNothing);
+    expect(find.textContaining('اگر اشتراکم تمام'), findsNothing);
+    // The default plan is picked and its price is on the button.
+    expect(find.text('پرداخت و فعال‌سازی، ۲,۷۰۰,۰۰۰ تومان'), findsOneWidget);
+    await _shot(tester, 'premium_top');
+
+    await tester.tap(find.text('۱ سال'));
+    await tester.pump();
+    expect(find.text('پرداخت و فعال‌سازی، ۴,۸۰۰,۰۰۰ تومان'), findsOneWidget);
+    expect(find.text('۲۰٪ تخفیف'), findsWidgets);
+  });
+
+  testWidgets('shows the plans with the old price struck through', (tester) async {
+    await pumpScreen(tester, size: const Size(390, 3600));
+    expect(find.text('یک دوره را انتخاب کنید'), findsOneWidget);
+    expect(find.text('۳,۰۰۰,۰۰۰'), findsOneWidget);
+    expect(find.text('ماهی ۴۵۰,۰۰۰ تومان'), findsOneWidget);
+    expect(find.text('محبوب‌ترین'), findsOneWidget);
+    await _shot(tester, 'premium_full');
+  });
+
+  testWidgets('buys the selected plan and shows premium as active', (tester) async {
+    final repo = await pumpScreen(tester);
+    await tester.tap(find.text('۱ ماه'));
+    await tester.pump();
+    await tester.tap(find.text('پرداخت و فعال‌سازی، ۵۰۰,۰۰۰ تومان'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final buy = repo.requests.firstWhere((r) => r.query.contains('purchasePremium'));
+    expect(buy.variables['planID'], 'm1');
+    expect((buy.variables['key'] as String).isNotEmpty, isTrue);
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.text('اشتراک ویژهٔ شما فعال است'), findsOneWidget);
+    expect(find.text('تمدید، ۵۰۰,۰۰۰ تومان'), findsOneWidget);
+    await _shot(tester, 'premium_active');
+  });
+
+  test('renewing early adds the months to the current end', () {
+    final now = DateTime(2026, 12, 6, 10);
+    expect(premiumEndAfter(null, 6, now), DateTime(2027, 6, 6, 10));
+    expect(premiumEndAfter(now.subtract(const Duration(days: 3)), 1, now), DateTime(2027, 1, 6, 10));
+    final later = DateTime(2027, 1, 20, 8);
+    expect(premiumEndAfter(later, 1, now), DateTime(2027, 2, 20, 8));
+  });
+}

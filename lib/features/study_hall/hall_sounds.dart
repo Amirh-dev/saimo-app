@@ -43,6 +43,7 @@ const hallSounds = <HallSound>[
   HallSound('fireplace', 'شومینه', HallSoundGroup.places),
   HallSound('library', 'کتابخونه', HallSoundGroup.places),
   HallSound('cafe', 'کافه', HallSoundGroup.places),
+  HallSound('park', 'پارک', HallSoundGroup.places),
   HallSound('keyboard', 'تایپ کیبورد', HallSoundGroup.rhythm, defaultVolume: .45),
   HallSound('clock', 'تیک‌تاک ساعت', HallSoundGroup.rhythm, defaultVolume: .4),
 ];

@@ -506,72 +506,6 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
   void _snack(String title, String? sub, String action, VoidCallback onAction, {VoidCallback? onClosed}) =>
       showUndoBar(context, title: title, sub: sub, action: action, onAction: onAction, onClosed: onClosed);
 
-  /// Types a block can turn into while keeping what's written.
-  List<OwnBlockType> _convertible(OwnBlock b) {
-    const text = [OwnBlockType.p, OwnBlockType.h2, OwnBlockType.tip, OwnBlockType.warn, OwnBlockType.key, OwnBlockType.def];
-    const lists = [OwnBlockType.steps, OwnBlockType.ul, OwnBlockType.summary];
-    if (text.contains(b.type) || lists.contains(b.type)) return [...text, ...lists].where((t) => t != b.type).toList();
-    return const [];
-  }
-
-  void _convert(OwnBlock b, OwnBlockType to) {
-    final fromList = b.type.hasItems, toList = to.hasItems;
-    if (fromList && !toList) {
-      b.text = b.items.where((s) => s.trim().isNotEmpty).join('\n');
-      b.items = [];
-    } else if (!fromList && toList) {
-      final source = b.type == OwnBlockType.def && b.term.isNotEmpty ? '${b.term}: ${b.text}' : b.text;
-      b.items = source.split('\n').where((s) => s.trim().isNotEmpty).toList();
-      if (b.items.isEmpty) b.items = ['', ''];
-      b.text = '';
-    }
-    if (b.type == OwnBlockType.def && to != OwnBlockType.def && !toList && b.term.isNotEmpty) {
-      b.text = '**${b.term}** ${b.text}';
-      b.term = '';
-    }
-    setState(() {
-      b.type = to;
-      b.cards = rebuildCards(b, heading: _heading(b)).where((c) => formatByKey(to, c.format) != null).toList();
-    });
-    _changed();
-  }
-
-  Future<void> _chooseType(OwnBlock b) async {
-    final options = _convertible(b);
-    if (options.isEmpty) return;
-    final to = await showModalBottomSheet<OwnBlockType>(
-      context: context,
-      backgroundColor: AppColors.white,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
-      builder: (context) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const NText('بشه چی؟', size: 18, weight: 1000),
-              const NText('نوشته‌هات می‌مونن؛ فقط شکلش عوض میشه.', size: 12.5, weight: 600, color: AppColors.gray),
-              const SizedBox(height: 12),
-              Wrap(spacing: 8, runSpacing: 8, children: [
-                for (final t in options)
-                  GestureDetector(
-                    onTap: () => Navigator.of(context).pop(t),
-                    child: Container(
-                      height: 44,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(100)),
-                      child: Center(widthFactor: 1, child: NText(t.label, size: 14, weight: 800, maxLines: 1)),
-                    ),
-                  ),
-              ]),
-            ]),
-          ),
-        ),
-      ),
-    );
-    if (to != null) _convert(b, to);
-  }
-
   // ---------------------------------------------------------------- cards
 
   Future<void> _makeCards(OwnBlock b) async {
@@ -1350,13 +1284,8 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     }
     final field = _field;
     if (field != null) {
-      // Writing: formatting | type | close the keyboard. Cards are made
+      // Writing: formatting | close the keyboard. Cards are made
       // while reading; deleting lives in the block's own bar.
-      final b = _blocks.where((x) => x.id == _selected).firstOrNull;
-      const divider = Padding(
-        padding: EdgeInsetsDirectional.only(end: 6),
-        child: SizedBox(height: 24, child: VerticalDivider(width: 1, thickness: 1, color: Color(0xFFE4E4EC))),
-      );
       return [
         Positioned(
           left: 0,
@@ -1385,20 +1314,6 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
                         NText('فرمول', size: 12.5, weight: 800, maxLines: 1),
                       ]),
                     ),
-                    if (b != null && _convertible(b).isNotEmpty) divider,
-                    if (b != null && _convertible(b).isNotEmpty)
-                      _Tool(
-                        label: 'نوع بلاک',
-                        onTap: () {
-                          FocusScope.of(context).unfocus();
-                          _chooseType(b);
-                        },
-                        child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                          Icon(Icons.swap_horiz_rounded, size: 18, color: AppColors.black1),
-                          SizedBox(width: 4),
-                          NText('نوع', size: 12.5, weight: 800, maxLines: 1),
-                        ]),
-                      ),
                   ]),
                 ),
               ),
@@ -1430,7 +1345,6 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
               boxShadow: const [BoxShadow(color: Color(0x4D23232B), blurRadius: 26, offset: Offset(0, 12))],
             ),
             child: Row(children: [
-              _CtxButton(icon: const Icon(Icons.swap_horiz_rounded), label: 'نوع', onTap: _convertible(selected).isEmpty ? null : () => _chooseType(selected)),
               _CtxButton(icon: const Icon(Icons.copy_rounded), label: 'کپی', onTap: selected.isEmpty ? null : () => _copy(_plain(selected))),
               _CtxButton(icon: const Icon(Icons.add_rounded), label: 'بعدش', onTap: () => _addBlock(at: i + 1)),
               _CtxButton(
