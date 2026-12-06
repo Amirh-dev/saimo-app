@@ -42,6 +42,17 @@ class _Repo extends GraphQLRepository {
   @override
   Future<Map<String, dynamic>> rawRequest({required String query, Map<String, dynamic> variables = const {}, bool requiresAuth = true}) async {
     requests.add((query: query, variables: variables));
+    if (query.contains('previewPremiumDiscount')) {
+      final code = (variables['code'] as String).toUpperCase();
+      final planId = variables['planID'] as String;
+      final price = {'m1': 500000, 'm6': 2700000, 'm12': 4800000}[planId]!;
+      // NOWRUZ: 20% off, but not on the one-month plan.
+      final status = code != 'NOWRUZ' ? 'NOT_FOUND' : planId == 'm1' ? 'DURATION_NOT_ELIGIBLE' : 'VALID';
+      final off = status == 'VALID' ? price ~/ 5 : 0;
+      return {
+        'previewPremiumDiscount': {'status': status, 'code': code, 'listPrice': price, 'discountAmount': off, 'finalPrice': price - off, 'percentOff': 20},
+      };
+    }
     if (query.contains('purchasePremium')) {
       active = true;
       return {
@@ -179,6 +190,45 @@ void main() {
     expect(find.byKey(const ValueKey('premium-ended')), findsOneWidget);
     expect(find.textContaining('۱ آذر ۱۴۰۵ تمام شد'), findsOneWidget);
     await _shot(tester, 'premium_ended');
+  });
+
+  testWidgets('a discount code lowers the price and goes with the purchase', (tester) async {
+    final repo = await pumpScreen(tester);
+    await tester.tap(find.byKey(const ValueKey('premium-code-open')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('premium-code-field')), 'wrong');
+    await tester.tap(find.byKey(const ValueKey('premium-code-apply')));
+    await tester.pumpAndSettle();
+    expect(find.text('این کد تخفیف معتبر نیست.'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const ValueKey('premium-code-field')), 'nowruz');
+    await tester.tap(find.byKey(const ValueKey('premium-code-apply')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('premium-code-field')), findsNothing);
+    expect(find.text('پرداخت و فعال‌سازی، ۲,۱۶۰,۰۰۰ تومان'), findsOneWidget);
+    expect(find.byKey(const ValueKey('premium-code-applied')), findsOneWidget);
+    await _shot(tester, 'premium_code');
+
+    // The one-month plan does not take the code: it is dropped with the reason.
+    await tester.tap(find.text('۱ ماه'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('premium-code-applied')), findsNothing);
+    expect(find.text('پرداخت و فعال‌سازی، ۵۰۰,۰۰۰ تومان'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+
+    // Back on six months with the code again, then pay.
+    await tester.tap(find.text('۶ ماه'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('premium-code-open')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('premium-code-field')), 'NOWRUZ');
+    await tester.tap(find.byKey(const ValueKey('premium-code-apply')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('پرداخت و فعال‌سازی، ۲,۱۶۰,۰۰۰ تومان'));
+    await tester.pumpAndSettle();
+    final buy = repo.requests.lastWhere((r) => r.query.contains('purchasePremium'));
+    expect(buy.variables['code'], 'NOWRUZ');
+    expect(buy.variables['planID'], 'm6');
   });
 
   test('renewing early adds the months to the current end', () {

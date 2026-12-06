@@ -104,6 +104,11 @@ class _PremiumPlansScreenState extends State<PremiumPlansScreen> {
   String? _selectedId;
   bool _buying = false;
 
+  /// The discount code the student applied, and what it takes off the
+  /// selected plan (checked again when the plan changes).
+  String? _code;
+  PremiumDiscount? _discount;
+
   @override
   void initState() {
     super.initState();
@@ -162,8 +167,10 @@ class _PremiumPlansScreenState extends State<PremiumPlansScreen> {
       final key =
           '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(0x7fffffff)}';
       final renewal = _status?.active ?? false;
-      AppAnalytics.instance.premiumCheckoutBegan(months: plan.durationMonths, amountToman: plan.price, renewal: renewal);
-      final start = await _repo.purchase(plan.id, key);
+      final discount = _discount?.valid == true ? _discount : null;
+      AppAnalytics.instance.premiumCheckoutBegan(
+          months: plan.durationMonths, amountToman: discount?.finalPrice ?? plan.price, renewal: renewal);
+      final start = await _repo.purchase(plan.id, key, discountCode: discount?.code);
       if (start.succeeded) {
         tab?.close();
         _logPurchase(start, plan, renewal);
@@ -220,6 +227,13 @@ class _PremiumPlansScreenState extends State<PremiumPlansScreen> {
     } catch (error) {
       tab?.close();
       AppAnalytics.instance.premiumCheckoutEnded('error');
+      final rejected = premiumDiscountRejection(error);
+      if (rejected != null && mounted) {
+        // The code changed since it was applied: drop it and say why.
+        setState(() { _code = null; _discount = null; });
+        showReToast(context, premiumDiscountMessage(rejected), ReToastType.error);
+        return;
+      }
       if (mounted) {
         showReToast(
             context,
@@ -233,7 +247,51 @@ class _PremiumPlansScreenState extends State<PremiumPlansScreen> {
 
   void _logPurchase(PremiumPurchase purchase, PremiumPlan plan, bool renewal) =>
       AppAnalytics.instance.premiumPurchased(
-          transactionId: purchase.id, months: plan.durationMonths, amountToman: plan.price, renewal: renewal);
+          transactionId: purchase.id,
+          months: plan.durationMonths,
+          amountToman: _discount?.valid == true ? _discount!.finalPrice : plan.price,
+          renewal: renewal);
+
+  /// Checks [code] on the selected plan; returns why it cannot be used, or
+  /// null once it is applied.
+  Future<String?> _applyCode(String code) async {
+    final plan = _selected;
+    if (plan == null) return 'ابتدا یک دوره را انتخاب کنید.';
+    if (widget.preview) return 'این صفحه فقط پیش‌نمایش است.';
+    try {
+      final discount = await _repo.previewDiscount(plan.id, code.trim());
+      AppAnalytics.instance.discountChecked(discount.status);
+      if (!discount.valid) return premiumDiscountMessage(discount.status);
+      if (mounted) setState(() { _code = discount.code; _discount = discount; });
+      return null;
+    } catch (_) {
+      return 'بررسی کد تخفیف ناموفق بود. لطفاً دوباره امتحان کنید.';
+    }
+  }
+
+  void _selectPlan(String id) {
+    setState(() => _selectedId = id);
+    final code = _code;
+    if (code == null) return;
+    // Another plan: the same code may take off a different amount, or not fit.
+    setState(() => _discount = null);
+    _applyCode(code).then((why) {
+      if (why != null && mounted) {
+        setState(() => _code = null);
+        showReToast(context, why, ReToastType.info);
+      }
+    });
+  }
+
+  Future<void> _openCodeSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => _CodeSheet(onApply: _applyCode),
+    );
+  }
 
   Future<void> _bought(PremiumPurchase purchase) async {
     await _load();
@@ -275,8 +333,12 @@ class _PremiumPlansScreenState extends State<PremiumPlansScreen> {
                 active: status.active,
                 until: status.until,
                 buying: _buying,
-                onSelect: (id) => setState(() => _selectedId = id),
+                discount: _discount?.valid == true ? _discount : null,
+                checkingCode: _code != null && _discount == null,
+                onSelect: _selectPlan,
                 onBuy: _buy,
+                onCode: widget.preview ? null : _openCodeSheet,
+                onClearCode: () => setState(() { _code = null; _discount = null; }),
               )
             : null,
       ),
@@ -1074,8 +1136,18 @@ class _QuickBuyBar extends StatelessWidget {
     required this.buying,
     required this.onSelect,
     required this.onBuy,
+    this.discount,
+    this.checkingCode = false,
+    this.onCode,
+    this.onClearCode,
   });
 
+  final PremiumDiscount? discount;
+  final bool checkingCode;
+
+  /// Null hides «کد تخفیف دارید؟» (the preview).
+  final VoidCallback? onCode;
+  final VoidCallback? onClearCode;
   final List<PremiumPlan> plans;
   final String? selectedId;
   final bool active;
@@ -1137,7 +1209,7 @@ class _QuickBuyBar extends StatelessWidget {
                     : ReText(
                         selected == null
                             ? 'یک دوره را انتخاب کنید'
-                            : '${active ? 'تمدید' : 'پرداخت و فعال‌سازی'}، ${formatToman(selected.price)} تومان',
+                            : '${active ? 'تمدید' : 'پرداخت و فعال‌سازی'}، ${formatToman(discount?.finalPrice ?? selected.price)} تومان',
                         fontSize: 15,
                         fontWeight: FontWeight.w900,
                         color: Colors.white),
@@ -1152,11 +1224,129 @@ class _QuickBuyBar extends StatelessWidget {
                   color: _muted,
                   textAlign: TextAlign.center),
             ],
+            if (discount != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  ReText('${formatToman(discount!.discountAmount)} تومان تخفیف با کد ⁦${discount!.code}⁩',
+                      key: const ValueKey('premium-code-applied'),
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: const Color(0xFF0F8A4B)),
+                  const SizedBox(width: 8),
+                  GestureDetector(
+                    onTap: onClearCode,
+                    child: const ReText('حذف', fontSize: 11.5, fontWeight: FontWeight.w800, color: _muted),
+                  ),
+                ]),
+              )
+            else if (checkingCode)
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: ReText('در حال بررسی کد تخفیف…', fontSize: 11.5, color: _muted, textAlign: TextAlign.center),
+              )
+            else if (onCode != null)
+              GestureDetector(
+                key: const ValueKey('premium-code-open'),
+                onTap: onCode,
+                child: const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: ReText('کد تخفیف دارید؟',
+                      fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.primary, textAlign: TextAlign.center),
+                ),
+              ),
           ]),
         ),
       ),
     );
   }
+}
+
+/// Typing a discount code; stays open with the reason when it cannot be used.
+class _CodeSheet extends StatefulWidget {
+  const _CodeSheet({required this.onApply});
+  final Future<String?> Function(String code) onApply;
+
+  @override
+  State<_CodeSheet> createState() => _CodeSheetState();
+}
+
+class _CodeSheetState extends State<_CodeSheet> {
+  final _field = TextEditingController();
+  String? _error;
+  bool _checking = false;
+
+  @override
+  void dispose() {
+    _field.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_field.text.trim().isEmpty || _checking) return;
+    setState(() { _checking = true; _error = null; });
+    final why = await widget.onApply(_field.text);
+    if (!mounted) return;
+    if (why == null) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() { _checking = false; _error = why; });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(20, 18, 20, 16 + MediaQuery.viewInsetsOf(context).bottom),
+          child: SafeArea(
+            top: false,
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const ReText('کد تخفیف', fontSize: 16, fontWeight: FontWeight.w900, color: _ink),
+              const SizedBox(height: 12),
+              TextField(
+                key: const ValueKey('premium-code-field'),
+                controller: _field,
+                autofocus: true,
+                textDirection: TextDirection.ltr,
+                textAlign: TextAlign.center,
+                textCapitalization: TextCapitalization.characters,
+                onSubmitted: (_) => _submit(),
+                decoration: InputDecoration(
+                  hintText: 'کد را اینجا بنویسید',
+                  filled: true,
+                  fillColor: const Color(0xFFF4F5F8),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                ReText(_error!,
+                    key: const ValueKey('premium-code-error'),
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: const Color(0xFFD14343),
+                    overflow: TextOverflow.visible),
+              ],
+              const SizedBox(height: 14),
+              SizedBox(
+                height: 50,
+                child: FilledButton(
+                  key: const ValueKey('premium-code-apply'),
+                  onPressed: _checking ? null : _submit,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  child: _checking
+                      ? const ReDotsLoader(dotRadius: 4)
+                      : const ReText('اعمال کد', fontSize: 15, fontWeight: FontWeight.w900, color: Colors.white),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      );
 }
 
 class _PlanChip extends StatelessWidget {

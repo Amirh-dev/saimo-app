@@ -109,6 +109,61 @@ class PremiumPurchase {
       );
 }
 
+/// What a discount code takes off a plan (the server's
+/// CounselingDiscountPreview).
+class PremiumDiscount {
+  const PremiumDiscount({
+    required this.status,
+    required this.code,
+    required this.listPrice,
+    required this.discountAmount,
+    required this.finalPrice,
+    this.percentOff,
+  });
+
+  /// VALID, NOT_FOUND, INACTIVE, NOT_STARTED, EXPIRED, USAGE_LIMIT_REACHED,
+  /// ALREADY_USED, PLAN_NOT_ELIGIBLE or DURATION_NOT_ELIGIBLE.
+  final String status;
+  final String code;
+  final int listPrice;
+  final int discountAmount;
+  final int finalPrice;
+  final int? percentOff;
+
+  bool get valid => status == 'VALID';
+
+  factory PremiumDiscount.fromJson(Map<String, dynamic> json) => PremiumDiscount(
+        status: json['status'] as String? ?? 'NOT_FOUND',
+        code: json['code'] as String? ?? '',
+        listPrice: (json['listPrice'] as num?)?.toInt() ?? 0,
+        discountAmount: (json['discountAmount'] as num?)?.toInt() ?? 0,
+        finalPrice: (json['finalPrice'] as num?)?.toInt() ?? 0,
+        percentOff: (json['percentOff'] as num?)?.toInt(),
+      );
+}
+
+/// Why a code cannot be used on premium, by its status.
+String premiumDiscountMessage(String status) => switch (status) {
+      'INACTIVE' => 'این کد تخفیف دیگر فعال نیست.',
+      'NOT_STARTED' => 'زمان استفاده از این کد هنوز نرسیده است.',
+      'EXPIRED' => 'مهلت استفاده از این کد تمام شده است.',
+      'USAGE_LIMIT_REACHED' => 'ظرفیت این کد تخفیف پر شده است.',
+      'ALREADY_USED' => 'شما قبلاً از این کد استفاده کرده‌اید.',
+      'PLAN_NOT_ELIGIBLE' => 'این کد برای اشتراک ویژه قابل استفاده نیست.',
+      'DURATION_NOT_ELIGIBLE' => 'این کد برای این دوره قابل استفاده نیست. دورهٔ دیگری را امتحان کنید.',
+      _ => 'این کد تخفیف معتبر نیست.',
+    };
+
+/// The status inside a purchase the server refused for its code
+/// ("discount code is not applicable: EXPIRED"), or null.
+String? premiumDiscountRejection(Object error) {
+  const prefix = 'discount code is not applicable: ';
+  final text = error.toString();
+  final i = text.toLowerCase().indexOf(prefix);
+  if (i < 0) return null;
+  return RegExp(r'^[A-Z_]+').firstMatch(text.substring(i + prefix.length))?.group(0) ?? '';
+}
+
 class PremiumRepository {
   PremiumRepository(this._graphql);
 
@@ -128,14 +183,31 @@ class PremiumRepository {
         data['premiumStatus'] as Map<String, dynamic>? ?? const {});
   }
 
-  Future<PremiumPurchase> purchase(String planId, String idempotencyKey) async {
+  /// [discountCode] is sent only when set, so a purchase without one works
+  /// on a server from before premium codes.
+  Future<PremiumPurchase> purchase(String planId, String idempotencyKey,
+      {String? discountCode}) async {
+    final withCode = discountCode != null && discountCode.isNotEmpty;
     final data = await _graphql.rawRequest(
-      query: r'mutation PurchasePremium($planID: ID!, $key: String!) { '
-          'purchasePremium(planID: \$planID, idempotencyKey: \$key) { $_purchaseFields } }',
-      variables: {'planID': planId, 'key': idempotencyKey},
+      query: withCode
+          ? r'mutation PurchasePremium($planID: ID!, $key: String!, $code: String) { '
+              'purchasePremium(planID: \$planID, idempotencyKey: \$key, discountCode: \$code) { $_purchaseFields } }'
+          : r'mutation PurchasePremium($planID: ID!, $key: String!) { '
+              'purchasePremium(planID: \$planID, idempotencyKey: \$key) { $_purchaseFields } }',
+      variables: {'planID': planId, 'key': idempotencyKey, if (withCode) 'code': discountCode},
     );
     return PremiumPurchase.fromJson(
         data['purchasePremium'] as Map<String, dynamic>);
+  }
+
+  Future<PremiumDiscount> previewDiscount(String planId, String code) async {
+    final data = await _graphql.rawRequest(
+      query: r'query PreviewPremiumDiscount($planID: ID!, $code: String!) { '
+          r'previewPremiumDiscount(planID: $planID, code: $code) { status code listPrice discountAmount finalPrice percentOff } }',
+      variables: {'planID': planId, 'code': code},
+    );
+    return PremiumDiscount.fromJson(
+        data['previewPremiumDiscount'] as Map<String, dynamic>);
   }
 
   /// Asks the server, which checks with the bank while the purchase is pending.
