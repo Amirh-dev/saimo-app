@@ -27,33 +27,66 @@ const _muted = Color(0xFF6B6F80);
 const _gold = Color(0xFFF0C040);
 const _goldInk = Color(0xFF4A3200);
 
+/// Build with --dart-define=PREMIUM_PREVIEW=true to see the page with sample
+/// plans when the server has premium off (or predates it). Paying is blocked.
+const bool kPremiumPreview = bool.fromEnvironment('PREMIUM_PREVIEW');
+
+bool _opening = false;
+
 /// Opens the premium page when the admin has switched premium on; otherwise
 /// (or on a server from before paid premium) the old "free for now" sheet.
 Future<void> openPremium(BuildContext context) async {
-  final repo = PremiumRepository(context.read<GraphQLRepository>());
-  PremiumStatus? status;
+  if (_opening) return;
+  _opening = true;
   try {
-    status = await repo.status();
-  } catch (_) {
-    status = null;
+    final repo = PremiumRepository(context.read<GraphQLRepository>());
+    PremiumStatus? status;
+    try {
+      status = await repo.status().timeout(const Duration(seconds: 10));
+    } catch (_) {
+      status = null;
+    }
+    if (!context.mounted) return;
+    var preview = false;
+    if (kPremiumPreview && (status == null || !status.enabled)) {
+      status = previewPremiumStatus;
+      preview = true;
+    }
+    if (status == null || !status.enabled) {
+      showFreePremiumMessage(context);
+      return;
+    }
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => PremiumPlansScreen(
+          repository: repo, initial: status, preview: preview),
+    ));
+  } finally {
+    _opening = false;
   }
-  if (!context.mounted) return;
-  if (status == null || !status.enabled) {
-    showFreePremiumMessage(context);
-    return;
-  }
-  await Navigator.of(context).push(MaterialPageRoute<void>(
-    builder: (_) => PremiumPlansScreen(repository: repo, initial: status),
-  ));
 }
+
+/// Sample plans for [kPremiumPreview]; real prices come from the admin panel.
+const previewPremiumStatus = PremiumStatus(
+  enabled: true,
+  active: false,
+  plans: [
+    PremiumPlan(id: 'preview-1', durationMonths: 1, basePrice: 500000, price: 500000, discountPercent: 0, monthlyPrice: 500000, isDefault: false),
+    PremiumPlan(id: 'preview-6', durationMonths: 6, basePrice: 3000000, price: 2700000, discountPercent: 10, monthlyPrice: 450000, isDefault: true, badge: 'محبوب‌ترین'),
+    PremiumPlan(id: 'preview-12', durationMonths: 12, basePrice: 6000000, price: 4800000, discountPercent: 20, monthlyPrice: 400000, isDefault: false, badge: 'به‌صرفه‌ترین'),
+  ],
+);
 
 /// The premium sales page. Starts with what premium gives, keeps a quick-buy
 /// bar at the bottom, and takes plans and prices from the admin panel.
 class PremiumPlansScreen extends StatefulWidget {
-  const PremiumPlansScreen({super.key, this.repository, this.initial});
+  const PremiumPlansScreen(
+      {super.key, this.repository, this.initial, this.preview = false});
 
   final PremiumRepository? repository;
   final PremiumStatus? initial;
+
+  /// Sample plans only: nothing is loaded or bought.
+  final bool preview;
 
   @override
   State<PremiumPlansScreen> createState() => _PremiumPlansScreenState();
@@ -91,6 +124,7 @@ class _PremiumPlansScreenState extends State<PremiumPlansScreen> {
   }
 
   Future<void> _load() async {
+    if (widget.preview) return;
     setState(() => _error = null);
     try {
       final status = await _repo.status();
@@ -111,6 +145,11 @@ class _PremiumPlansScreenState extends State<PremiumPlansScreen> {
   Future<void> _buy() async {
     final plan = _selected;
     if (plan == null || _buying) return;
+    if (widget.preview) {
+      showReToast(context, 'این صفحه فقط پیش‌نمایش است و پرداخت در آن فعال نیست.',
+          ReToastType.info);
+      return;
+    }
     setState(() => _buying = true);
     // Web: open the tab inside the tap, or the browser blocks it.
     PaymentTab? tab;

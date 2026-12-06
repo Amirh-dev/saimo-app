@@ -140,6 +140,22 @@ void main() {
     await _shot(tester, 'premium_active');
   });
 
+  testWidgets('the preview shows sample plans and never pays', (tester) async {
+    final repo = (await tester.runAsync(() async {
+      SharedPreferences.setMockInitialValues({});
+      return _Repo(await TokenStorage.create());
+    }))!;
+    await tester.pumpWidget(MaterialApp(
+      home: PremiumPlansScreen(
+          repository: PremiumRepository(repo), initial: previewPremiumStatus, preview: true),
+    ));
+    await tester.pump();
+    await tester.tap(find.text('پرداخت و فعال‌سازی، ۲,۷۰۰,۰۰۰ تومان'));
+    await tester.pump();
+    expect(repo.requests, isEmpty);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   test('renewing early adds the months to the current end', () {
     final now = DateTime(2026, 12, 6, 10);
     expect(premiumEndAfter(null, 6, now), DateTime(2027, 6, 6, 10));
