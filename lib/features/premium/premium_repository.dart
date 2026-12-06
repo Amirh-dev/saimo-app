@@ -50,6 +50,7 @@ class PremiumStatus {
     required this.active,
     required this.plans,
     this.until,
+    this.endedAt,
   });
 
   /// The admin's rollout switch; the page is hidden while it is off.
@@ -58,6 +59,9 @@ class PremiumStatus {
 
   /// End of the paid period; null for an admin grant with no end.
   final DateTime? until;
+
+  /// End of a paid period that is over, while not active.
+  final DateTime? endedAt;
   final List<PremiumPlan> plans;
 
   factory PremiumStatus.fromJson(Map<String, dynamic> json) => PremiumStatus(
@@ -65,6 +69,9 @@ class PremiumStatus {
         active: json['active'] == true,
         until: json['until'] is String
             ? DateTime.tryParse(json['until'] as String)?.toLocal()
+            : null,
+        endedAt: json['endedAt'] is String
+            ? DateTime.tryParse(json['endedAt'] as String)?.toLocal()
             : null,
         plans: [
           for (final p in (json['plans'] as List? ?? const []))
@@ -115,7 +122,7 @@ class PremiumRepository {
   Future<PremiumStatus> status() async {
     final data = await _graphql.rawRequest(
       query:
-          'query PremiumStatus { premiumStatus { enabled active until plans { $_planFields } } }',
+          'query PremiumStatus { premiumStatus { enabled active until endedAt plans { $_planFields } } }',
     );
     return PremiumStatus.fromJson(
         data['premiumStatus'] as Map<String, dynamic>? ?? const {});

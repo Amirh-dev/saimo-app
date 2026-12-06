@@ -81,6 +81,12 @@ void main() {
       );
     });
 
+    test('premium ending or ended opens the premium page', () {
+      for (final kind in [kReminderPremiumEnding, kReminderPremiumEnded]) {
+        expect(pushDestination({'type': kPushTypeConsistencyAtRisk, 'kind': kind}), PushDestination.premium);
+      }
+    });
+
     test('an unknown type opens home, not the chat', () {
       expect(pushDestination({'type': 'SOMETHING_NEW'}), PushDestination.home);
     });

@@ -124,6 +124,15 @@ void main() {
     await store.save(mine);
     await store.syncWith(HallAvatar.fallback.copyWith(mochi: const HallMochi()), (_) async {});
     expect(store.avatar.look.skin, 'none');
+
+    // Renewed: the server serves the skin again and the phone wears it.
+    await store.syncWith(HallAvatar.fallback.copyWith(mochi: const HallMochi().wear(HallSlot.skin, 'wizard')), (_) async {});
+    expect(store.avatar.look.skin, 'wizard');
+
+    // A free look that differs is the phone's own business, not the server's.
+    await store.save(HallAvatar.fallback.copyWith(mochi: const HallMochi(hair: 'quiff')));
+    await store.syncWith(HallAvatar.fallback.copyWith(mochi: const HallMochi()), (_) async {});
+    expect(store.avatar.look.hair, 'quiff');
     store.reset();
   });
 }

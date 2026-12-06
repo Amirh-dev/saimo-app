@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:persian_datetime_picker/persian_datetime_picker.dart';
 import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
 import 'package:simo_learn/presentation/widgets/desktop_frame.dart';
+import 'package:simo_learn/presentation/screens/premium/index.dart' show openPremium;
 import 'package:simo_learn/presentation/screens/study_hall/study_desk_screen.dart';
 import 'package:simo_learn/presentation/screens/study_hall/aquarium_screen.dart';
 import 'package:simo_learn/features/study_hall/study_hall_api.dart';
@@ -491,6 +492,9 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
               ),
             ),
           );
+        case PushDestination.premium:
+          AppTabsShell.select(navigator.context, AppTabsShell.home);
+          unawaited(openPremium(navigator.context));
         case PushDestination.tasks:
           AppTabsShell.select(navigator.context, AppTabsShell.tasks);
         case PushDestination.taskAlarm:

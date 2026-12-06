@@ -310,7 +310,9 @@ class HallMochi {
           for (final f in face) ...[if (hallFaceGroupOf(f) case final g?) g.id, f],
         }.toList(),
         'hat': hat, 'wrist': wrist, 'hairColor': hairColor,
-        if (skin != 'none') 'skin': skin,
+        // Always sent, so taking a skin off reaches the server (which keeps
+        // keys a build leaves out); servers before skins ignore it.
+        'skin': skin,
       };
 
   /// Unknown items (from a newer app) fall back to the defaults.

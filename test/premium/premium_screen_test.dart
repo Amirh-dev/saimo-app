@@ -36,6 +36,7 @@ class _Repo extends GraphQLRepository {
         );
 
   bool active;
+  DateTime? endedAt;
   final requests = <({String query, Map<String, dynamic> variables})>[];
 
   @override
@@ -52,6 +53,7 @@ class _Repo extends GraphQLRepository {
         'enabled': true,
         'active': active,
         'until': active ? DateTime.now().add(const Duration(days: 40)).toUtc().toIso8601String() : null,
+        'endedAt': active || endedAt == null ? null : endedAt!.toUtc().toIso8601String(),
         'plans': [
           _plan('m1', 1, 500000, 500000),
           _plan('m6', 6, 3000000, 2700000, badge: 'محبوب‌ترین', isDefault: true),
@@ -158,6 +160,25 @@ void main() {
     await tester.pump();
     expect(repo.requests, isEmpty);
     await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('after the end the page says so and offers renewal', (tester) async {
+    tester.view.physicalSize = const Size(390, 844) * 2;
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final repo = (await tester.runAsync(() async {
+      SharedPreferences.setMockInitialValues({});
+      return _Repo(await TokenStorage.create())..endedAt = DateTime(2026, 11, 22, 12);
+    }))!;
+    await tester.pumpWidget(RepaintBoundary(
+      key: const Key('shot'),
+      child: MaterialApp(home: PremiumPlansScreen(repository: PremiumRepository(repo))),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byKey(const ValueKey('premium-ended')), findsOneWidget);
+    expect(find.textContaining('۱ آذر ۱۴۰۵ تمام شد'), findsOneWidget);
+    await _shot(tester, 'premium_ended');
   });
 
   test('renewing early adds the months to the current end', () {

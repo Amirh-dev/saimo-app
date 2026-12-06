@@ -216,7 +216,8 @@ void main() {
     test('the skin survives the JSON and old looks have none', () {
       final look = const HallMochi(hair: 'curly').wear(HallSlot.skin, 'samurai_f');
       expect(HallMochi.fromJson(jsonDecode(jsonEncode(look.toJson())) as Map<String, dynamic>), look);
-      expect(const HallMochi().toJson().containsKey('skin'), isFalse);
+      // Sent even when none, so taking a skin off reaches the server.
+      expect(const HallMochi().toJson()['skin'], 'none');
       expect(HallMochi.fromJson({'hair': 'curly'}).skin, 'none');
       expect(HallMochi.fromJson({'skin': 'no-such-skin'}).skin, 'none');
     });

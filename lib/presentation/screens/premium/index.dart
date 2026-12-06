@@ -279,6 +279,9 @@ class _PremiumPlansScreenState extends State<PremiumPlansScreen> {
           if (status.active) ...[
             _ActiveCard(until: status.until),
             const SizedBox(height: 18),
+          ] else if (status.endedAt != null) ...[
+            _EndedCard(endedAt: status.endedAt!),
+            const SizedBox(height: 18),
           ],
           const _Heading('با اشتراک ویژه چه چیزهایی به دست می‌آورید؟'),
           const SizedBox(height: 12),
@@ -972,6 +975,49 @@ class _ActiveCard extends StatelessWidget {
             const ReText('روز مانده',
                 fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xCCFFFFFF)),
           ]),
+      ]),
+    );
+  }
+}
+
+/// «اشتراک شما تمام شد»: a paid period is over; the page below renews it.
+class _EndedCard extends StatelessWidget {
+  const _EndedCard({required this.endedAt});
+  final DateTime endedAt;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('premium-ended'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF4E5),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: const Color(0xFFF5C98A)),
+      ),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(color: const Color(0xFFFFE2B8), borderRadius: BorderRadius.circular(14)),
+          child: const Icon(Icons.hourglass_bottom_rounded, color: Color(0xFFB7791F)),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            ReText('اشتراک ویژهٔ شما ${jalaliDate(endedAt)} تمام شد',
+                fontSize: 15, fontWeight: FontWeight.w900, color: _ink, textAlign: TextAlign.right),
+            const SizedBox(height: 4),
+            const ReText(
+                'اسکین‌های ویژهٔ موچی و گزارش هفتگی فعلاً بسته شده‌اند. با تمدید اشتراک، دوباره به همهٔ آن‌ها دسترسی خواهید داشت.',
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: _muted,
+                lineHeight: 1.8,
+                overflow: TextOverflow.visible,
+                textAlign: TextAlign.right),
+          ]),
+        ),
       ]),
     );
   }
