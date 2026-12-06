@@ -134,7 +134,11 @@ void main() {
     final buy = repo.requests.firstWhere((r) => r.query.contains('purchasePremium'));
     expect(buy.variables['planID'], 'm1');
     expect((buy.variables['key'] as String).isNotEmpty, isTrue);
-    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    // The welcome screen comes first; closing it shows the page as active.
+    expect(find.text('اشتراک ویژهٔ شما فعال شد'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('welcome-done')));
+    await tester.pumpAndSettle();
     expect(find.text('اشتراک ویژهٔ شما فعال است'), findsOneWidget);
     expect(find.text('تمدید، ۵۰۰,۰۰۰ تومان'), findsOneWidget);
     await _shot(tester, 'premium_active');

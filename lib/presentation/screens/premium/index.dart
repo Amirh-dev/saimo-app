@@ -11,6 +11,7 @@ import 'package:simo_learn/presentation/screens/consultants/payment_tab_screen.d
 import 'package:simo_learn/presentation/screens/consultants/payment_webview_screen.dart';
 import 'package:simo_learn/presentation/screens/consultants/plans_sheet.dart'
     show durationAdjective, durationLabel, formatToman;
+import 'package:simo_learn/presentation/screens/premium/premium_welcome_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart'
     show errorText;
 import 'package:simo_learn/presentation/widgets/modal.dart'
@@ -220,14 +221,9 @@ class _PremiumPlansScreenState extends State<PremiumPlansScreen> {
   }
 
   Future<void> _bought(PremiumPurchase purchase) async {
-    final until = purchase.premiumUntil;
-    showReToast(
-        context,
-        until == null
-            ? 'اشتراک ویژهٔ شما فعال شد.'
-            : 'اشتراک ویژهٔ شما تا ${jalaliDate(until)} فعال شد.',
-        ReToastType.success);
     await _load();
+    if (!mounted) return;
+    await PremiumWelcomeScreen.show(context, until: purchase.premiumUntil);
   }
 
   @override
