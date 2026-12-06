@@ -14,6 +14,7 @@ import 'package:simo_learn/features/premium/image_pdf.dart';
 import 'package:simo_learn/features/premium/weekly_report.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar_store.dart';
 import 'package:simo_learn/presentation/screens/premium/index.dart' show openPremium;
+import 'package:simo_learn/presentation/screens/premium/sample_report.dart';
 import 'package:simo_learn/presentation/screens/premium/weekly_report_sheet.dart';
 import 'package:simo_learn/presentation/widgets/re_dots_loader.dart';
 import 'package:simo_learn/presentation/widgets/re_text.dart';
@@ -249,7 +250,7 @@ class _Locked extends StatelessWidget {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(12),
-              child: Image.asset('assets/images/premium/report_sample.jpg', width: 170),
+              child: Image.asset(sampleReportAsset, width: 170),
             ),
             const SizedBox(height: 16),
             const ReText('گزارش هفتگی مخصوص اشتراک ویژه است', fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.black1, textAlign: TextAlign.center),
@@ -270,6 +271,13 @@ class _Locked extends StatelessWidget {
                 style: FilledButton.styleFrom(backgroundColor: AppColors.primary, shape: const StadiumBorder()),
                 child: const ReText('دیدن اشتراک ویژه', fontSize: 14, fontWeight: FontWeight.w900, color: Colors.white),
               ),
+            ),
+            const SizedBox(height: 6),
+            TextButton.icon(
+              key: const ValueKey('report-sample-pdf'),
+              onPressed: () => shareSampleReport(context),
+              icon: const Icon(Icons.download_rounded, size: 18, color: AppColors.primary),
+              label: const ReText(sampleReportLabel, fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.primary),
             ),
           ]),
         ),

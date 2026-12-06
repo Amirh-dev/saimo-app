@@ -5,6 +5,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:simo_learn/features/premium/premium_repository.dart';
+import 'package:simo_learn/features/premium/premium_state.dart';
 import 'package:simo_learn/app/app.dart';
 import 'package:simo_learn/data/activity/app_activity_reporter.dart';
 import 'package:simo_learn/data/analytics/app_analytics.dart';
@@ -127,6 +129,9 @@ Future<void> main() async {
   // Android and iOS: block versions older than the server requires.
   StoreUpdateCheck.instance = createStoreUpdateCheck(graphQLRepository);
   unawaited(StoreUpdateCheck.instance?.start());
+  // Premium switch and the user's premium, known before any screen opens
+  // (the wardrobe's «ویژه» skins showed late).
+  unawaited(PremiumState.instance.start(PremiumRepository(graphQLRepository).status));
   // Web only: the home's offer to add the app to the home screen.
   unawaited(HomeScreenInstall.instance.start());
 

@@ -189,6 +189,12 @@ void main() {
       await pump(tester, _FakeRepo((_) async => throw Exception('گزارش هفتگی مخصوص اشتراک ویژه است.')));
       expect(find.text('دیدن اشتراک ویژه'), findsOneWidget);
       expect(find.byKey(const ValueKey('report-pdf')), findsNothing);
+      // A sample PDF instead; this test device can't share files, so it says so.
+      await tester.tap(find.byKey(const ValueKey('report-sample-pdf')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await tester.pump();
+      expect(find.text('دریافت فایل روی این دستگاه ممکن نیست.'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
       await _shot(tester, 'weekly_report_locked');
     });
 

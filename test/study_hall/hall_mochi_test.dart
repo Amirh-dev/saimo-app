@@ -60,6 +60,14 @@ void main() {
     expect(RegExp(r'#[0-9A-Fa-f]{6}').allMatches(sil).map((m) => m[0]).toSet(), {'#8A6432'});
   });
 
+  test('skin pairs are «۱» and «۲», never named by gender', () {
+    final names = [for (final i in hallWardrobe[HallSlot.skin]!) i.name];
+    for (final n in names) {
+      expect(n, isNot(matches(RegExp(r'دختر|پسر|\(زن\)|\(مرد\)|بانو|ملکه'))));
+    }
+    expect(names, containsAll(['جادوآموز ۱', 'جادوآموز ۲', 'خردمند ۱', 'خردمند ۲', 'پادشاه ۱', 'پادشاه ۲']));
+  });
+
   test('the first batch is the backend copy and keeps the 70-hour jobs', () {
     expect(hallCatalog.version, 'bundled');
     expect([for (final s in HallSlot.values) hallWardrobe[s]!.length], [18, 21, 17, 15, 13, 16, 51]);

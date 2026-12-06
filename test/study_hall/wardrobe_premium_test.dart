@@ -66,6 +66,14 @@ void main() {
     expect(find.byKey(const ValueKey('wardrobe-tab-skin')), findsNothing);
   });
 
+  testWidgets('the «ویژه» tab comes first while premium is on sale', (tester) async {
+    await pump(tester, _status());
+    final skin = tester.getCenter(find.byKey(const ValueKey('wardrobe-tab-skin')));
+    final hair = tester.getCenter(find.byKey(const ValueKey('wardrobe-tab-hair')));
+    // Right to left: first is rightmost.
+    expect(skin.dx, greaterThan(hair.dx));
+  });
+
   testWidgets('a skin is tried on free, and saving it needs premium', (tester) async {
     await pump(tester, _status());
     await tester.ensureVisible(find.byKey(const ValueKey('wardrobe-tab-skin')));

@@ -14,6 +14,7 @@ import 'package:simo_learn/presentation/screens/consultants/payment_webview_scre
 import 'package:simo_learn/presentation/screens/consultants/plans_sheet.dart'
     show durationAdjective, durationLabel, formatToman;
 import 'package:simo_learn/presentation/screens/premium/premium_welcome_screen.dart';
+import 'package:simo_learn/presentation/screens/premium/sample_report.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart'
     show errorText;
 import 'package:simo_learn/presentation/widgets/modal.dart'
@@ -584,7 +585,7 @@ class _SkinsBenefit extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           const _Body(
-              'جادوآموز، سامورایی، پادشاه، فضانورد و شخصیت‌های دیگر، هر کدام با نسخهٔ دختر و پسر. اسکین‌های تازه هم به‌مرور اضافه می‌شوند.'),
+              'جادوآموز، سامورایی، پادشاه، فضانورد و شخصیت‌های دیگر، هر کدام در دو نسخه. اسکین‌های تازه هم به‌مرور اضافه می‌شوند.'),
           const SizedBox(height: 12),
           SizedBox(
             height: 92,
@@ -637,7 +638,7 @@ class _LegendBenefit extends StatelessWidget {
 class _ReportBenefit extends StatelessWidget {
   const _ReportBenefit();
 
-  static const _sample = 'assets/images/premium/report_sample.jpg';
+  static const _sample = sampleReportAsset;
 
   void _open(BuildContext context) {
     Navigator.of(context).push(MaterialPageRoute<void>(
@@ -655,6 +656,22 @@ class _ReportBenefit extends StatelessWidget {
         body: InteractiveViewer(
           maxScale: 5,
           child: Center(child: Image.asset(_sample)),
+        ),
+        bottomNavigationBar: SafeArea(
+          minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: Builder(
+            builder: (context) => FilledButton.icon(
+              key: const ValueKey('premium-sample-pdf-viewer'),
+              onPressed: () => shareSampleReport(context),
+              icon: const Icon(SolarIconsOutline.download, size: 20),
+              label: const ReText(sampleReportLabel, fontSize: 14, fontWeight: FontWeight.w800, color: Colors.white),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                minimumSize: const Size.fromHeight(48),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+            ),
+          ),
         ),
       ),
     ));
@@ -708,16 +725,29 @@ class _ReportBenefit extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          _OutlineButton(
-              label: 'دیدن نمونهٔ گزارش', onTap: () => _open(context)),
+          Row(children: [
+            Expanded(
+              child: _OutlineButton(
+                  label: 'دیدن نمونهٔ گزارش', onTap: () => _open(context)),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _OutlineButton(
+                  key: const ValueKey('premium-sample-pdf'),
+                  label: sampleReportLabel,
+                  icon: SolarIconsOutline.download,
+                  onTap: () => shareSampleReport(context)),
+            ),
+          ]),
         ]),
       );
 }
 
 class _OutlineButton extends StatelessWidget {
-  const _OutlineButton({required this.label, required this.onTap});
+  const _OutlineButton({super.key, required this.label, required this.onTap, this.icon});
   final String label;
   final VoidCallback onTap;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) => Material(
@@ -732,8 +762,16 @@ class _OutlineButton extends StatelessWidget {
               borderRadius: BorderRadius.circular(14),
               border: Border.all(color: const Color(0xFFE2E3EA), width: 1.5),
             ),
-            child: ReText(label,
-                fontSize: 13.5, fontWeight: FontWeight.w800, color: _ink),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (icon != null) ...[
+                Icon(icon, size: 17, color: AppColors.primary),
+                const SizedBox(width: 5),
+              ],
+              Flexible(
+                child: ReText(label,
+                    fontSize: 13.5, fontWeight: FontWeight.w800, color: _ink, maxLines: 1),
+              ),
+            ]),
           ),
         ),
       );
@@ -1228,7 +1266,7 @@ class _QuickBuyBar extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  ReText('${formatToman(discount!.discountAmount)} تومان تخفیف با کد ⁦${discount!.code}⁩',
+                  ReText('${formatToman(discount!.discountAmount)} تومان تخفیف با کد \u2066${discount!.code}\u2069',
                       key: const ValueKey('premium-code-applied'),
                       fontSize: 11.5,
                       fontWeight: FontWeight.w800,

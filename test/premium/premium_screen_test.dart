@@ -118,6 +118,8 @@ void main() {
     expect(find.text('با اشتراک ویژه چه چیزهایی به دست می‌آورید؟'), findsOneWidget);
     expect(find.textContaining('اگر اشتراک تمام'), findsNothing);
     expect(find.textContaining('اگر اشتراکم تمام'), findsNothing);
+    // The weekly report can be seen and its sample PDF downloaded.
+    expect(find.byKey(const ValueKey('premium-sample-pdf')), findsOneWidget);
     // The default plan is picked and its price is on the button.
     expect(find.text('پرداخت و فعال‌سازی، ۲,۷۰۰,۰۰۰ تومان'), findsOneWidget);
     await _shot(tester, 'premium_top');

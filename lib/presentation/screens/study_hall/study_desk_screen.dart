@@ -282,7 +282,7 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
     _shownFloor = floor;
     if (before == null || floor <= before) return;
     final f = hall.floors[floor];
-    _showBanner(f.isRoof ? 'رسیدی پشت‌بوم!' : 'رفتی ${hallFloorName(f)}!', 'امروز ${hallClock(_today)} خوندی');
+    _showBanner(hallClimbText(f), 'امروز ${hallClock(_today)} خوندی');
   }
 
   void _showBanner(String title, String sub) {
@@ -1032,7 +1032,7 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
         final today = _today, f = hall.floorFor(today), floor = hall.floors[f];
         final hi = f + 1 < hall.floors.length ? hall.floors[f + 1].fromMinutes * 60 : null;
         lineEnd = hi == null
-            ? (floor.isRoof ? 'از این ساختمون جلو زدی!' : '${hallFloorName(floor)}، بالاترین سالن')
+            ? (floor.observatory ? 'تالار ستارگان؛ ستاره‌ی تو امشب روشنه' : floor.isRoof ? 'از این ساختمون جلو زدی!' : '${hallFloorName(floor)}، بالاترین سالن')
             : '${hallFloorName(floor)}، ${((hi - today) / 60).ceil()} دقیقه تا ${hallFloorName(hall.floors[f + 1])}';
       } else {
         lineEnd = '';

@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/features/premium/premium_repository.dart';
+import 'package:simo_learn/features/premium/premium_state.dart';
 import 'package:simo_learn/presentation/screens/premium/index.dart' show kPremiumPreview;
 import 'package:simo_learn/presentation/screens/premium/weekly_report_screen.dart';
 import 'package:simo_learn/presentation/widgets/re_text.dart';
 import 'package:simo_learn/utils/_utils.dart';
 
-/// The «گزارش هفتگی» card on the statistics page. Hidden until the server
-/// says premium is on sale, so old servers and the off switch show nothing.
+/// The «گزارش هفتگی» card on the statistics page, shown while premium is on
+/// sale ([PremiumState]: on by default, the server's last answer after).
 class WeeklyReportEntry extends StatefulWidget {
   const WeeklyReportEntry({super.key, this.loadStatus});
 
@@ -20,32 +19,43 @@ class WeeklyReportEntry extends StatefulWidget {
 }
 
 class _WeeklyReportEntryState extends State<WeeklyReportEntry> {
-  /// The last answer, so a tab revisit doesn't flash the card in and out.
-  static PremiumStatus? _cached;
-  PremiumStatus? _status = _cached;
+  /// Tests only; otherwise the app-wide [PremiumState], known from app start.
+  PremiumStatus? _status;
 
   @override
   void initState() {
     super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    try {
-      final load = widget.loadStatus ?? PremiumRepository(context.read<GraphQLRepository>()).status;
-      final status = await load().timeout(const Duration(seconds: 10));
-      if (widget.loadStatus == null) _cached = status;
-      if (mounted) setState(() => _status = status);
-    } catch (_) {
-      // No GraphQL client (tests) or an old server: keep the card hidden.
+    if (widget.loadStatus == null) {
+      PremiumState.instance.addListener(_changed);
+      PremiumState.instance.refresh();
+    } else {
+      _load(widget.loadStatus!);
     }
   }
 
   @override
+  void dispose() {
+    PremiumState.instance.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _load(Future<PremiumStatus> Function() load) async {
+    try {
+      final status = await load().timeout(const Duration(seconds: 10));
+      if (mounted) setState(() => _status = status);
+    } catch (_) {}
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final status = _status;
-    if (!kPremiumPreview && (status == null || !status.enabled)) return const SizedBox.shrink();
-    final active = kPremiumPreview || status!.active;
+    final test = widget.loadStatus != null;
+    final enabled = test ? _status?.enabled ?? false : PremiumState.instance.enabled;
+    if (!kPremiumPreview && !enabled) return const SizedBox.shrink();
+    final active = kPremiumPreview || (test ? _status!.active : PremiumState.instance.active);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       child: Material(
@@ -84,7 +94,8 @@ class _WeeklyReportEntryState extends State<WeeklyReportEntry> {
                   ),
                 ]),
               ),
-              const Icon(Icons.chevron_left_rounded, color: Color(0xFF9AA0B4)),
+              // Mirrored in RTL: it points left, into the report.
+              const Icon(Icons.chevron_right_rounded, color: Color(0xFF9AA0B4)),
             ]),
           ),
         ),

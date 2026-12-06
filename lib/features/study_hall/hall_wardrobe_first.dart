@@ -718,7 +718,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "wizard",
-    "name": "جادوآموز",
+    "name": "جادوآموز ۱",
     "hours": 0,
     "premium": true,
     "color": "#FFE3C8",
@@ -728,18 +728,17 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "wizard_f",
-    "name": "جادوآموز (دختر)",
+    "name": "جادوآموز ۲",
     "hours": 0,
     "premium": true,
     "color": "#FFE3C8",
-    "back": "<ellipse cx=\"36\" cy=\"118\" rx=\"8\" ry=\"7.4\" fill=\"#4A2A1A\"/><ellipse cx=\"34.6\" cy=\"131\" rx=\"8\" ry=\"7.4\" fill=\"#4A2A1A\"/><ellipse cx=\"33.2\" cy=\"144\" rx=\"8\" ry=\"7.4\" fill=\"#4A2A1A\"/><ellipse cx=\"31.8\" cy=\"157\" rx=\"8\" ry=\"7.4\" fill=\"#4A2A1A\"/><ellipse cx=\"30.4\" cy=\"170\" rx=\"8\" ry=\"7.4\" fill=\"#4A2A1A\"/><ellipse cx=\"29\" cy=\"183\" rx=\"8\" ry=\"7.4\" fill=\"#4A2A1A\"/><rect x=\"24\" y=\"192\" width=\"14\" height=\"5\" rx=\"2\" fill=\"#E0394A\"/><ellipse cx=\"164\" cy=\"118\" rx=\"8\" ry=\"7.4\" fill=\"#4A2A1A\"/><ellipse cx=\"165.4\" cy=\"131\" rx=\"8\" ry=\"7.4\" fill=\"#4A2A1A\"/><ellipse cx=\"166.8\" cy=\"144\" rx=\"8\" ry=\"7.4\" fill=\"#4A2A1A\"/><ellipse cx=\"168.2\" cy=\"157\" rx=\"8\" ry=\"7.4\" fill=\"#4A2A1A\"/><ellipse cx=\"169.6\" cy=\"170\" rx=\"8\" ry=\"7.4\" fill=\"#4A2A1A\"/><ellipse cx=\"171\" cy=\"183\" rx=\"8\" ry=\"7.4\" fill=\"#4A2A1A\"/><rect x=\"162\" y=\"192\" width=\"14\" height=\"5\" rx=\"2\" fill=\"#E0394A\"/>",
     "wear": "<path d=\"M26 200 C26 168 44 154 66 150 L100 200 L134 150 C156 154 174 168 174 200Z\" fill=\"#1E1E26\"/><path d=\"M70 152 L100 200 L130 152 Q116 158 100 158 Q84 158 70 152Z\" fill=\"#8A8E9A\"/><path d=\"M66 150 L94 200 M134 150 L106 200\" stroke=\"#2E2E3A\" stroke-width=\"5\"/><path d=\"M80 153 L100 166 L120 153 L114 151 L100 160 L86 151Z\" fill=\"#FFFFFF\"/><path d=\"M95 160 L105 160 L106 168 L94 168Z\" fill=\"#F14922\"/><path d=\"M95 168 L105 168 L110 194 L100 202 L90 194Z\" fill=\"#161A2E\"/><clipPath id=\"tieClip\"><path d=\"M95 168 L105 168 L110 194 L100 202 L90 194Z\"/></clipPath><g clip-path=\"url(#tieClip)\" stroke=\"#F14922\" stroke-width=\"3.6\"><path d=\"M88 178 L112 172 M88 188 L112 182 M88 198 L112 192\"/></g><g transform=\"translate(138 180)\"><path d=\"M-11 -12 H11 V2 Q11 12 0 16 Q-11 12 -11 2Z\" fill=\"#161A2E\" stroke=\"#E9B949\" stroke-width=\"2\"/><circle cx=\"-3.4\" cy=\"-4.6\" r=\"2.6\" fill=\"#E9B949\"/><circle cx=\"3.4\" cy=\"-4.6\" r=\"2.6\" fill=\"#E9B949\"/><circle cx=\"-3.4\" cy=\"2.2\" r=\"2.6\" fill=\"#E9B949\"/><circle cx=\"3.4\" cy=\"2.2\" r=\"2.6\" fill=\"#F14922\"/></g>",
-    "top": "<path d=\"M46 116 Q36 72 66 60 Q100 46 134 60 Q164 72 154 116 Q148 102 140 104 Q132 94 124 104 Q116 94 106 102 Q96 92 88 102 Q78 94 70 104 Q60 98 46 116Z\" fill=\"#4A2A1A\"/><path d=\"M62 70 Q72 60 84 64 M92 58 Q104 52 116 58 M122 64 Q134 62 142 72 M56 90 Q62 80 70 82 M130 82 Q140 80 146 90\" stroke=\"#6E4430\" stroke-width=\"3\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M100 58 Q96 46 106 40 Q104 50 112 54Z\" fill=\"#4A2A1A\"/><circle cx=\"20\" cy=\"100\" r=\"20\" fill=\"#FFE27A\" opacity=\".25\"/><path d=\"M44 192 L20 102\" stroke=\"#3E2A1E\" stroke-width=\"9\" stroke-linecap=\"round\"/><path d=\"M41 182 L37 168\" stroke=\"#6E4E34\" stroke-width=\"9\" stroke-linecap=\"round\"/><path d=\"M36 177 h8 M34 170 h8\" stroke=\"#2A1C14\" stroke-width=\"2\"/><circle cx=\"20\" cy=\"100\" r=\"6\" fill=\"#FFF6C8\"/><path transform=\"translate(10 82) scale(0.7777777777777778)\" d=\"M0 -9 L2.6 -2.8 L9 -2.8 L3.8 1.2 L5.8 7.6 L0 3.8 L-5.8 7.6 L-3.8 1.2 L-9 -2.8 L-2.6 -2.8Z\" fill=\"#FFE27A\"/><path transform=\"translate(34 84) scale(0.5555555555555556)\" d=\"M0 -9 L2.6 -2.8 L9 -2.8 L3.8 1.2 L5.8 7.6 L0 3.8 L-5.8 7.6 L-3.8 1.2 L-9 -2.8 L-2.6 -2.8Z\" fill=\"#FFE27A\"/><path transform=\"translate(6 112) scale(0.4444444444444444)\" d=\"M0 -9 L2.6 -2.8 L9 -2.8 L3.8 1.2 L5.8 7.6 L0 3.8 L-5.8 7.6 L-3.8 1.2 L-9 -2.8 L-2.6 -2.8Z\" fill=\"#FFE27A\"/><path transform=\"translate(28 70) scale(0.8)\" d=\"M0 -7 Q1 -1 7 0 Q1 1 0 7 Q-1 1 -7 0 Q-1 -1 0 -7Z\" fill=\"#FFE27A\"/><path transform=\"translate(4 94) scale(0.6)\" d=\"M0 -7 Q1 -1 7 0 Q1 1 0 7 Q-1 1 -7 0 Q-1 -1 0 -7Z\" fill=\"#FFE27A\"/><path transform=\"translate(40 100) scale(0.5)\" d=\"M0 -7 Q1 -1 7 0 Q1 1 0 7 Q-1 1 -7 0 Q-1 -1 0 -7Z\" fill=\"#FFF6C8\"/><path d=\"M22 104 Q14 124 26 138 Q18 150 30 160\" stroke=\"#FFE27A\" stroke-width=\"2\" fill=\"none\" stroke-dasharray=\"2 5\" stroke-linecap=\"round\"/><path d=\"M66 156 Q84 170 94 200 M134 156 Q116 170 106 200\" stroke=\"#F14922\" stroke-width=\"1.6\" fill=\"none\" opacity=\".75\"/><circle cx=\"68\" cy=\"186\" r=\"2.4\" fill=\"#E9B949\"/><circle cx=\"64\" cy=\"196\" r=\"2.4\" fill=\"#E9B949\"/><path d=\"M70 108 Q80 104 90 108 M110 108 Q120 104 130 108\" stroke=\"#4A2A1A\" stroke-width=\"3.4\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M70 117 l-6 -4 M69 122 l-7 -1 M130 117 l6 -4 M131 122 l7 -1\" stroke=\"#2A2230\" stroke-width=\"2.4\" stroke-linecap=\"round\"/><path d=\"M94 139 Q100 136 106 139\" stroke=\"#E0505E\" stroke-width=\"2.2\" fill=\"none\" stroke-linecap=\"round\"/>"
+    "top": "<ellipse cx=\"54\" cy=\"110\" rx=\"7.5\" ry=\"8\" fill=\"#4A2A1A\"/><path d=\"M49 107 Q54 113 59 107\" stroke=\"#6E4430\" stroke-width=\"1.6\" fill=\"none\"/><ellipse cx=\"52.4\" cy=\"123\" rx=\"7.5\" ry=\"8\" fill=\"#4A2A1A\"/><path d=\"M47.4 120 Q52.4 126 57.4 120\" stroke=\"#6E4430\" stroke-width=\"1.6\" fill=\"none\"/><ellipse cx=\"50.8\" cy=\"136\" rx=\"7.5\" ry=\"8\" fill=\"#4A2A1A\"/><path d=\"M45.8 133 Q50.8 139 55.8 133\" stroke=\"#6E4430\" stroke-width=\"1.6\" fill=\"none\"/><ellipse cx=\"49.2\" cy=\"149\" rx=\"7.5\" ry=\"8\" fill=\"#4A2A1A\"/><path d=\"M44.2 146 Q49.2 152 54.2 146\" stroke=\"#6E4430\" stroke-width=\"1.6\" fill=\"none\"/><path d=\"M43.6 162 L47.6 174 L51.6 162Z\" fill=\"#4A2A1A\"/><rect x=\"42\" y=\"157\" width=\"11\" height=\"5\" rx=\"2\" fill=\"#E0394A\"/><ellipse cx=\"146\" cy=\"110\" rx=\"7.5\" ry=\"8\" fill=\"#4A2A1A\"/><path d=\"M141 107 Q146 113 151 107\" stroke=\"#6E4430\" stroke-width=\"1.6\" fill=\"none\"/><ellipse cx=\"147.6\" cy=\"123\" rx=\"7.5\" ry=\"8\" fill=\"#4A2A1A\"/><path d=\"M142.6 120 Q147.6 126 152.6 120\" stroke=\"#6E4430\" stroke-width=\"1.6\" fill=\"none\"/><ellipse cx=\"149.2\" cy=\"136\" rx=\"7.5\" ry=\"8\" fill=\"#4A2A1A\"/><path d=\"M144.2 133 Q149.2 139 154.2 133\" stroke=\"#6E4430\" stroke-width=\"1.6\" fill=\"none\"/><ellipse cx=\"150.8\" cy=\"149\" rx=\"7.5\" ry=\"8\" fill=\"#4A2A1A\"/><path d=\"M145.8 146 Q150.8 152 155.8 146\" stroke=\"#6E4430\" stroke-width=\"1.6\" fill=\"none\"/><path d=\"M148.4 162 L152.4 174 L156.4 162Z\" fill=\"#4A2A1A\"/><rect x=\"147\" y=\"157\" width=\"11\" height=\"5\" rx=\"2\" fill=\"#E0394A\"/><path d=\"M46 116 Q36 72 66 60 Q100 46 134 60 Q164 72 154 116 Q148 102 140 104 Q132 94 124 104 Q116 94 106 102 Q96 92 88 102 Q78 94 70 104 Q60 98 46 116Z\" fill=\"#4A2A1A\"/><path d=\"M62 70 Q72 60 84 64 M92 58 Q104 52 116 58 M122 64 Q134 62 142 72 M56 90 Q62 80 70 82 M130 82 Q140 80 146 90\" stroke=\"#6E4430\" stroke-width=\"3\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M100 58 Q96 46 106 40 Q104 50 112 54Z\" fill=\"#4A2A1A\"/><circle cx=\"20\" cy=\"100\" r=\"20\" fill=\"#FFE27A\" opacity=\".25\"/><path d=\"M44 192 L20 102\" stroke=\"#3E2A1E\" stroke-width=\"9\" stroke-linecap=\"round\"/><path d=\"M41 182 L37 168\" stroke=\"#6E4E34\" stroke-width=\"9\" stroke-linecap=\"round\"/><path d=\"M36 177 h8 M34 170 h8\" stroke=\"#2A1C14\" stroke-width=\"2\"/><circle cx=\"20\" cy=\"100\" r=\"6\" fill=\"#FFF6C8\"/><path transform=\"translate(10 82) scale(0.7777777777777778)\" d=\"M0 -9 L2.6 -2.8 L9 -2.8 L3.8 1.2 L5.8 7.6 L0 3.8 L-5.8 7.6 L-3.8 1.2 L-9 -2.8 L-2.6 -2.8Z\" fill=\"#FFE27A\"/><path transform=\"translate(34 84) scale(0.5555555555555556)\" d=\"M0 -9 L2.6 -2.8 L9 -2.8 L3.8 1.2 L5.8 7.6 L0 3.8 L-5.8 7.6 L-3.8 1.2 L-9 -2.8 L-2.6 -2.8Z\" fill=\"#FFE27A\"/><path transform=\"translate(6 112) scale(0.4444444444444444)\" d=\"M0 -9 L2.6 -2.8 L9 -2.8 L3.8 1.2 L5.8 7.6 L0 3.8 L-5.8 7.6 L-3.8 1.2 L-9 -2.8 L-2.6 -2.8Z\" fill=\"#FFE27A\"/><path transform=\"translate(28 70) scale(0.8)\" d=\"M0 -7 Q1 -1 7 0 Q1 1 0 7 Q-1 1 -7 0 Q-1 -1 0 -7Z\" fill=\"#FFE27A\"/><path transform=\"translate(4 94) scale(0.6)\" d=\"M0 -7 Q1 -1 7 0 Q1 1 0 7 Q-1 1 -7 0 Q-1 -1 0 -7Z\" fill=\"#FFE27A\"/><path transform=\"translate(40 100) scale(0.5)\" d=\"M0 -7 Q1 -1 7 0 Q1 1 0 7 Q-1 1 -7 0 Q-1 -1 0 -7Z\" fill=\"#FFF6C8\"/><path d=\"M22 104 Q14 124 26 138 Q18 150 30 160\" stroke=\"#FFE27A\" stroke-width=\"2\" fill=\"none\" stroke-dasharray=\"2 5\" stroke-linecap=\"round\"/><path d=\"M66 156 Q84 170 94 200 M134 156 Q116 170 106 200\" stroke=\"#F14922\" stroke-width=\"1.6\" fill=\"none\" opacity=\".75\"/><circle cx=\"68\" cy=\"186\" r=\"2.4\" fill=\"#E9B949\"/><circle cx=\"64\" cy=\"196\" r=\"2.4\" fill=\"#E9B949\"/><path d=\"M70 108 Q80 104 90 108 M110 108 Q120 104 130 108\" stroke=\"#4A2A1A\" stroke-width=\"3.4\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M70 117 l-6 -4 M69 122 l-7 -1 M130 117 l6 -4 M131 122 l7 -1\" stroke=\"#2A2230\" stroke-width=\"2.4\" stroke-linecap=\"round\"/><path d=\"M94 139 Q100 136 106 139\" stroke=\"#E0505E\" stroke-width=\"2.2\" fill=\"none\" stroke-linecap=\"round\"/>"
   },
   {
     "slot": "skin",
     "id": "north",
-    "name": "نگهبان شمال",
+    "name": "نگهبان شمال ۱",
     "hours": 0,
     "premium": true,
     "color": "#F5DCCB",
@@ -749,7 +748,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "north_f",
-    "name": "نگهبان شمال (زن)",
+    "name": "نگهبان شمال ۲",
     "hours": 0,
     "premium": true,
     "color": "#F5DCCB",
@@ -759,7 +758,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "ogre",
-    "name": "غول سبز مرداب",
+    "name": "غول سبز مرداب ۱",
     "hours": 0,
     "premium": true,
     "color": "#9CC27A",
@@ -770,7 +769,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "ogre_f",
-    "name": "غول سبز مرداب (زن)",
+    "name": "غول سبز مرداب ۲",
     "hours": 0,
     "premium": true,
     "color": "#9CC27A",
@@ -781,7 +780,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "sage",
-    "name": "پیر خردمند",
+    "name": "خردمند ۱",
     "hours": 0,
     "premium": true,
     "color": "#F5DCCB",
@@ -792,7 +791,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "sage_f",
-    "name": "بانوی خردمند",
+    "name": "خردمند ۲",
     "hours": 0,
     "premium": true,
     "color": "#F5DCCB",
@@ -824,7 +823,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "pirate",
-    "name": "دزد دریایی",
+    "name": "دزد دریایی ۱",
     "hours": 0,
     "premium": true,
     "color": "#F5DCCB",
@@ -835,18 +834,18 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "pirate_f",
-    "name": "دزد دریایی (زن)",
+    "name": "دزد دریایی ۲",
     "hours": 0,
     "premium": true,
     "color": "#F5DCCB",
-    "back": "<path d=\"M52 92 Q16 140 20 198 L52 198 Q40 150 60 100Z M148 92 Q184 140 180 198 L148 198 Q160 150 140 100Z\" fill=\"#6E3A22\"/><path d=\"M30 200 L52 132\" stroke=\"#B9BDC6\" stroke-width=\"6\" stroke-linecap=\"round\"/><path d=\"M50 136 Q60 140 56 150\" stroke=\"#E9B949\" stroke-width=\"4\" fill=\"none\" stroke-linecap=\"round\"/><rect x=\"44\" y=\"140\" width=\"16\" height=\"5\" rx=\"2\" fill=\"#E9B949\" transform=\"rotate(-20 52 142)\"/>",
+    "back": "<path d=\"M30 200 L52 132\" stroke=\"#B9BDC6\" stroke-width=\"6\" stroke-linecap=\"round\"/><path d=\"M50 136 Q60 140 56 150\" stroke=\"#E9B949\" stroke-width=\"4\" fill=\"none\" stroke-linecap=\"round\"/><rect x=\"44\" y=\"140\" width=\"16\" height=\"5\" rx=\"2\" fill=\"#E9B949\" transform=\"rotate(-20 52 142)\"/>",
     "wear": "<path d=\"M30 200 C30 172 46 160 66 156 L134 156 C154 160 170 172 170 200Z\" fill=\"#FFFFFF\"/><path d=\"M30 172 H170 M30 186 H170 M30 198 H170\" stroke=\"#D9364A\" stroke-width=\"6\"/>",
-    "top": "<path d=\"M78 116 L122 112\" stroke=\"#2A2230\" stroke-width=\"2.6\"/><path d=\"M60 104 L84 124\" stroke=\"#2A2230\" stroke-width=\"2.6\"/><ellipse cx=\"81\" cy=\"123\" rx=\"10\" ry=\"9\" fill=\"#2A2230\"/><path d=\"M40 92 Q70 82 100 50 Q130 82 160 92 Q150 104 100 98 Q50 104 40 92Z\" fill=\"#23232B\"/><path d=\"M42 92 Q100 108 158 92\" stroke=\"#E9B949\" stroke-width=\"3\" fill=\"none\"/><circle cx=\"100\" cy=\"76\" r=\"8\" fill=\"#FFFFFF\"/><circle cx=\"97\" cy=\"75\" r=\"1.8\" fill=\"#23232B\"/><circle cx=\"103\" cy=\"75\" r=\"1.8\" fill=\"#23232B\"/><path d=\"M92 86 L108 92 M108 86 L92 92\" stroke=\"#FFFFFF\" stroke-width=\"2.6\" stroke-linecap=\"round\"/><g transform=\"translate(160 136)\"><path d=\"M-10 6 Q-14 -14 2 -18 Q14 -16 12 0 Q10 14 -4 18Z\" fill=\"#2E9E5B\"/><path d=\"M-4 18 L-12 34 L0 24 L4 34 L4 18Z\" fill=\"#3D5BD9\"/><path d=\"M2 -18 Q12 -22 14 -10 Q8 -14 4 -10Z\" fill=\"#D9364A\"/><circle cx=\"4\" cy=\"-8\" r=\"2.4\" fill=\"#23232B\"/><path d=\"M12 -6 Q20 -4 14 4 Q12 0 10 -2Z\" fill=\"#F5C02E\"/></g><circle cx=\"146\" cy=\"132\" r=\"5\" fill=\"none\" stroke=\"#E9B949\" stroke-width=\"2.6\"/><path d=\"M30 168 Q100 182 170 168\" stroke=\"#6E4428\" stroke-width=\"9\"/><rect x=\"92\" y=\"164\" width=\"16\" height=\"12\" rx=\"2\" fill=\"#E9B949\"/><rect x=\"96\" y=\"167\" width=\"8\" height=\"6\" fill=\"#6E4428\"/><g transform=\"translate(68 186)\"><circle r=\"6\" fill=\"#F5C02E\" stroke=\"#C8A04A\" stroke-width=\"1.6\"/><path d=\"M-2 -2 h4 M-2 2 h4\" stroke=\"#C8A04A\" stroke-width=\"1.2\"/></g><path d=\"M106 142 Q114 144 116 138\" stroke=\"#2A2230\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M94 139 Q100 136 106 139\" stroke=\"#E0505E\" stroke-width=\"2.2\" fill=\"none\" stroke-linecap=\"round\"/>"
+    "top": "<path d=\"M56 94 Q34 112 38 138 Q32 150 40 160 Q38 170 48 168 Q52 174 58 166 Q64 168 62 156 Q56 146 60 134 Q54 118 66 102Z M144 94 Q166 112 162 138 Q168 150 160 160 Q162 170 152 168 Q148 174 142 166 Q136 168 138 156 Q144 146 140 134 Q146 118 134 102Z\" fill=\"#6E3A22\"/><path d=\"M46 116 Q40 132 46 146 Q42 154 48 160 M154 116 Q160 132 154 146 Q158 154 152 160\" stroke=\"#9A5E3A\" stroke-width=\"2.4\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M78 116 L122 112\" stroke=\"#2A2230\" stroke-width=\"2.6\"/><path d=\"M60 104 L84 124\" stroke=\"#2A2230\" stroke-width=\"2.6\"/><ellipse cx=\"81\" cy=\"123\" rx=\"10\" ry=\"9\" fill=\"#2A2230\"/><path d=\"M40 92 Q70 82 100 50 Q130 82 160 92 Q150 104 100 98 Q50 104 40 92Z\" fill=\"#23232B\"/><path d=\"M42 92 Q100 108 158 92\" stroke=\"#E9B949\" stroke-width=\"3\" fill=\"none\"/><circle cx=\"100\" cy=\"76\" r=\"8\" fill=\"#FFFFFF\"/><circle cx=\"97\" cy=\"75\" r=\"1.8\" fill=\"#23232B\"/><circle cx=\"103\" cy=\"75\" r=\"1.8\" fill=\"#23232B\"/><path d=\"M92 86 L108 92 M108 86 L92 92\" stroke=\"#FFFFFF\" stroke-width=\"2.6\" stroke-linecap=\"round\"/><g transform=\"translate(160 136)\"><path d=\"M-10 6 Q-14 -14 2 -18 Q14 -16 12 0 Q10 14 -4 18Z\" fill=\"#2E9E5B\"/><path d=\"M-4 18 L-12 34 L0 24 L4 34 L4 18Z\" fill=\"#3D5BD9\"/><path d=\"M2 -18 Q12 -22 14 -10 Q8 -14 4 -10Z\" fill=\"#D9364A\"/><circle cx=\"4\" cy=\"-8\" r=\"2.4\" fill=\"#23232B\"/><path d=\"M12 -6 Q20 -4 14 4 Q12 0 10 -2Z\" fill=\"#F5C02E\"/></g><circle cx=\"146\" cy=\"132\" r=\"5\" fill=\"none\" stroke=\"#E9B949\" stroke-width=\"2.6\"/><path d=\"M30 168 Q100 182 170 168\" stroke=\"#6E4428\" stroke-width=\"9\"/><rect x=\"92\" y=\"164\" width=\"16\" height=\"12\" rx=\"2\" fill=\"#E9B949\"/><rect x=\"96\" y=\"167\" width=\"8\" height=\"6\" fill=\"#6E4428\"/><g transform=\"translate(68 186)\"><circle r=\"6\" fill=\"#F5C02E\" stroke=\"#C8A04A\" stroke-width=\"1.6\"/><path d=\"M-2 -2 h4 M-2 2 h4\" stroke=\"#C8A04A\" stroke-width=\"1.2\"/></g><path d=\"M106 142 Q114 144 116 138\" stroke=\"#2A2230\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M94 139 Q100 136 106 139\" stroke=\"#E0505E\" stroke-width=\"2.2\" fill=\"none\" stroke-linecap=\"round\"/>"
   },
   {
     "slot": "skin",
     "id": "vampire",
-    "name": "خون‌آشام",
+    "name": "خون‌آشام ۱",
     "hours": 0,
     "premium": true,
     "color": "#ECE8F2",
@@ -857,7 +856,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "vampire_f",
-    "name": "خون‌آشام (زن)",
+    "name": "خون‌آشام ۲",
     "hours": 0,
     "premium": true,
     "color": "#ECE8F2",
@@ -868,7 +867,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "hero",
-    "name": "ابرقهرمان",
+    "name": "ابرقهرمان ۱",
     "hours": 0,
     "premium": true,
     "color": "#FFE3C8",
@@ -879,7 +878,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "hero_f",
-    "name": "ابرقهرمان (زن)",
+    "name": "ابرقهرمان ۲",
     "hours": 0,
     "premium": true,
     "color": "#FFE3C8",
@@ -890,7 +889,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "samurai",
-    "name": "سامورایی",
+    "name": "سامورایی ۱",
     "hours": 0,
     "premium": true,
     "color": "#FFF1D6",
@@ -901,7 +900,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "samurai_f",
-    "name": "سامورایی (زن)",
+    "name": "سامورایی ۲",
     "hours": 0,
     "premium": true,
     "color": "#FFF1D6",
@@ -912,7 +911,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "dragon",
-    "name": "بچه‌اژدها",
+    "name": "بچه‌اژدها ۱",
     "hours": 0,
     "premium": true,
     "color": "#FFE3C8",
@@ -923,7 +922,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "dragon_f",
-    "name": "بچه‌اژدها (دختر)",
+    "name": "بچه‌اژدها ۲",
     "hours": 0,
     "premium": true,
     "color": "#FFE3C8",
@@ -934,7 +933,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "king",
-    "name": "پادشاه",
+    "name": "پادشاه ۱",
     "hours": 0,
     "premium": true,
     "color": "#F5DCCB",
@@ -945,7 +944,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "queen",
-    "name": "ملکه",
+    "name": "پادشاه ۲",
     "hours": 0,
     "premium": true,
     "color": "#FFE3D2",
@@ -956,7 +955,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "fairy",
-    "name": "پری",
+    "name": "پری ۱",
     "hours": 0,
     "premium": true,
     "color": "#FFE3C8",
@@ -967,7 +966,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "fairy_m",
-    "name": "پری (پسر)",
+    "name": "پری ۲",
     "hours": 0,
     "premium": true,
     "color": "#FFE3C8",
@@ -978,7 +977,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "yalda",
-    "name": "یلدا",
+    "name": "یلدا ۱",
     "hours": 0,
     "premium": true,
     "color": "#FFE3C8",
@@ -989,7 +988,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "yalda_f",
-    "name": "یلدا (دختر)",
+    "name": "یلدا ۲",
     "hours": 0,
     "premium": true,
     "color": "#FFE3C8",
@@ -1000,7 +999,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "konkur",
-    "name": "قهرمان کنکور",
+    "name": "قهرمان کنکور ۱",
     "hours": 0,
     "premium": true,
     "color": "#FFE3C8",
@@ -1011,7 +1010,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "konkur_f",
-    "name": "قهرمان کنکور (دختر)",
+    "name": "قهرمان کنکور ۲",
     "hours": 0,
     "premium": true,
     "color": "#FFE3C8",
@@ -1022,7 +1021,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "astronaut",
-    "name": "فضانورد",
+    "name": "فضانورد ۱",
     "hours": 0,
     "premium": true,
     "color": "#FFE3C8",
@@ -1033,7 +1032,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "astronaut_f",
-    "name": "فضانورد (دختر)",
+    "name": "فضانورد ۲",
     "hours": 0,
     "premium": true,
     "color": "#FFE3C8",
@@ -1044,7 +1043,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "chef",
-    "name": "سرآشپز",
+    "name": "سرآشپز ۱",
     "hours": 0,
     "premium": true,
     "color": "#FFE3C8",
@@ -1055,7 +1054,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "chef_f",
-    "name": "سرآشپز (دختر)",
+    "name": "سرآشپز ۲",
     "hours": 0,
     "premium": true,
     "color": "#FFE3C8",
@@ -1066,7 +1065,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "dj",
-    "name": "دی‌جی",
+    "name": "دی‌جی ۱",
     "hours": 0,
     "premium": true,
     "color": "#FFE3C8",
@@ -1077,7 +1076,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "dj_f",
-    "name": "دی‌جی (دختر)",
+    "name": "دی‌جی ۲",
     "hours": 0,
     "premium": true,
     "color": "#FFE3C8",
@@ -1088,7 +1087,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "gamer",
-    "name": "گیمر",
+    "name": "گیمر ۱",
     "hours": 0,
     "premium": true,
     "color": "#FFE3C8",
@@ -1099,7 +1098,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "gamer_f",
-    "name": "گیمر (دختر)",
+    "name": "گیمر ۲",
     "hours": 0,
     "premium": true,
     "color": "#FFE3C8",
@@ -1110,7 +1109,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "robot",
-    "name": "ربات",
+    "name": "ربات ۱",
     "hours": 0,
     "premium": true,
     "color": "#C8D0DC",
@@ -1121,7 +1120,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "robot_f",
-    "name": "ربات (دختر)",
+    "name": "ربات ۲",
     "hours": 0,
     "premium": true,
     "color": "#C8D0DC",
@@ -1132,7 +1131,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "mermaid",
-    "name": "پری دریایی",
+    "name": "پری دریایی ۱",
     "hours": 0,
     "premium": true,
     "color": "#FFE3D2",
@@ -1143,7 +1142,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "mermaid_m",
-    "name": "پری دریایی (پسر)",
+    "name": "پری دریایی ۲",
     "hours": 0,
     "premium": true,
     "color": "#FFE3D2",
@@ -1154,7 +1153,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "cowboy",
-    "name": "کابوی",
+    "name": "کابوی ۱",
     "hours": 0,
     "premium": true,
     "color": "#F5DCCB",
@@ -1165,7 +1164,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "cowboy_f",
-    "name": "کابوی (دختر)",
+    "name": "کابوی ۲",
     "hours": 0,
     "premium": true,
     "color": "#F5DCCB",
@@ -1176,7 +1175,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "spartan",
-    "name": "جنگجوی اسپارتی",
+    "name": "جنگجوی اسپارتی ۱",
     "hours": 0,
     "premium": true,
     "color": "#F5DCCB",
@@ -1187,7 +1186,7 @@ const hallWardrobeFirstBatch = r'''
   {
     "slot": "skin",
     "id": "spartan_f",
-    "name": "جنگجوی اسپارتی (زن)",
+    "name": "جنگجوی اسپارتی ۲",
     "hours": 0,
     "premium": true,
     "color": "#F5DCCB",

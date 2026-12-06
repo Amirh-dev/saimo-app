@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:simo_learn/data/analytics/analytics_events.dart';
 import 'package:simo_learn/data/analytics/app_analytics.dart';
-import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/features/premium/premium_repository.dart';
+import 'package:simo_learn/features/premium/premium_state.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar.dart';
 import 'package:simo_learn/features/study_hall/hall_mochi.dart';
 import 'package:simo_learn/presentation/screens/premium/index.dart' show openPremium;
@@ -23,8 +22,8 @@ class WardrobeScreen extends StatefulWidget {
   final HallMochi initial;
   final int totalSeconds;
 
-  /// The premium status; by default asked from the server (null: unknown,
-  /// treated as off).
+  /// For tests: the premium status (null: unknown, treated as off). By
+  /// default the app-wide [PremiumState], known from app start.
   final Future<PremiumStatus?> Function()? loadPremium;
 
   @override
@@ -78,20 +77,42 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
 
   int get _total => widget.totalSeconds;
 
-  /// Premium on sale (the switch), and the user has it.
-  bool _premiumOn = false;
-  bool _premium = false;
+  /// Premium on sale (the switch), and the user has it: from the app-wide
+  /// state at once, so the «ویژه» skins don't show late.
+  bool _premiumOn = PremiumState.instance.enabled;
+  bool _premium = PremiumState.instance.active;
 
   @override
   void initState() {
     super.initState();
+    if (widget.loadPremium == null) PremiumState.instance.addListener(_onPremium);
     _loadPremium();
   }
 
+  @override
+  void dispose() {
+    PremiumState.instance.removeListener(_onPremium);
+    super.dispose();
+  }
+
+  void _onPremium() {
+    if (!mounted) return;
+    setState(() {
+      _premiumOn = PremiumState.instance.enabled;
+      _premium = PremiumState.instance.active;
+    });
+  }
+
   Future<void> _loadPremium() async {
+    final load = widget.loadPremium;
+    if (load == null) {
+      // Bought a moment ago, or the switch moved: the listener catches it.
+      await PremiumState.instance.refresh();
+      return;
+    }
     PremiumStatus? status;
     try {
-      status = await (widget.loadPremium?.call() ?? PremiumRepository(context.read<GraphQLRepository>()).status());
+      status = await load();
     } catch (_) {
       status = null;
     }
@@ -102,10 +123,12 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     });
   }
 
-  /// Tabs: the skin tab only while premium is on sale (or a skin is worn).
+  /// Tabs: «ویژه» first (user, 7 Dec 2026), only while premium is on sale
+  /// (or a skin is worn); then the rest in order.
   List<HallSlot> get _slots => [
+        if (_premiumOn || _m.skin != 'none') HallSlot.skin,
         for (final s in HallSlot.values)
-          if (s != HallSlot.skin || _premiumOn || _m.skin != 'none') s,
+          if (s != HallSlot.skin) s,
       ];
 
   bool _needsPremium(HallItem i) => i.premium && !_premium;
