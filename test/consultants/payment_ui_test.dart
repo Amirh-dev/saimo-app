@@ -65,6 +65,21 @@ void main() {
     });
   });
 
+  group('classifyPaymentUrl for premium', () {
+    test('recognises the premium callback and Mellat launcher', () {
+      expect(
+        classifyPaymentUrl(
+            'https://simo.raa-vi.ir/payments/premium/callback/zarinpal?Authority=A1&Status=OK'),
+        PaymentPageKind.serverReturn,
+      );
+      expect(
+        classifyPaymentUrl(
+            'https://simo.raa-vi.ir/payments/premium/checkout/mellat/0b5c'),
+        PaymentPageKind.checkoutLauncher,
+      );
+    });
+  });
+
   group('invoice sheet', () {
     Future<Future<String?>> openSheet(
       WidgetTester tester, {

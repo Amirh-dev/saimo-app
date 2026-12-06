@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:simo_learn/presentation/screens/consultants/active_counselor_store.dart';
+import 'package:simo_learn/data/analytics/analytics_events.dart';
+import 'package:simo_learn/data/analytics/app_analytics.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/features/profile/user_major.dart';
 import 'package:simo_learn/features/support/support_link.dart';
@@ -64,6 +66,9 @@ class _ConsultantListScreenState extends State<ConsultantListScreen> {
   @override
   void initState() {
     super.initState();
+    AppAnalytics.instance
+      ..screen('counselor_list')
+      ..counselorListViewed();
     _loadConsultants();
   }
 
@@ -134,6 +139,7 @@ class _ConsultantListScreenState extends State<ConsultantListScreen> {
     final offers = await _loadOffers(consultant);
     if (!context.mounted) return;
 
+    AppAnalytics.instance.plansViewed(consultant.id);
     final choice = await showPlansSheet(
       context,
       counselorName: consultant.name,

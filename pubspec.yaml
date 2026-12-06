@@ -70,10 +70,15 @@ dependencies:
   # upgraded. Bump all three together after any Dart/Flutter upgrade.
   firebase_core: 3.4.0
   firebase_messaging: 15.1.0
+  # The release that shipped with firebase_core 3.4.0; bump with the others.
+  firebase_analytics: 11.3.0
   flutter_local_notifications: 18.0.1
   timezone: ^0.10.1
   image_picker: ^1.1.2
   image_cropper: ^8.0.2
+  # Pictures for notes and cards are shrunk and re-encoded before upload
+  # (lib/features/notes/note_media.dart).
+  image: ^4.8.0
   package_info_plus: ^9.0.1
   # In-app browser for the counseling online-payment (bank IPG) flow: opens the
   # gateway redirect URL and detects the backend payment callback to trigger
@@ -86,6 +91,7 @@ dependencies:
   web: ^0.5.1
   url_launcher: ^6.3.3
   just_audio: ^0.9.44
+  flutter_math_fork: 0.7.4
 
 dev_dependencies:
   flutter_test:
@@ -115,6 +121,8 @@ flutter:
   # To add assets to your application, add an assets section, like this:
   assets:
     - assets/images/
+    - assets/images/leitner/
+    - assets/images/premium/
     - assets/icons/
     - assets/sounds/
   fonts:

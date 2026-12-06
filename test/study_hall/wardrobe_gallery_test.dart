@@ -23,7 +23,7 @@ void main() {
       for (final s in HallSlot.values)
         s.name: [
           for (final i in hallWardrobe[s]!)
-            ('${i.name} ${i.hours}', hallMochiSvg(base.wear(s, i.id), viewBox: s == HallSlot.wrist ? '-72 -86 144 84' : '-84 -198 168 196')),
+            ('${i.name} ${i.hours}', hallMochiSvg(base.wear(s, i.id), viewBox: switch (s) { HallSlot.wrist => '-72 -86 144 84', HallSlot.skin => '-92 -204 184 202', _ => '-84 -198 168 196' })),
         ],
       'haircolor': [
         for (var c = 0; c < hallMochiHairColors.length; c++)

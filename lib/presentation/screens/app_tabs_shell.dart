@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:simo_learn/presentation/screens/announcements/announcements_screen.dart';
+import 'package:simo_learn/presentation/screens/messages/messages_screen.dart';
 import 'package:simo_learn/presentation/screens/consultants/consultant_header_button.dart';
 import 'package:simo_learn/presentation/screens/dashboard/index.dart';
-import 'package:simo_learn/presentation/screens/goals/index.dart';
+import 'package:simo_learn/presentation/screens/notes/notes_tab.dart';
 import 'package:simo_learn/presentation/screens/profile/index.dart';
 import 'package:simo_learn/presentation/screens/statistics/index.dart';
 import 'package:simo_learn/presentation/screens/tasks/index.dart';
@@ -31,7 +31,7 @@ class AppTabsShell extends StatefulWidget {
   static const List<Widget> _defaultTabs = [
     DashboardScreen(),
     TasksScreen(),
-    GoalScreen(),
+    NotesScreen(),
     StatisticsScreen(),
     ProfileScreen(),
   ];
@@ -39,7 +39,7 @@ class AppTabsShell extends StatefulWidget {
   static const List<String> _defaultTitles = [
     'خوش اومدی',
     'تسک‌ها',
-    'اهداف',
+    'کوله‌پشتی',
     'آمــــار',
     'پروفایل',
   ];
@@ -54,6 +54,7 @@ class AppTabsShell extends StatefulWidget {
 
   static const int home = 0;
   static const int tasks = 1;
+  static const int notes = 2;
   static const int profile = 4;
 
   /// The tab on screen; [AppTabRevisit] listens to it.
@@ -252,13 +253,32 @@ class _TabHeaderRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A page opened above the tabs (e.g. goals) gets a back button at the
+    // right, where RTL readers start.
+    final canPop = !AppTabsShell.contains(context) && (ModalRoute.of(context)?.canPop ?? false);
     return Row(
       children: [
         const ConsultantHeaderButton(),
         const SizedBox(width: 8),
-        // Messages from the team, on every tab.
-        const AnnouncementBell(),
+        // Chats and the team's messages, on every tab.
+        const MessagesButton(),
         Expanded(child: title),
+        if (canPop) ...[
+          const SizedBox(width: 8),
+          Semantics(
+            button: true,
+            label: 'برگشت',
+            child: GestureDetector(
+              onTap: () => Navigator.of(context).maybePop(),
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: const BoxDecoration(color: AppColors.gray1, shape: BoxShape.circle),
+                child: const Icon(Icons.arrow_forward_rounded, size: 20, color: AppColors.black1),
+              ),
+            ),
+          ),
+        ],
       ],
     ).tMargin(20).hMargin(16);
   }

@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:simo_learn/data/analytics/analytics_events.dart';
+import 'package:simo_learn/data/analytics/app_analytics.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simo_learn/features/study_hall/hall_aquarium.dart';
@@ -48,7 +50,16 @@ class HallFloor {
     required this.people,
     required this.studyingNow,
     this.seconds = const [],
+    this.totalSeconds = 0,
+    this.observatory = false,
   });
+
+  /// The roof of the last building (and of the shared one): from 8 h on,
+  /// everybody sits there together, unranked, while timers keep counting.
+  final bool observatory;
+
+  /// Today's study of everybody on this floor added up.
+  final int totalSeconds;
 
   /// Today's study of up to 10 people here (you left out), those studying
   /// now first. No names: the windows show them.
@@ -71,9 +82,22 @@ class HallFloor {
         people: (json['people'] as num?)?.toInt() ?? 0,
         studyingNow: (json['studyingNow'] as num?)?.toInt() ?? 0,
         seconds: [for (final v in (json['seconds'] as List? ?? const [])) (v as num).toInt()],
+        totalSeconds: (json['totalSeconds'] as num?)?.toInt() ?? 0,
       );
 
   bool get isGround => index == 0 && !isRoof;
+
+  HallFloor asObservatory() => HallFloor(
+        index: index,
+        isRoof: isRoof,
+        fromMinutes: fromMinutes,
+        toMinutes: toMinutes,
+        people: people,
+        studyingNow: studyingNow,
+        seconds: seconds,
+        totalSeconds: totalSeconds,
+        observatory: true,
+      );
 
   bool contains(int minutes) =>
       minutes >= fromMinutes && (toMinutes == null || minutes < toMinutes!);
@@ -98,6 +122,32 @@ class HallNeighbor {
         avatar: hallAvatarFromString(j['avatar'] as String?) ?? HallAvatar.seeded(j['userID'] as String),
         todaySeconds: (j['todaySeconds'] as num?)?.toInt() ?? 0,
         studyingNow: j['studyingNow'] == true,
+      );
+}
+
+/// What a person's card adds to today: the week, all study and the aquarium.
+class HallProfile {
+  const HallProfile({required this.sessionSeconds, required this.weekDays, required this.totalSeconds, required this.fishCount, this.lastFish});
+
+  /// The running timer's current session; 0 while resting.
+  final int sessionSeconds;
+
+  /// Study of the last 7 hall days, oldest first, today last.
+  final List<int> weekDays;
+  final int totalSeconds;
+  final int fishCount;
+
+  /// The kind name of the latest raised fish.
+  final String? lastFish;
+
+  int get weekSeconds => weekDays.fold(0, (a, d) => a + d);
+
+  factory HallProfile.fromJson(Map<String, dynamic> j) => HallProfile(
+        sessionSeconds: (j['sessionSeconds'] as num?)?.toInt() ?? 0,
+        weekDays: [for (final d in (j['weekDays'] as List? ?? const [])) (d as num).toInt()],
+        totalSeconds: (j['totalSeconds'] as num?)?.toInt() ?? 0,
+        fishCount: (j['fishCount'] as num?)?.toInt() ?? 0,
+        lastFish: j['lastFish'] as String?,
       );
 }
 
@@ -130,7 +180,12 @@ class StudyHall {
     this.together = false,
     this.todayPeople = 0,
     this.todayTotalSeconds = 0,
+    this.fullDays = 0,
   });
+
+  /// Days (today included) with at least 8 h: nights at the observatory.
+  /// 0 from a backend before Dec 2026.
+  final int fullDays;
 
   /// One shared building for everyone while the hall is quiet: [floors] and
   /// [neighbors] then count every building. [building] stays your profile's
@@ -180,6 +235,9 @@ class StudyHall {
 
   bool get hasRoof => floors.isNotEmpty && floors.last.isRoof;
 
+  /// The roof is the observatory (no next building to offer).
+  bool get observatory => hasRoof && floors.last.observatory;
+
   /// The building's name on screen.
   String get title => together ? 'سالن مطالعهٔ سایمو' : building.title;
 
@@ -220,18 +278,28 @@ class StudyHall {
     return 0;
   }
 
-  factory StudyHall.fromJson(Map<String, dynamic> json) => StudyHall(
-        building: HallBuilding.fromApi(json['building']),
+  factory StudyHall.fromJson(Map<String, dynamic> json) {
+    final building = HallBuilding.fromApi(json['building']);
+    final together = json['together'] == true;
+    final floors = [
+      for (final f in (json['floors'] as List? ?? const [])) HallFloor.fromJson(f as Map<String, dynamic>),
+    ];
+    // The last building's roof, and the shared building's, is the observatory.
+    if (floors.isNotEmpty && floors.last.isRoof && (together || building.next == null)) {
+      floors.last = floors.last.asObservatory();
+    }
+    return StudyHall._fromJson(json, building, together, floors);
+  }
+
+  factory StudyHall._fromJson(Map<String, dynamic> json, HallBuilding building, bool together, List<HallFloor> floors) => StudyHall(
+        building: building,
         dayStartedAt: DateTime.parse(json['dayStartedAt'] as String).toLocal(),
         dayEndsAt: DateTime.parse(json['dayEndsAt'] as String).toLocal(),
         todaySeconds: (json['todaySeconds'] as num?)?.toInt() ?? 0,
         yesterdaySeconds: (json['yesterdaySeconds'] as num?)?.toInt() ?? 0,
         studyingNow: json['studyingNow'] == true,
         capSeconds: (json['capSeconds'] as num?)?.toInt() ?? 14 * 3600,
-        floors: [
-          for (final f in (json['floors'] as List? ?? const []))
-            HallFloor.fromJson(f as Map<String, dynamic>),
-        ],
+        floors: floors,
         studyingNowTotal: (json['studyingNowTotal'] as num?)?.toInt() ?? 0,
         neighbors: [
           for (final n in (json['neighbors'] as List? ?? const [])) HallNeighbor.fromJson(n as Map<String, dynamic>),
@@ -239,7 +307,8 @@ class StudyHall {
         myAvatar: hallAvatarFromString(json['myAvatar'] as String?),
         bestDaySeconds: (json['bestDaySeconds'] as num?)?.toInt() ?? 0,
         totalSeconds: (json['totalSeconds'] as num?)?.toInt() ?? 0,
-        together: json['together'] == true,
+        together: together,
+        fullDays: (json['fullDays'] as num?)?.toInt() ?? 0,
         todayPeople: (json['todayPeople'] as num?)?.toInt() ?? 0,
         todayTotalSeconds: (json['todayTotalSeconds'] as num?)?.toInt() ?? 0,
         recentDays: [for (final d in (json['recentDays'] as List? ?? const [])) (d as num).toInt()],
@@ -268,19 +337,32 @@ class StudyHallRepository {
 query StudyHall {
   studyHall(allowTogether: true) {
     building dayStartedAt dayEndsAt todaySeconds yesterdaySeconds studyingNow capSeconds
-    floors { index isRoof fromMinutes toMinutes people studyingNow seconds }
+    floors { index isRoof fromMinutes toMinutes people studyingNow seconds totalSeconds }
     buildings { studyTime people }
     studyingNowTotal myAvatar bestDaySeconds recentDays totalSeconds together todayPeople todayTotalSeconds
     neighbors { userID name avatar todaySeconds studyingNow }
+    fullDays
   }
 }
 ''';
 
+  /// The same, for a backend from before fullDays (Dec 2026).
+  static final _queryOld = _query.replaceFirst(RegExp(r'\s*fullDays'), '');
+
   static const _floor = r'''
-query StudyHallFloor($floor: Int!) {
-  studyHallFloor(floor: $floor, allowTogether: true) { userID name avatar todaySeconds studyingNow }
+query StudyHallFloor($floor: Int!, $offset: Int) {
+  studyHallFloor(floor: $floor, allowTogether: true, offset: $offset) { userID name avatar todaySeconds studyingNow }
 }
 ''';
+
+  static const _profile = r'''
+query StudyHallProfile($userID: ID) {
+  studyHallProfile(userID: $userID, allowTogether: true) { sessionSeconds weekDays totalSeconds fishCount lastFish }
+}
+''';
+
+  /// The most people one [floorPeople] page holds.
+  static const floorPage = 60;
 
   static const _saveAvatar = r'''
 mutation SetHallAvatar($avatar: String!) {
@@ -290,7 +372,7 @@ mutation SetHallAvatar($avatar: String!) {
 
   static const _wardrobe = r'''
 query HallWardrobe {
-  hallWardrobe { version items { slot id name hours wear face top phones } }
+  hallWardrobe { version items { slot id name hours wear face top phones premium back color } }
 }
 ''';
 
@@ -340,7 +422,13 @@ mutation MoveStudyHallBuilding($input: UpdateProfileInput!) {
   Future<StudyHall> load() async {
     // The wardrobe first: characters are read against it.
     final wardrobe = refreshWardrobe();
-    final data = await _request(query: _query);
+    Map<String, dynamic> data;
+    try {
+      data = await _request(query: _query);
+    } catch (e) {
+      if (!e.toString().contains('fullDays')) rethrow;
+      data = await _request(query: _queryOld);
+    }
     await wardrobe;
     final hall = StudyHall.fromJson(data['studyHall'] as Map<String, dynamic>);
     cached = hall;
@@ -348,16 +436,24 @@ mutation MoveStudyHallBuilding($input: UpdateProfileInput!) {
     return hall;
   }
 
-  /// Everybody on one floor of your building today (you left out).
-  Future<List<HallNeighbor>> floorPeople(int floor) async {
-    final data = await _request(query: _floor, variables: {'floor': floor});
+  /// A page of the people on one floor of your building today (you left out),
+  /// from [offset].
+  Future<List<HallNeighbor>> floorPeople(int floor, {int offset = 0}) async {
+    final data = await _request(query: _floor, variables: {'floor': floor, 'offset': offset});
     return [
       for (final n in (data['studyHallFloor'] as List? ?? const [])) HallNeighbor.fromJson(n as Map<String, dynamic>),
     ];
   }
 
+  /// The card of someone in the hall; your own without [userId].
+  Future<HallProfile> profile(String? userId) async {
+    final data = await _request(query: _profile, variables: {'userID': userId});
+    return HallProfile.fromJson(data['studyHallProfile'] as Map<String, dynamic>);
+  }
+
   Future<void> saveAvatar(HallAvatar avatar) async {
     await _request(query: _saveAvatar, variables: {'avatar': jsonEncode(avatar.toJson())});
+    AppAnalytics.instance.hallAvatarSaved();
   }
 
   static const _aquariumFields = r'''
@@ -377,6 +473,7 @@ mutation MoveStudyHallBuilding($input: UpdateProfileInput!) {
       query: 'mutation PickHallFish(\$kind: String!) { pickHallFish(kind: \$kind) { $_aquariumFields } }',
       variables: {'kind': kind},
     );
+    AppAnalytics.instance.aquariumFishPicked(kind);
     return aquariumCache = HallAquarium.fromJson(data['pickHallFish'] as Map<String, dynamic>);
   }
 
@@ -396,5 +493,8 @@ mutation MoveStudyHallBuilding($input: UpdateProfileInput!) {
     await _request(query: _move, variables: {
       'input': {'studyTime': to.apiValue},
     });
+    AppAnalytics.instance
+      ..hallBuildingMoved()
+      ..studentTraits(studyTime: to.apiValue);
   }
 }

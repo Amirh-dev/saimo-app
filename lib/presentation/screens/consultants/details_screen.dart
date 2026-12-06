@@ -2,6 +2,8 @@
 
 import 'package:simo_learn/presentation/widgets/net_image.dart';
 import 'package:flutter/material.dart';
+import 'package:simo_learn/data/analytics/analytics_events.dart';
+import 'package:simo_learn/data/analytics/app_analytics.dart';
 import 'package:simo_learn/presentation/screens/consultants/consultant_models.dart';
 import 'package:simo_learn/presentation/screens/consultants/consultant_repository.dart';
 import 'package:simo_learn/presentation/screens/consultants/reviews_sheet.dart';
@@ -63,6 +65,9 @@ class _ConsultantDetailsScreenState extends State<ConsultantDetailsScreen> {
   @override
   void initState() {
     super.initState();
+    AppAnalytics.instance
+      ..screen('counselor_details')
+      ..counselorViewed(_c.id);
     _load();
   }
 

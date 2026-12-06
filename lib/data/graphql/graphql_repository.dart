@@ -204,6 +204,9 @@ class GraphQLRepository {
           body: jsonEncode({
             'query': query,
             'variables': variables,
+            // This build typesets TeX formulas (MathText); older builds do
+            // not say so and get formulas as plain text from the server.
+            'extensions': {'saimoMath': 'tex'},
           }),
         );
 

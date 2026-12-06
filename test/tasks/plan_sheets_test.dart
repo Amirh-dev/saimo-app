@@ -64,6 +64,7 @@ void main() {
       WidgetTester tester, {
       Jalali? day,
       bool timed = true,
+      bool firstTask = false,
       Future<List<String>> Function(String title)? suggest,
     }) {
       drafts = [];
@@ -75,6 +76,7 @@ void main() {
           initialDay: day ?? testToday,
           today: testToday,
           initialTimed: timed,
+          firstTask: firstTask,
           suggestTags: suggest ?? (_) async => const ['ریاضی', 'فیزیک'],
           tagCatalog: () => (
             names: const ['ریاضی', 'فیزیک', 'حسابان', 'حسابداری', 'زیست'],
@@ -89,6 +91,57 @@ void main() {
         ),
       );
     }
+
+    testWidgets('the first task asks only for a title and a duration',
+        (tester) async {
+      await openQuickAdd(tester, firstTask: true);
+
+      expect(find.text('اولین تسکت'), findsOneWidget);
+      expect(find.text('چند دقیقه؟'), findsOneWidget);
+      expect(_key('quick-add-play-note'), findsOneWidget);
+      expect(find.text('نوع'), findsNothing);
+      expect(find.text('روز انجام'), findsNothing);
+      expect(_key('quick-add-more'), findsNothing);
+
+      // A tag the title names shows in one line under it.
+      await tester.enterText(_key('quick-add-title'), 'تمرین ریاضی');
+      await _waitForSuggestions(tester);
+      expect(_key('quick-add-simple-tags'), findsOneWidget);
+
+      await tester.tap(_key('quick-add-minutes-60'));
+      await tester.pump();
+      await tester.tap(_key('quick-add-submit'));
+      await tester.pumpAndSettle();
+
+      final draft = drafts.single;
+      expect(draft.title, 'تمرین ریاضی');
+      expect(draft.timedMinutes, 60);
+      expect(draft.tags, ['ریاضی']);
+      expect(ymd(draft.day), ymd(testToday));
+      // Closed: the next step is on the tasks screen.
+      expect(_key('quick-add-sheet'), findsNothing);
+    });
+
+    testWidgets('«بیشتر» opens the full sheet and keeps what was typed',
+        (tester) async {
+      await openQuickAdd(tester, firstTask: true);
+      await tester.enterText(_key('quick-add-title'), 'خلاصه زیست');
+      await tester.tap(_key('quick-add-minutes-25'));
+      await tester.pump();
+
+      await tester.tap(_key('quick-add-simple-more'));
+      await tester.pumpAndSettle();
+      expect(find.text('تسک جدید'), findsOneWidget);
+      expect(find.text('روز انجام'), findsOneWidget);
+      expect(tester.widget<TextField>(_key('quick-add-title')).controller!.text,
+          'خلاصه زیست');
+
+      await tester.tap(_key('quick-add-submit'));
+      await tester.pumpAndSettle();
+      expect(drafts.single.timedMinutes, 25);
+      // Still the first task: the sheet closes.
+      expect(_key('quick-add-sheet'), findsNothing);
+    });
 
     testWidgets('fields run title, tags, type and time, then day',
         (tester) async {

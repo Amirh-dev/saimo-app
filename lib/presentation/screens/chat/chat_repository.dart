@@ -1,4 +1,6 @@
 import 'package:ferry/ferry.dart';
+import 'package:simo_learn/data/analytics/analytics_events.dart';
+import 'package:simo_learn/data/analytics/app_analytics.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/graphql/mutations/__generated__/create_direct_chat.req.gql.dart';
 import 'package:simo_learn/graphql/mutations/__generated__/delete_message.req.gql.dart';
@@ -146,6 +148,8 @@ class ChatRepository {
         chatID: chatID,
         incoming: [message],
       );
+      // Only that a message went out, never its words.
+      AppAnalytics.instance.messageSent();
       return message;
     }
     throw const GraphQLRawException('ارسال پیام ناموفق بود');

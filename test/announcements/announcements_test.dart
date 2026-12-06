@@ -25,6 +25,7 @@ import 'package:simo_learn/features/dashboard/cubit/dashboard_cubit.dart';
 import 'package:simo_learn/features/dashboard/dashboard_repository.dart';
 import 'package:simo_learn/features/profile/profile_repository.dart';
 import 'package:simo_learn/presentation/screens/announcements/announcements_screen.dart';
+import 'package:simo_learn/presentation/screens/messages/messages_screen.dart';
 import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
 import 'package:simo_learn/presentation/screens/consultants/active_counselor_store.dart';
 import 'package:simo_learn/presentation/screens/dashboard/index.dart';
@@ -43,6 +44,7 @@ Announcement _message(
   String? link,
   String? label,
   Duration ago = Duration.zero,
+  bool large = false,
 }) =>
     Announcement(
       id: id,
@@ -55,6 +57,7 @@ Announcement _message(
       buttonLabel: label,
       buttonPage: page,
       buttonUrl: link,
+      largeOnHome: large,
     );
 
 class _Inbox implements AnnouncementsRepository {
@@ -251,7 +254,7 @@ void main() {
     });
   });
 
-  testWidgets('the home header shows the message until the inbox is opened', (tester) async {
+  testWidgets('the home header shows the message and opens the team chat', (tester) async {
     final inbox = _Inbox([
       _message('a1', title: 'قابلیت جدید: تکرار هفتگی', image: true, page: AnnouncementPage.tasks, label: 'ببین چطوری'),
       _message('a2',
@@ -277,21 +280,12 @@ void main() {
     expect(find.text('۲'), findsOneWidget);
     await _shot(tester, 'home-message-image');
 
+    // The team's messages now live in the team chat.
     await tester.tap(find.byKey(const ValueKey('home-announcement')));
-    await tester.pumpAndSettle();
-    await _settleImages(tester);
-    expect(find.byType(AnnouncementsScreen), findsOneWidget);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(TeamChatScreen), findsOneWidget);
     expect(inbox.opened, [('a1', AnnouncementVia.home)]);
-    expect(inbox.markedSeen, 1);
-    expect(store.unreadCount, 0);
-    expect(store.homeCard, isNull);
-    expect(find.text('امروز'), findsOneWidget);
-    expect(find.text('دیروز'), findsOneWidget);
-    await _shot(tester, 'inbox');
-
-    await tester.tap(find.byKey(const ValueKey('announcement-button-a1')));
-    await tester.pumpAndSettle();
-    expect(inbox.clicked, ['a1']);
 
     await _closeHome(tester, cubit);
   });
@@ -308,10 +302,47 @@ void main() {
     await _closeHome(tester, cubit);
   });
 
+  testWidgets('the compact row stays one line each', (tester) async {
+    AnnouncementsStore.instance.set(
+      unreadCount: 1,
+      homeCard: _message('c1',
+          title: 'آزمون آزمایشی جمعه‌ی این هفته با تحلیل کامل',
+          body: 'برنامه‌ی این هفته‌ت رو با آزمون جمعه هماهنگ کن؛ دو روز مونده و تحلیلش هم بعد از آزمون توی اپ میاد.',
+          image: true),
+    );
+    final cubit = await _pumpHome(tester);
+    await _settleImages(tester);
+    expect(find.byKey(const ValueKey('home-announcement-large')), findsNothing);
+    final body = tester.widget<Text>(find.text('برنامه‌ی این هفته‌ت رو با آزمون جمعه هماهنگ کن؛ دو روز مونده و تحلیلش هم بعد از آزمون توی اپ میاد.'));
+    expect(body.maxLines, 1);
+    await _shot(tester, 'home-message-compact-long');
+    await _closeHome(tester, cubit);
+  });
+
+  testWidgets('the large card shows the picture across the top', (tester) async {
+    AnnouncementsStore.instance.set(
+      unreadCount: 1,
+      homeCard: _message('l1',
+          title: 'جزوه‌های فیزیک دوازدهم رسید',
+          body: 'فصل ۱ تا ۳ با تست‌های پرتکرار کنکور و پاسخ تشریحی، تو کوله‌پشتی منتظرته. تا آخر هفته با تخفیف.',
+          image: true,
+          large: true),
+    );
+    final cubit = await _pumpHome(tester);
+    await _settleImages(tester);
+    expect(find.byKey(const ValueKey('home-announcement-large')), findsOneWidget);
+    await _shot(tester, 'home-message-large');
+    await tester.tap(find.byKey(const ValueKey('home-announcement')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(TeamChatScreen), findsOneWidget);
+    await _closeHome(tester, cubit);
+  });
+
   testWidgets('no message: no row and no badge', (tester) async {
     final cubit = await _pumpHome(tester);
     expect(find.byKey(const ValueKey('home-announcement')), findsNothing);
-    expect(find.byKey(const ValueKey('announcement-bell')), findsOneWidget);
+    expect(find.byKey(const ValueKey('messages-button')), findsOneWidget);
     await _shot(tester, 'home-no-message');
     await _closeHome(tester, cubit);
   });

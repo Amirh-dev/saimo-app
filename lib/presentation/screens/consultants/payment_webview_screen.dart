@@ -42,10 +42,14 @@ PaymentPageKind classifyPaymentUrl(String url) {
   }
   final path = uri?.path ?? url;
   if (path.contains('/payments/counseling/callback/') ||
+      path.contains('/payments/notes/callback/') ||
+      path.contains('/payments/premium/callback/') ||
       (uri?.queryParameters.containsKey('paymentStatus') ?? false)) {
     return PaymentPageKind.serverReturn;
   }
-  if (path.contains('/payments/counseling/checkout/')) {
+  if (path.contains('/payments/counseling/checkout/') ||
+      path.contains('/payments/notes/checkout/') ||
+      path.contains('/payments/premium/checkout/')) {
     return PaymentPageKind.checkoutLauncher;
   }
   return PaymentPageKind.gateway;

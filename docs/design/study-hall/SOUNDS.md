@@ -21,3 +21,19 @@ loudness-matched, mono AAC 64 kbps.
 | wind.m4a | https://freesound.org/s/380379/ | cribbler |
 
 forest_night starts at 40 % volume in the app (the user found it a bit loud).
+
+## park.m4a (a mix)
+
+A park with Persian voices; no Persian park recording exists on Freesound, so
+three recordings are layered, each made into its own 55 s loop, then mixed and
+loudness-matched (-25 LUFS):
+
+| Layer | Source | Author | License |
+|---|---|---|---|
+| Birds and light wind (garden, Denmark) | https://freesound.org/s/204711/ | Matmorfus | CC0 1.0 |
+| Persian chatter (gallery in Tehran), muffled, slight echo, 6 dB under the birds | https://freesound.org/s/873528/ | Ned6 | **CC BY 4.0** |
+| Distant crowd (bazaar in Tehran), heavily muffled, far under | https://freesound.org/s/553167/ | nickcase | CC0 1.0 |
+
+**CC BY 4.0 needs credit**: "Art Gallery Ambience 01" by Ned6
+(https://freesound.org/s/873528/), licensed CC BY 4.0, modified (cut, filtered,
+mixed). It must appear somewhere users can see (e.g. an about/credits page).

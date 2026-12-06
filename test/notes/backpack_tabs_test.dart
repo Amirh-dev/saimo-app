@@ -1,0 +1,155 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:simo_learn/features/notes/notes_models.dart';
+import 'package:simo_learn/features/notes/notes_repository.dart';
+import 'package:simo_learn/features/notes/notes_store.dart';
+import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
+import 'package:simo_learn/presentation/screens/notes/backpack_tabs.dart';
+import 'package:simo_learn/presentation/screens/notes/box_art.dart';
+import 'package:simo_learn/presentation/screens/notes/notes_tab.dart';
+
+import '../tasks/support/app_fonts.dart';
+
+/// The backpack's exams tab (grouped by chapter) and flashcards tab (decks,
+/// cards still to pick).
+
+const _tree = [
+  CurriculumNode(id: 'phy', title: 'فیزیک ۱۲'),
+  CurriculumNode(id: 'ch1', title: 'حرکت بر خط راست', parentId: 'phy'),
+  CurriculumNode(id: 'bio', title: 'زیست ۱۲'),
+  CurriculumNode(id: 'ch5', title: 'تنفس یاخته‌ای', parentId: 'bio'),
+];
+
+StoreNote _exam(String id, String title, String node, {int? best, int questions = 20}) => StoreNote.fromJson({
+      'id': id,
+      'kind': 'EXAM',
+      'title': title,
+      'subject': node == 'ch1' ? 'فیزیک' : 'زیست',
+      'grade': 12,
+      'questionCount': questions,
+      'owned': true,
+      'nodeID': node,
+      'progress': {'bestExamPercent': best},
+    });
+
+final _exams = [
+  _exam('e1', 'آزمون جامع فصل ۱', 'ch1', questions: 40),
+  _exam('e2', 'مبحثی: سرعت متوسط', 'ch1', best: 80, questions: 15),
+  _exam('e3', 'مبحثی: نمودار مکان-زمان', 'ch1', best: 65),
+  _exam('e4', 'مبحثی: سرعت لحظه‌ای', 'ch1'),
+  _exam('e5', 'مبحثی: شتاب', 'ch1'),
+  _exam('e6', 'آزمون فصل ۵', 'ch5', best: 72, questions: 40),
+  StoreNote.fromJson({'id': 'e7', 'kind': 'EXAM', 'title': 'آزمون بدون جا', 'subject': 'شیمی', 'grade': 11, 'owned': true}),
+];
+
+final _note = StoreNote.fromJson({
+  'id': 'n1',
+  'kind': 'NOTE',
+  'title': 'حرکت بر خط راست',
+  'subject': 'فیزیک',
+  'cardCount': 120,
+  'owned': true,
+  'progress': {'cardsInBox': 4},
+});
+
+class _FakeRepo implements NotesRepository {
+  @override
+  Future<List<StoreNote>> myNotes({bool exams = false}) async => exams ? _exams : [_note];
+
+  @override
+  Future<List<CurriculumNode>> tree() async => _tree;
+
+  @override
+  Future<ReviewBox> box() async => NotesStore.instance.box;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+const _box = ReviewBox(
+  dueToday: 7,
+  total: 46,
+  levels: [10, 10, 10, 6, 10],
+  streakDays: 3,
+  reviewedToday: 0,
+  forecast: [7, 3, 2, 0, 0, 0, 0],
+  notes: [
+    ReviewBoxNote(noteId: 'n1', title: 'حرکت بر خط راست', subject: 'فیزیک', total: 4, due: 4, levels: [4, 0, 0, 0, 0]),
+    ReviewBoxNote(noteId: 'n2', title: 'تنفس یاخته‌ای', subject: 'زیست', total: 34, due: 3, levels: [6, 10, 10, 2, 6]),
+    ReviewBoxNote(noteId: freeDeckId, title: '', total: 8, due: 0, levels: [2, 0, 2, 2, 2]),
+  ],
+);
+
+void main() {
+  setUpAll(loadAppFonts);
+  setUpAll(() => BoxArt.skipRise = true);
+
+  Future<void> shoot(WidgetTester tester, String name) async {
+    const dir = String.fromEnvironment('SHOT_DIR');
+    if (dir.isEmpty) return;
+    final boundary = tester.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+    final bytes = await tester.runAsync(() async {
+      final image = await boundary.toImage(pixelRatio: 2);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      return data!.buffer.asUint8List();
+    });
+    File('$dir/bp-$name.png').writeAsBytesSync(bytes!);
+  }
+
+  Future<void> show(WidgetTester tester, ReviewBox box) async {
+    tester.view.physicalSize = const Size(390 * 2, 844 * 2);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    NotesStore.instance.attach(_FakeRepo());
+    NotesStore.instance.set(box);
+    await tester.pumpWidget(const RepaintBoundary(
+      child: MaterialApp(home: Directionality(textDirection: TextDirection.rtl, child: AppTabsShell(tabs: [NotesScreen()], titles: null))),
+    ));
+    await tester.pumpAndSettle();
+  }
+
+  test('exam sets group by chapter in tree order, the unfiled last', () {
+    final groups = groupExams(_exams, _tree);
+    expect([for (final g in groups) g.title], ['حرکت بر خط راست', 'تنفس یاخته‌ای', 'شیمی']);
+    expect(groups.first.place, 'فیزیک ۱۲');
+    expect(groups.first.exams.length, 5);
+  });
+
+  test('cards left come from the shelf copy', () {
+    expect(_note.cardsLeft, 116);
+    // An older server sends no count: nothing is offered.
+    expect(StoreNote.fromJson({'id': 'x', 'title': '', 'cardCount': 9, 'owned': true, 'progress': {}}).cardsLeft, 0);
+  });
+
+  testWidgets('with cards due it opens on the flashcards, with the cards to pick', (tester) async {
+    await show(tester, _box);
+    expect(find.text('دسته‌ها'), findsOneWidget);
+    expect(find.text('۱۱۶ کارت این جزوه هنوز تو جعبه نیست'), findsOneWidget);
+    expect(find.text('کارت‌های آزاد'), findsOneWidget);
+    await shoot(tester, 'cards');
+  });
+
+  testWidgets('the exams tab groups by chapter and opens the rest', (tester) async {
+    await show(tester, ReviewBox.empty);
+    expect(find.text('قفسه‌ی من'), findsOneWidget);
+    await tester.tap(find.text('آزمون‌ها'));
+    await tester.pumpAndSettle();
+    expect(find.text('آزمون‌های من'), findsOneWidget);
+    expect(find.text('حرکت بر خط راست'), findsOneWidget);
+    expect(find.text('فیزیک ۱۲'), findsOneWidget);
+    expect(find.text('۸۰٪'), findsOneWidget);
+    expect(find.text('۲ آزمون دیگه'), findsOneWidget);
+    await shoot(tester, 'exams');
+    await tester.tap(find.text('۲ آزمون دیگه'));
+    await tester.pumpAndSettle();
+    expect(find.text('مبحثی: شتاب'), findsOneWidget);
+    // Exams are no longer on the shelf.
+    await tester.tap(find.text('جزوه‌ها'));
+    await tester.pumpAndSettle();
+    expect(find.text('آزمون جامع فصل ۱'), findsNothing);
+  });
+}

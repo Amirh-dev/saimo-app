@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:simo_learn/core/global/global_data_model.dart';
+import 'package:simo_learn/presentation/screens/tasks/tag_selection.dart';
+import 'package:simo_learn/presentation/screens/tasks/task_form_widgets.dart';
 import 'package:simo_learn/presentation/screens/tasks/task_mapping.dart';
 import 'package:simo_learn/presentation/screens/tasks/tasks_api.dart';
 import 'package:simo_learn/presentation/screens/tasks/weekly/plan_widgets.dart';
@@ -47,16 +50,142 @@ Future<TaskReport?> showTaskReportPopup(
   );
 }
 
+/// What a free study session was, as the student names it after stopping:
+/// a task title and its tags, as quick add picks them.
+typedef FreeStudyDetails = ({String title, List<String> tags});
+
+/// After a free study session: first what it was (a title and its tags, saved
+/// by [onDetails] onto the session's task), then the usual report. One popup,
+/// two steps; «بعداً» leaves the session as «مطالعه آزاد» and goes on to the
+/// report. Resolves to the saved report, or null when that was skipped.
+Future<TaskReport?> showFreeStudyPopup(
+  BuildContext context, {
+  required Duration studied,
+  required Future<void> Function(FreeStudyDetails details) onDetails,
+  required Future<void> Function(TaskReport report) onSubmit,
+  Future<List<String>> Function(String title)? suggestTags,
+  TagCatalog Function()? tagCatalog,
+}) {
+  return showGeneralDialog<TaskReport>(
+    context: context,
+    // A tap beside it must not lose what was typed.
+    barrierDismissible: false,
+    barrierLabel: 'بستن',
+    barrierColor: AppColors.black1.withValues(alpha: 0.28),
+    transitionDuration: const Duration(milliseconds: 260),
+    pageBuilder: (context, animation, secondary) => _TaskReportPopup(
+      initial: null,
+      finishesTask: false,
+      onSubmit: onSubmit,
+      free: _FreeStudy(
+        studied: studied,
+        onDetails: onDetails,
+        suggestTags: suggestTags,
+        tagCatalog: tagCatalog,
+      ),
+    ),
+    transitionBuilder: (context, animation, secondary, child) {
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: AppMotion.settle,
+        reverseCurve: Curves.easeIn,
+      );
+      return FadeTransition(
+        opacity: curved,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.94, end: 1).animate(curved),
+          child: child,
+        ),
+      );
+    },
+  );
+}
+
+/// A finished free session left unnamed, tapped in the task list: only the
+/// «چی خوندی؟» step of [showFreeStudyPopup], no report. True when saved.
+Future<bool> showNameFreeStudyPopup(
+  BuildContext context, {
+  required Duration studied,
+  required Future<void> Function(FreeStudyDetails details) onDetails,
+  Future<List<String>> Function(String title)? suggestTags,
+  TagCatalog Function()? tagCatalog,
+}) async {
+  var saved = false;
+  await showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    barrierLabel: 'بستن',
+    barrierColor: AppColors.black1.withValues(alpha: 0.28),
+    transitionDuration: const Duration(milliseconds: 260),
+    pageBuilder: (context, animation, secondary) => _TaskReportPopup(
+      initial: null,
+      finishesTask: false,
+      onSubmit: (_) async {},
+      free: _FreeStudy(
+        studied: studied,
+        onDetails: (details) async {
+          await onDetails(details);
+          saved = true;
+        },
+        suggestTags: suggestTags,
+        tagCatalog: tagCatalog,
+        nameOnly: true,
+      ),
+    ),
+    transitionBuilder: (context, animation, secondary, child) {
+      final curved = CurvedAnimation(parent: animation, curve: AppMotion.settle, reverseCurve: Curves.easeIn);
+      return FadeTransition(
+        opacity: curved,
+        child: ScaleTransition(scale: Tween<double>(begin: 0.94, end: 1).animate(curved), child: child),
+      );
+    },
+  );
+  return saved;
+}
+
+class _FreeStudy {
+  const _FreeStudy({
+    required this.studied,
+    required this.onDetails,
+    required this.suggestTags,
+    required this.tagCatalog,
+    this.nameOnly = false,
+  });
+
+  /// Only naming: no step bar, no report; saving or «بعداً» closes it.
+  final bool nameOnly;
+  final Duration studied;
+  final Future<void> Function(FreeStudyDetails details) onDetails;
+  final Future<List<String>> Function(String title)? suggestTags;
+  final TagCatalog Function()? tagCatalog;
+}
+
+/// «۴۷ دقیقه», «۱ ساعت», «۱ ساعت و ۲۰ دقیقه»; never under a minute.
+String studiedLabel(Duration studied) {
+  final minutes = studied.inMinutes < 1 ? 1 : studied.inMinutes;
+  final h = minutes ~/ 60, m = minutes % 60;
+  final text = h == 0
+      ? '$m دقیقه'
+      : m == 0
+          ? '$h ساعت'
+          : '$h ساعت و $m دقیقه';
+  return convertToPersianNumbers(text);
+}
+
 class _TaskReportPopup extends StatefulWidget {
   const _TaskReportPopup({
     required this.initial,
     required this.finishesTask,
     required this.onSubmit,
+    this.free,
   });
 
   final TaskReport? initial;
   final bool finishesTask;
   final Future<void> Function(TaskReport report) onSubmit;
+
+  /// Set after a free study session: the popup first asks what it was.
+  final _FreeStudy? free;
 
   @override
   State<_TaskReportPopup> createState() => _TaskReportPopupState();
@@ -77,6 +206,19 @@ class _TaskReportPopupState extends State<_TaskReportPopup> {
   bool _saving = false;
   String? _error;
 
+  // The free study step: what the session was.
+  late bool _naming = widget.free != null;
+  final TextEditingController _title = TextEditingController();
+  String? _titleError;
+  int _titleErrorTick = 0;
+
+  /// The title once saved, shown over the report.
+  String? _named;
+  late final TagSelection _tags = TagSelection(
+    suggest: widget.free?.suggestTags,
+    readCatalog: widget.free?.tagCatalog,
+  );
+
   static String _digits(int? value) =>
       value == null ? '' : convertToPersianNumbers(value.toString());
 
@@ -94,11 +236,77 @@ class _TaskReportPopupState extends State<_TaskReportPopup> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    _title.addListener(() {
+      if (_titleError != null && _title.text.trim().isNotEmpty) {
+        setState(() => _titleError = null);
+      }
+      _tags.titleChanged(_title.text);
+    });
+  }
+
+  @override
   void dispose() {
     _total.dispose();
     _correct.dispose();
     _note.dispose();
+    _title.dispose();
+    _tags.dispose();
     super.dispose();
+  }
+
+  Future<void> _saveDetails() async {
+    if (_saving) return;
+    final title = _title.text.trim();
+    if (title.isEmpty) {
+      setState(() {
+        _titleError = 'بنویس چی خوندی، یا «بعداً» رو بزن.';
+        _titleErrorTick++;
+      });
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.free!
+          .onDetails((title: title, tags: List.unmodifiable(_tags.selected)));
+      if (!mounted) return;
+      HapticFeedback.lightImpact();
+      if (widget.free!.nameOnly) {
+        Navigator.of(context).pop();
+        return;
+      }
+      setState(() {
+        _saving = false;
+        _named = title;
+        _naming = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = taskFailureMessage(
+          error,
+          fallback: 'ثبت مشخصات ناموفق بود. دوباره امتحان کن.',
+        );
+      });
+    }
+  }
+
+  void _later() {
+    FocusScope.of(context).unfocus();
+    if (widget.free!.nameOnly) {
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() {
+      _naming = false;
+      _error = null;
+    });
   }
 
   /// The report as entered, or why it cannot be saved yet.
@@ -180,76 +388,29 @@ class _TaskReportPopupState extends State<_TaskReportPopup> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _SuccessHeader(finishesTask: widget.finishesTask),
-                      const SizedBox(height: 24),
-                      _RatingCard(
-                        rating: _rating,
-                        onChanged: _saving
+                      _SuccessHeader(
+                        text: widget.free != null
+                            ? '${studiedLabel(widget.free!.studied)} درس خوندی.'
+                            : widget.finishesTask
+                                ? 'با ثبت گزارش، تسک تموم می‌شه.'
+                                : 'تسک تموم شد.',
+                        subtitle: widget.free == null || widget.free!.nameOnly
                             ? null
-                            : (value) => setState(() {
-                                  _rating = value;
-                                  _error = null;
-                                }),
-                      ).hMargin(8),
-                      const SizedBox(height: 20),
-                      _TestCheckbox(
-                        checked: _tookTest,
-                        onTap: _saving
-                            ? null
-                            : () => setState(() {
-                                  _tookTest = !_tookTest;
-                                  _error = null;
-                                }),
-                      ).hMargin(8),
+                            : _named ?? 'به آمار امروزت اضافه شد.',
+                      ),
+                      if (widget.free?.nameOnly ?? false)
+                        const _NameWarning().tMargin(10),
+                      if (widget.free != null && !widget.free!.nameOnly)
+                        _Steps(current: _naming ? 0 : 1).tMargin(14),
                       AnimatedSize(
-                        duration: const Duration(milliseconds: 220),
+                        duration: const Duration(milliseconds: 260),
                         curve: Curves.easeOutCubic,
                         alignment: Alignment.topCenter,
-                        child: _tookTest
-                            ? _TestFields(
-                                total: _total,
-                                correct: _correct,
-                                enabled: !_saving,
-                                accuracy: _accuracy,
-                                // Rebuilds the live percentage too.
-                                onChanged: () => setState(() => _error = null),
-                              ).tMargin(12).hMargin(8)
-                            : const SizedBox(width: double.infinity),
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 220),
+                          child: _naming ? _buildDetails() : _buildReport(),
+                        ),
                       ),
-                      _NoteField(
-                        controller: _note,
-                        expanded: _showNote,
-                        enabled: !_saving,
-                        onExpand: () => setState(() => _showNote = true),
-                      ).tMargin(14).hMargin(8),
-                      if (_error != null)
-                        ReText(
-                          _error!,
-                          key: const ValueKey('task-report-error'),
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.errorColor,
-                          textAlign: TextAlign.center,
-                        ).tMargin(14).hMargin(16),
-                      const SizedBox(height: 24),
-                      _PopupButton(
-                        key: const ValueKey('task-report-submit'),
-                        text: 'ثبت گزارش',
-                        background: AppColors.secondary,
-                        textColor: AppColors.white,
-                        loading: _saving,
-                        onTap: _submit,
-                      ).hMargin(8),
-                      const SizedBox(height: 10),
-                      _PopupButton(
-                        key: const ValueKey('task-report-skip'),
-                        text: 'رد کردن',
-                        background: AppColors.whiteSec,
-                        textColor: AppColors.black1,
-                        borderColor: AppColors.gray2,
-                        onTap:
-                            _saving ? null : () => Navigator.of(context).pop(),
-                      ).hMargin(8),
                     ],
                   ),
                 ),
@@ -260,13 +421,187 @@ class _TaskReportPopupState extends State<_TaskReportPopup> {
       ),
     );
   }
+
+  /// Step one after free study: what it was, as quick add asks it.
+  Widget _buildDetails() {
+    return Column(
+      key: const ValueKey('free-study-details'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const TaskSectionLabel('چی خوندی؟'),
+            TaskTextField(
+              fieldKey: const ValueKey('free-study-title'),
+              controller: _title,
+              hint: 'مثلاً «حل تست حرکت‌شناسی»',
+              textInputAction: TextInputAction.done,
+              error: _titleError,
+              errorTick: _titleErrorTick,
+              onSubmitted: (_) => _saveDetails(),
+            ),
+            TagTitleHint(selection: _tags, keyPrefix: 'free-study'),
+            TaskSectionLabel(
+              'تگ‌ها',
+              trailing: TagSuggestionStatus(
+                  selection: _tags, keyPrefix: 'free-study'),
+            ),
+            TagSelectionChips(selection: _tags, keyPrefix: 'free-study'),
+          ],
+        ).hMargin(8),
+        if (_error != null)
+          ReText(
+            _error!,
+            key: const ValueKey('free-study-error'),
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            color: AppColors.errorColor,
+            textAlign: TextAlign.center,
+          ).tMargin(14).hMargin(16),
+        const SizedBox(height: 24),
+        _PopupButton(
+          key: const ValueKey('free-study-save'),
+          text: 'ثبت مشخصات',
+          background: AppColors.secondary,
+          textColor: AppColors.white,
+          loading: _saving,
+          onTap: _saveDetails,
+        ).hMargin(8),
+        const SizedBox(height: 10),
+        _PopupButton(
+          key: const ValueKey('free-study-later'),
+          text: 'بعداً',
+          background: AppColors.whiteSec,
+          textColor: AppColors.black1,
+          borderColor: AppColors.gray2,
+          onTap: _saving ? null : _later,
+        ).hMargin(8),
+      ],
+    );
+  }
+
+  Widget _buildReport() {
+    return Column(
+      key: const ValueKey('task-report-step'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(height: widget.free == null ? 24 : 32),
+        _RatingCard(
+          question: widget.free == null
+              ? 'به عملکرد خودت در این تسک چه امتیازی می‌دی؟'
+              : 'به تمرکزت تو این مطالعه چه امتیازی می‌دی؟',
+          rating: _rating,
+          onChanged: _saving
+              ? null
+              : (value) => setState(() {
+                    _rating = value;
+                    _error = null;
+                  }),
+        ).hMargin(8),
+        const SizedBox(height: 20),
+        _TestCheckbox(
+          checked: _tookTest,
+          onTap: _saving
+              ? null
+              : () => setState(() {
+                    _tookTest = !_tookTest;
+                    _error = null;
+                  }),
+        ).hMargin(8),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: _tookTest
+              ? _TestFields(
+                  total: _total,
+                  correct: _correct,
+                  enabled: !_saving,
+                  accuracy: _accuracy,
+                  // Rebuilds the live percentage too.
+                  onChanged: () => setState(() => _error = null),
+                ).tMargin(12).hMargin(8)
+              : const SizedBox(width: double.infinity),
+        ),
+        _NoteField(
+          controller: _note,
+          expanded: _showNote,
+          enabled: !_saving,
+          onExpand: () => setState(() => _showNote = true),
+        ).tMargin(14).hMargin(8),
+        if (_error != null)
+          ReText(
+            _error!,
+            key: const ValueKey('task-report-error'),
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            color: AppColors.errorColor,
+            textAlign: TextAlign.center,
+          ).tMargin(14).hMargin(16),
+        const SizedBox(height: 24),
+        _PopupButton(
+          key: const ValueKey('task-report-submit'),
+          text: 'ثبت گزارش',
+          background: AppColors.secondary,
+          textColor: AppColors.white,
+          loading: _saving,
+          onTap: _submit,
+        ).hMargin(8),
+        const SizedBox(height: 10),
+        _PopupButton(
+          key: const ValueKey('task-report-skip'),
+          text: 'رد کردن',
+          background: AppColors.whiteSec,
+          textColor: AppColors.black1,
+          borderColor: AppColors.gray2,
+          onTap: _saving ? null : () => Navigator.of(context).pop(),
+        ).hMargin(8),
+      ],
+    );
+  }
+}
+
+/// Two short bars: which of the free study popup's steps this is.
+class _Steps extends StatelessWidget {
+  const _Steps({required this.current});
+
+  final int current;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'مرحله‌ی ${convertToPersianNumbers('${current + 1}')} از ۲',
+      excludeSemantics: true,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          for (var i = 0; i < 2; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              width: i == current ? 22 : 8,
+              height: 6,
+              decoration: BoxDecoration(
+                color: i <= current ? AppColors.black1 : AppColors.gray2,
+                borderRadius: BorderRadius.circular(6),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 /// The green banner with a check badge sitting on its top edge.
 class _SuccessHeader extends StatelessWidget {
-  const _SuccessHeader({required this.finishesTask});
+  const _SuccessHeader({required this.text, this.subtitle});
 
-  final bool finishesTask;
+  final String text;
+  final String? subtitle;
 
   @override
   Widget build(BuildContext context) {
@@ -281,12 +616,26 @@ class _SuccessHeader extends StatelessWidget {
             color: AppColors.success.withValues(alpha: 0.12),
             borderRadius: BorderRadius.circular(22),
           ),
-          child: ReText(
-            finishesTask ? 'با ثبت گزارش، تسک تموم می‌شه.' : 'تسک تموم شد.',
-            fontSize: 16,
-            fontWeight: FontWeight.w900,
-            color: AppColors.success,
-            textAlign: TextAlign.center,
+          child: Column(
+            children: [
+              ReText(
+                text,
+                fontSize: 16,
+                fontWeight: FontWeight.w900,
+                color: AppColors.success,
+                textAlign: TextAlign.center,
+              ),
+              if (subtitle != null)
+                ReText(
+                  subtitle!,
+                  key: const ValueKey('task-report-subtitle'),
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.black1.withValues(alpha: 0.6),
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                ).tMargin(4),
+            ],
           ),
         ),
         Positioned(
@@ -316,7 +665,13 @@ class _SuccessHeader extends StatelessWidget {
 }
 
 class _RatingCard extends StatelessWidget {
-  const _RatingCard({required this.rating, required this.onChanged});
+  const _RatingCard({
+    required this.question,
+    required this.rating,
+    required this.onChanged,
+  });
+
+  final String question;
 
   final int? rating;
   final ValueChanged<int>? onChanged;
@@ -336,8 +691,8 @@ class _RatingCard extends StatelessWidget {
           ),
           child: Column(
             children: [
-              const ReText(
-                'به عملکرد خودت در این تسک چه امتیازی می‌دی؟',
+              ReText(
+                question,
                 fontSize: 13,
                 fontWeight: FontWeight.w800,
                 color: AppColors.black1,
@@ -762,6 +1117,47 @@ class _PopupButton extends StatelessWidget {
                   color: textColor,
                 ),
         ),
+      ),
+    );
+  }
+}
+
+/// Why an unnamed session should be named, as a soft pastel warning (the
+/// same butter yellow the task list marks it with).
+class _NameWarning extends StatelessWidget {
+  const _NameWarning();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('free-study-name-warning'),
+      padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF6DE),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFFBE7B5)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: const BoxDecoration(color: Color(0xFFFFE6A8), shape: BoxShape.circle),
+            child: const Icon(Icons.priority_high_rounded, size: 18, color: Color(0xFFC98A2B)),
+          ),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: ReText(
+              'بگو چی بوده تا توی آمار و برنامه‌ت معلوم باشه.',
+              textAlign: TextAlign.right,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF8C6A33),
+              maxLines: 2,
+              overflow: TextOverflow.visible,
+            ),
+          ),
+        ],
       ),
     );
   }

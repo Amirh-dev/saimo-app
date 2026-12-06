@@ -1,4 +1,6 @@
 import 'package:flutter/cupertino.dart';
+import 'package:simo_learn/data/analytics/analytics_events.dart';
+import 'package:simo_learn/data/analytics/app_analytics.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/features/profile/user_major.dart';
 
@@ -98,7 +100,17 @@ class ProfileRepository {
     final data = await _request(query: _getProfileQuery);
     debugPrint('DATA');
     debugPrint(data['getMe'].toString());
-    return _parseProfile(data['getMe'], 'دریافت پروفایل ناموفق بود');
+    return _reportTraits(
+        _parseProfile(data['getMe'], 'دریافت پروفایل ناموفق بود'));
+  }
+
+  /// The signed-in student's own profile splits the analytics reports.
+  static ProfileUser _reportTraits(ProfileUser me) {
+    AppAnalytics.instance.studentTraits(
+      major: me.major?.apiValue,
+      studyTime: me.studyTime,
+    );
+    return me;
   }
 
   Future<ProfileUser> getUserProfile(String userID) async {
@@ -131,10 +143,10 @@ class ProfileRepository {
         },
       },
     );
-    return _parseProfile(
+    return _reportTraits(_parseProfile(
       data['updateProfile'],
       'ذخیره مشخصات ناموفق بود',
-    );
+    ));
   }
 
   ProfileUser _parseProfile(Object? value, String errorMessage) {

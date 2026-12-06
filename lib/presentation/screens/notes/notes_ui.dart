@@ -1,0 +1,431 @@
+import 'package:simo_learn/presentation/widgets/net_image.dart';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:simo_learn/presentation/widgets/math_text.dart';
+import 'package:simo_learn/presentation/widgets/re_text.dart';
+import 'package:simo_learn/utils/_utils.dart';
+import 'package:solar_icons/solar_icons.dart';
+
+/// Shared pieces of the notes screens, in the app's look: white cards on the
+/// grey background, pills, soft long shadows, dark selections and one orange
+/// action per screen.
+
+const notesShadow = [BoxShadow(color: Color(0x0A000000), blurRadius: 24, offset: Offset(0, 10))];
+const notesSoftShadow = [BoxShadow(color: Color(0x0A000000), blurRadius: 15, offset: Offset(0, 8))];
+
+const kWrongInk = Color(0xFFC41A1A);
+const kWrongSoft = Color(0xFFFDECEC);
+const kRightInk = Color(0xFF0F8A48);
+const kRightSoft = Color(0xFFE8F6EE);
+const kBlueSoft = Color(0xFFEEF1FD);
+const kBlueInk = Color(0xFF2F49C9);
+const kAmberSoft = Color(0xFFFFF6DF);
+
+/// Right-aligned, wrapping text (ReText cuts to one line by default).
+class NText extends StatelessWidget {
+  const NText(
+    this.text, {
+    super.key,
+    this.size = 13,
+    this.weight = 600,
+    this.color = AppColors.black1,
+    this.align = TextAlign.right,
+    this.maxLines,
+    this.height,
+  });
+
+  final String text;
+  final double size;
+  final Object weight;
+  final Color color;
+  final TextAlign align;
+  final int? maxLines;
+  final double? height;
+
+  @override
+  Widget build(BuildContext context) {
+    // Note content may hold $…$ formulas; those are typeset like the book.
+    if (MathText.hasMath(text)) {
+      return MathText(
+        text,
+        style: TextStyle(
+          fontSize: size,
+          height: height,
+          color: color,
+          letterSpacing: -0.5,
+          fontFamily: AppFonts.iranSansVar,
+          fontVariations: AppFonts.fontVariations(weight),
+        ),
+        textAlign: align,
+        maxLines: maxLines,
+        overflow: maxLines == null ? TextOverflow.visible : TextOverflow.ellipsis,
+      );
+    }
+    return ReText(
+      text,
+      fontSize: size,
+      fontWeight: weight,
+      color: color,
+      textAlign: align,
+      maxLines: maxLines,
+      lineHeight: height,
+      overflow: maxLines == null ? TextOverflow.visible : TextOverflow.ellipsis,
+    );
+  }
+}
+
+String faNum(num n) => toPersianNumber(n.toString(), separated: true);
+
+String priceLabel(int toman) => toman == 0 ? 'رایگان' : '${faNum(toman)} تومان';
+
+/// "۳ دقیقه", "۲ روز"… for the review buttons.
+/// When a card comes back, said the way a student says it: «فردا», «۴ روز دیگه».
+String dueLabel(int seconds) {
+  final days = (seconds / 86400).ceil();
+  if (days <= 1) return 'فردا';
+  if (days == 2) return 'پس‌فردا';
+  return '${waitLabel(seconds)} دیگه';
+}
+
+/// The Leitner box icon: a plain box with a lid, used wherever the box is.
+class BoxIcon extends StatelessWidget {
+  const BoxIcon({super.key, this.size = 24, this.color});
+
+  final double size;
+  final Color? color;
+
+  static const _svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.9" '
+      'stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1.6"/>'
+      '<path d="M5 9v9.5A2.5 2.5 0 007.5 21h9a2.5 2.5 0 002.5-2.5V9"/><path d="M10 13h4"/></svg>';
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? IconTheme.of(context).color ?? AppColors.black1;
+    return SvgPicture.string(_svg, width: size, height: size, colorFilter: ColorFilter.mode(c, BlendMode.srcIn));
+  }
+}
+
+String waitLabel(int seconds) {
+  if (seconds < 60) return 'الان';
+  if (seconds < 3600) return '${faNum((seconds / 60).round())} دقیقه';
+  if (seconds < 86400) return '${faNum((seconds / 3600).round())} ساعت';
+  final days = (seconds / 86400).round();
+  if (days < 30) return '${faNum(days)} روز';
+  if (days < 365) return '${faNum((days / 30).round())} ماه';
+  return '${faNum((days / 365).round())} سال';
+}
+
+String gradeLabel(int grade) => switch (grade) {
+      10 => 'دهم',
+      11 => 'یازدهم',
+      12 => 'دوازدهم',
+      _ => '',
+    };
+
+/// A note's cover, or a calm placeholder with the subject's first letter.
+class NoteCover extends StatelessWidget {
+  const NoteCover({super.key, required this.url, required this.subject, this.width = 64, this.height = 80, this.radius = 16});
+
+  final String? url;
+  final String subject;
+  final double width;
+  final double height;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final placeholder = Container(
+      color: AppColors.gray1,
+      alignment: Alignment.center,
+      child: Icon(SolarIconsOutline.notebook, color: AppColors.gray, size: width * 0.36),
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: url == null ? placeholder : NetImage(url!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => placeholder),
+      ),
+    );
+  }
+}
+
+/// A network image that may be an SVG (note diagrams usually are).
+class NoteImage extends StatelessWidget {
+  const NoteImage(this.url, {super.key, this.height, this.fitWidth = false});
+
+  final String url;
+  final double? height;
+
+  /// Full width at the picture's own aspect ratio, with nothing around it, so
+  /// things laid over it (occlusion masks) line up with the picture.
+  final bool fitWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final isSvg = Uri.tryParse(url)?.path.toLowerCase().endsWith('.svg') ?? false;
+    if (fitWidth) {
+      return LayoutBuilder(builder: (context, c) {
+        final w = c.maxWidth;
+        return isSvg
+            ? FutureBuilder<String>(
+                future: _svgText(url),
+                builder: (context, snap) => snap.hasData ? SvgPicture.string(snap.data!, width: w, fit: BoxFit.fitWidth) : SizedBox(width: w, height: w * 0.6),
+              )
+            : NetImage(url, width: w, fit: BoxFit.fitWidth, errorBuilder: (_, __, ___) => SizedBox(width: w, height: w * 0.6));
+      });
+    }
+    final child = isSvg
+        ? FutureBuilder<String>(
+            future: _svgText(url),
+            builder: (context, snap) => snap.hasData ? SvgPicture.string(snap.data!, height: height, fit: BoxFit.contain) : SizedBox(height: height ?? 120),
+          )
+        : NetImage(url, height: height, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink());
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: ColoredBox(color: AppColors.gray1, child: Center(child: child)),
+    );
+  }
+}
+
+// Diagrams name a CSS font stack; Flutter needs one family it knows, or
+// Persian labels come out blank. Cached so rebuilds don't refetch.
+final _svgCache = <String, Future<String>>{};
+
+Future<String> _svgText(String url) => _svgCache.putIfAbsent(url, () async {
+      final res = await http.get(Uri.parse(url));
+      if (res.statusCode != 200) throw Exception('svg ${res.statusCode}');
+      return utf8
+          .decode(res.bodyBytes)
+          .replaceAll(RegExp(r'font-family="[^"]*"'), 'font-family="${AppFonts.iranSansVar}"')
+          .replaceAll(RegExp(r'''font-family:\s*[^;'"]+'''), 'font-family: ${AppFonts.iranSansVar}');
+    });
+
+class NPill extends StatelessWidget {
+  const NPill(this.label, {super.key, this.background = AppColors.gray1, this.color = AppColors.black1, this.icon});
+
+  final String label;
+  final Color background;
+  final Color color;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(100)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        textDirection: TextDirection.rtl,
+        children: [
+          if (icon != null) ...[Icon(icon, size: 14, color: color), const SizedBox(width: 4)],
+          Flexible(child: NText(label, size: 11.5, weight: 800, color: color, maxLines: 1)),
+        ],
+      ),
+    );
+  }
+}
+
+/// A white rounded card.
+class NCard extends StatelessWidget {
+  const NCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.radius = 24, this.color = AppColors.whiteSec, this.onTap});
+
+  final Widget child;
+  final EdgeInsets padding;
+  final double radius;
+  final Color color;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final box = Container(
+      padding: padding,
+      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(radius), boxShadow: notesShadow),
+      child: child,
+    );
+    if (onTap == null) return box;
+    return GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: box);
+  }
+}
+
+/// A round icon button on a white disc (back, close).
+class NRoundButton extends StatelessWidget {
+  const NRoundButton({super.key, required this.icon, required this.onTap, required this.label, this.background = AppColors.whiteSec});
+
+  final IconData icon;
+  final VoidCallback onTap;
+  final String label;
+  final Color background;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: label,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(color: background, shape: BoxShape.circle, boxShadow: notesSoftShadow),
+          child: Icon(icon, size: 20, color: AppColors.black1),
+        ),
+      ),
+    );
+  }
+}
+
+/// The two-option capsule switch (dark selection).
+class NSegment extends StatelessWidget {
+  const NSegment({super.key, required this.labels, required this.index, required this.onChanged});
+
+  final List<String> labels;
+  final int index;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: AppColors.gray2, borderRadius: BorderRadius.circular(100)),
+      child: Row(
+        textDirection: TextDirection.rtl,
+        children: [
+          for (var i = 0; i < labels.length; i++)
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onChanged(i),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: i == index ? AppColors.black1 : Colors.transparent,
+                    borderRadius: BorderRadius.circular(100),
+                  ),
+                  child: NText(labels[i],
+                      size: 14, weight: i == index ? 800 : 600, color: i == index ? Colors.white : AppColors.black1, align: TextAlign.center, maxLines: 1),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A centred message with an optional action: empty and error states.
+class NMessage extends StatelessWidget {
+  const NMessage({super.key, required this.title, this.body, this.action, this.onAction, this.icon = SolarIconsOutline.notebook, this.iconWidget});
+
+  final String title;
+  final String? body;
+  final String? action;
+  final VoidCallback? onAction;
+  final IconData icon;
+  final Widget? iconWidget;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 40),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 64,
+            height: 64,
+            decoration: const BoxDecoration(color: AppColors.whiteSec, shape: BoxShape.circle, boxShadow: notesSoftShadow),
+            child: Center(child: iconWidget ?? Icon(icon, color: AppColors.black1, size: 28)),
+          ),
+          const SizedBox(height: 16),
+          NText(title, size: 16, weight: 900, align: TextAlign.center),
+          if (body != null) ...[
+            const SizedBox(height: 6),
+            NText(body!, size: 13, color: AppColors.gray, align: TextAlign.center, height: 1.8),
+          ],
+          if (action != null && onAction != null) ...[
+            const SizedBox(height: 18),
+            GestureDetector(
+              onTap: onAction,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+                decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(100)),
+                child: NText(action!, size: 14, weight: 800, color: Colors.white, maxLines: 1),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A screen of the notes section: grey page, RTL, safe area.
+class NotesPage extends StatelessWidget {
+  const NotesPage({super.key, required this.child, this.background = AppColors.gray1, this.bottom});
+
+  final Widget child;
+  final Color background;
+  final Widget? bottom;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: background,
+      body: Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(bottom: bottom == null, child: child),
+      ),
+      bottomNavigationBar: bottom == null ? null : Directionality(textDirection: TextDirection.rtl, child: SafeArea(top: false, child: bottom!)),
+    );
+  }
+}
+
+/// A title row: back button on the right, a title, and optional trailing.
+class NotesTopBar extends StatelessWidget {
+  const NotesTopBar({super.key, required this.title, this.subtitle, this.trailing, this.close = false});
+
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+  final bool close;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+      child: Row(
+        children: [
+          NRoundButton(
+            icon: close ? Icons.close_rounded : Icons.arrow_back_rounded,
+            label: close ? 'بستن' : 'برگشت',
+            onTap: () => Navigator.of(context).maybePop(),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                NText(title, size: 16, weight: 900, maxLines: 1),
+                if (subtitle != null) NText(subtitle!, size: 12, weight: 500, color: AppColors.gray, maxLines: 1),
+              ],
+            ),
+          ),
+          if (trailing != null) trailing!,
+        ],
+      ),
+    );
+  }
+}
+
+String errorText(Object error, String fallback) {
+  final text = error.toString();
+  // Server messages are English for developers; students get the fallback.
+  return RegExp(r'[؀-ۿ]').hasMatch(text) ? text.replaceFirst('Exception: ', '') : fallback;
+}

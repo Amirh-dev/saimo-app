@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:simo_learn/data/analytics/analytics_events.dart';
+import 'package:simo_learn/data/analytics/app_analytics.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/presentation/screens/consultants/consultant_repository.dart';
 
@@ -92,18 +94,94 @@ class CounselingCheckout {
         planType: planType,
         discountCode: discountCode,
       );
+      _selections[subscriptionID] = _Selection(
+        plan: planType,
+        months: durationMonths,
+        amountToman: _amounts[subscriptionID],
+      );
+      AppAnalytics.instance.checkoutBegan(
+        counselorId: counselorProfileID,
+        plan: planType,
+        months: durationMonths,
+        discount: discountCode != null && discountCode.isNotEmpty,
+        amountToman: _amounts[subscriptionID],
+      );
       return await _openAttempt(subscriptionID);
     } on CheckoutException {
+      AppAnalytics.instance.checkoutEnded('error');
       rethrow;
     } catch (error) {
+      AppAnalytics.instance.checkoutEnded('error');
       throw CheckoutException(checkoutErrorMessage(error));
     }
+  }
+
+  /// What each purchase on this run costs, by subscription id, as the server
+  /// priced it. A purchase resumed from an earlier run has no entry.
+  static final Map<String, int> _amounts = {};
+  static final Map<String, _Selection> _selections = {};
+
+  /// Payment attempts whose final outcome was logged. A pending or unknown
+  /// one may still be logged again once it settles.
+  static final Set<String> _settledAttempts = {};
+
+  /// Subscription id of each attempt opened on this run.
+  static final Map<String, String> _attemptSubscriptions = {};
+
+  static void _reportOutcome(
+      PaymentInitiation initiation, CheckoutOutcome outcome) {
+    _attemptSubscriptions[initiation.attemptID] = initiation.subscriptionID;
+    _report(initiation.attemptID, outcome.kind);
+  }
+
+  /// A purchase finished in a browser outside the app (the web app's bank
+  /// tab) and the server reports [status] for [attemptID].
+  static void reportReturnedPayment(String attemptID, String status) {
+    final kind = switch (status) {
+      'SUCCEEDED' => CheckoutOutcomeKind.succeeded,
+      'FAILED' => CheckoutOutcomeKind.failed,
+      'EXPIRED' || 'CANCELED' || 'CANCELLED' => CheckoutOutcomeKind.cancelled,
+      _ => CheckoutOutcomeKind.pending,
+    };
+    _report(attemptID, kind);
+  }
+
+  static void _report(String attemptID, CheckoutOutcomeKind kind) {
+    if (_settledAttempts.contains(attemptID)) return;
+    final settled = kind == CheckoutOutcomeKind.succeeded ||
+        kind == CheckoutOutcomeKind.failed ||
+        kind == CheckoutOutcomeKind.cancelled;
+    if (settled) _settledAttempts.add(attemptID);
+    if (kind != CheckoutOutcomeKind.succeeded) {
+      AppAnalytics.instance.checkoutEnded(kind.name);
+      return;
+    }
+    final subscription = _attemptSubscriptions[attemptID];
+    final selection = subscription == null ? null : _selections[subscription];
+    AppAnalytics.instance.purchased(
+      transactionId: attemptID,
+      plan: selection?.plan,
+      months: selection?.months,
+      amountToman: selection?.amountToman,
+    );
   }
 
   /// Reads the outcome after the gateway closed. [returnedFromGateway] is
   /// true when the bank sent the student back to the server callback; only
   /// then is it worth waiting for a pending confirmation.
   Future<CheckoutOutcome> finish(
+    PaymentInitiation initiation, {
+    required bool returnedFromGateway,
+  }) async {
+    final outcome = await _finish(
+      initiation,
+      returnedFromGateway: returnedFromGateway,
+    );
+    _reportOutcome(initiation, outcome);
+    return outcome;
+  }
+
+  Future<CheckoutOutcome> _finish(
     PaymentInitiation initiation, {
     required bool returnedFromGateway,
   }) async {
@@ -173,6 +251,7 @@ class CounselingCheckout {
       planType: planType,
       discountCode: discountCode,
     );
+    _amounts[request.subscriptionID] = request.cost;
     return request.subscriptionID;
   }
 
@@ -283,6 +362,14 @@ class CounselingCheckout {
   static bool _isCancelledOnBankPage(String? failureCode) =>
       failureCode == 'MELLAT_CALLBACK_17' ||
       failureCode == 'ZARINPAL_CALLBACK_NOK';
+}
+
+class _Selection {
+  const _Selection({required this.plan, required this.months, this.amountToman});
+
+  final String plan;
+  final int months;
+  final int? amountToman;
 }
 
 bool _mentions(Object error, String text) =>

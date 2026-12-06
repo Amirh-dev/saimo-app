@@ -1,3 +1,5 @@
+import 'package:simo_learn/data/analytics/analytics_events.dart';
+import 'package:simo_learn/data/analytics/app_analytics.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 
 /// An app page a message's button can open. Values match the backend's
@@ -30,6 +32,7 @@ class Announcement {
     this.buttonLabel,
     this.buttonPage,
     this.buttonUrl,
+    this.largeOnHome = false,
   });
 
   final String id;
@@ -46,6 +49,10 @@ class Announcement {
   final AnnouncementPage? buttonPage;
   final String? buttonUrl;
 
+  /// The home card the team chose: large, with the picture across the top,
+  /// instead of the compact row.
+  final bool largeOnHome;
+
   bool get hasButton =>
       (buttonLabel?.trim().isNotEmpty ?? false) &&
       (buttonPage != null || buttonUrl != null);
@@ -61,6 +68,7 @@ class Announcement {
         buttonLabel: buttonLabel,
         buttonPage: buttonPage,
         buttonUrl: buttonUrl,
+        largeOnHome: largeOnHome,
       );
 
   static String? _text(Object? value) {
@@ -82,6 +90,7 @@ class Announcement {
       // An unknown page still gets a button; it opens home.
       buttonPage: page == null ? null : (_pageNames[page] ?? AnnouncementPage.home),
       buttonUrl: _text(json['buttonURL']),
+      largeOnHome: json['homeStyle'] == 'LARGE',
     );
   }
 }
@@ -126,7 +135,7 @@ class AnnouncementsRepository {
   final GraphQLRepository _graphql;
 
   static const _fields =
-      'id sentAt title body imageURL imageThumbURL buttonLabel buttonPage buttonURL seen';
+      'id sentAt title body imageURL imageThumbURL buttonLabel buttonPage buttonURL seen homeStyle';
 
   /// The inbox, newest first. [limit] 0 fetches only the counts and the home
   /// card.
@@ -157,10 +166,15 @@ mutation MarkAnnouncementsSeen {
 ''');
   }
 
-  Future<void> reportOpened(String id, AnnouncementVia via) =>
-      _report(id, 'OPENED', via == AnnouncementVia.push ? 'PUSH' : 'HOME');
+  Future<void> reportOpened(String id, AnnouncementVia via) {
+    AppAnalytics.instance.announcementOpened(via.name);
+    return _report(id, 'OPENED', via == AnnouncementVia.push ? 'PUSH' : 'HOME');
+  }
 
-  Future<void> reportClicked(String id) => _report(id, 'CLICKED', null);
+  Future<void> reportClicked(String id) {
+    AppAnalytics.instance.announcementClicked();
+    return _report(id, 'CLICKED', null);
+  }
 
   Future<void> _report(String id, String event, String? via) async {
     await _graphql.rawRequest(

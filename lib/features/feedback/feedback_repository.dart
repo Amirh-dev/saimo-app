@@ -1,3 +1,5 @@
+import 'package:simo_learn/data/analytics/analytics_events.dart';
+import 'package:simo_learn/data/analytics/app_analytics.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 
 /// A complaint or a suggestion. Values match the backend's UserFeedbackKind.
@@ -122,6 +124,12 @@ mutation SubmitFeedback(\$input: SubmitFeedbackInput!) {
         },
       },
     );
-    return SentFeedback.fromJson(data['submitFeedback'] as Map<String, dynamic>);
+    final sent =
+        SentFeedback.fromJson(data['submitFeedback'] as Map<String, dynamic>);
+    AppAnalytics.instance.feedbackSent(
+      kind: kind == FeedbackKind.complaint ? 'complaint' : 'suggestion',
+      aboutCounselor: counselorUserId != null,
+    );
+    return sent;
   }
 }

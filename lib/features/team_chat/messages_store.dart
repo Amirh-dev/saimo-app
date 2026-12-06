@@ -1,0 +1,261 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:simo_learn/data/graphql/graphql_repository.dart';
+import 'package:simo_learn/data/notifications/active_chat_tracker.dart';
+import 'package:simo_learn/features/announcements/announcements_store.dart';
+
+/// The name the team writes under, as the server's team account is called.
+const String kTeamChatName = 'تیم سایمو';
+
+/// The signed-in user's chat with the Saimo team.
+class TeamChatInfo {
+  const TeamChatInfo({required this.chatID, required this.teamUserID});
+
+  final String chatID;
+
+  /// The team account; its messages and pushes carry this sender.
+  final String teamUserID;
+}
+
+/// One of the user's chats, as the message list shows it.
+class ChatPeek {
+  const ChatPeek({
+    required this.chatID,
+    required this.userIDs,
+    required this.unread,
+    this.lastText,
+    this.lastSenderID,
+    this.lastAt,
+  });
+
+  final String chatID;
+
+  /// Everyone in it, the user included.
+  final List<String> userIDs;
+  final int unread;
+  final String? lastText;
+  final String? lastSenderID;
+  final DateTime? lastAt;
+
+  factory ChatPeek.fromJson(Map<String, dynamic> json) {
+    final last = json['lastMessage'];
+    final lastMap = last is Map<String, dynamic> ? last : null;
+    final deleted = lastMap?['isDeleted'] == true;
+    return ChatPeek(
+      chatID: json['id']?.toString() ?? '',
+      userIDs: [
+        for (final p in (json['participants'] as List? ?? const []))
+          if (p is Map && p['userID'] != null) p['userID'].toString(),
+      ],
+      unread: (json['unreadCount'] as num?)?.toInt() ?? 0,
+      lastText: lastMap == null ? null : (deleted ? 'این پیام حذف شده' : lastMap['content']?.toString()),
+      lastSenderID: lastMap?['senderID']?.toString(),
+      lastAt: DateTime.tryParse(lastMap?['createdAt']?.toString() ?? '')?.toLocal(),
+    );
+  }
+}
+
+class MessagesRepository {
+  MessagesRepository(this._graphql);
+
+  final GraphQLRepository _graphql;
+
+  Future<TeamChatInfo> teamChat() async {
+    final data = await _graphql.rawRequest(query: r'''
+query TeamChat { teamChat { chatID teamUserID } }
+''');
+    final team = data['teamChat'] as Map<String, dynamic>;
+    return TeamChatInfo(
+      chatID: team['chatID'].toString(),
+      teamUserID: team['teamUserID'].toString(),
+    );
+  }
+
+  Future<List<ChatPeek>> chats() async {
+    final data = await _graphql.rawRequest(query: r'''
+query MessagesList {
+  getMyChats(limit: 20) {
+    id
+    participants { userID }
+    unreadCount
+    lastMessage { content senderID createdAt isDeleted }
+  }
+}
+''');
+    return [
+      for (final chat in (data['getMyChats'] as List? ?? const []))
+        if (chat is Map<String, dynamic>) ChatPeek.fromJson(chat),
+    ];
+  }
+
+  /// Who of the team wrote each of the chat's latest messages.
+  Future<Map<String, String>> staffNames(String chatID, {int limit = 100}) async {
+    final data = await _graphql.rawRequest(
+      query: r'''
+query TeamStaffNames($chatID: UUID!, $limit: Int) {
+  getChatMessages(chatID: $chatID, limit: $limit) { id staffName }
+}
+''',
+      variables: {'chatID': chatID, 'limit': limit},
+    );
+    return {
+      for (final m in (data['getChatMessages'] as List? ?? const []))
+        if (m is Map && m['staffName'] is String && (m['staffName'] as String).isNotEmpty)
+          m['id'].toString(): m['staffName'] as String,
+    };
+  }
+}
+
+/// The message list's state: the team chat, the user's chats and what is
+/// unread, for the header button and «پیام‌ها». Announcements count as team
+/// messages.
+class MessagesStore extends ChangeNotifier {
+  MessagesStore._();
+
+  static final MessagesStore instance = MessagesStore._();
+
+  static const _teamKey = 'team_chat';
+  static const _freshFor = Duration(seconds: 30);
+
+  MessagesRepository? _repository;
+  TeamChatInfo? _team;
+  List<ChatPeek> _chats = const [];
+  DateTime? _checkedAt;
+  Future<void>? _refreshing;
+  bool _restored = false;
+  int _session = 0;
+
+  MessagesRepository? get repository => _repository;
+  TeamChatInfo? get team => _team;
+  List<ChatPeek> get chats => _chats;
+
+  void attach(MessagesRepository repository) {
+    _repository ??= repository;
+  }
+
+  /// The chat the user has with [userID], if any.
+  ChatPeek? chatWith(String? userID) {
+    if (userID == null || userID.isEmpty) return null;
+    for (final chat in _chats) {
+      if (chat.userIDs.contains(userID)) return chat;
+    }
+    return null;
+  }
+
+  ChatPeek? get teamChat => chatWith(_team?.teamUserID);
+
+  /// Unread team messages and announcements.
+  int get teamUnread => (teamChat?.unread ?? 0) + AnnouncementsStore.instance.unreadCount;
+
+  /// Everything unread, for the header button.
+  int get totalUnread =>
+      _chats.fold<int>(0, (sum, chat) => sum + chat.unread) + AnnouncementsStore.instance.unreadCount;
+
+  /// Whether a push or message came from the team.
+  Future<bool> isTeam(String? userID) async {
+    if (userID == null || userID.isEmpty) return false;
+    await _restore();
+    return _team?.teamUserID == userID;
+  }
+
+  Future<void> refresh({bool force = false}) {
+    final repository = _repository;
+    if (repository == null) return Future.value();
+    final checkedAt = _checkedAt;
+    if (!force && checkedAt != null && DateTime.now().difference(checkedAt) < _freshFor) {
+      return Future.value();
+    }
+    return _refreshing ??= _refresh(repository).whenComplete(() => _refreshing = null);
+  }
+
+  Future<void> _refresh(MessagesRepository repository) async {
+    final session = _session;
+    await _restore();
+    try {
+      final team = _team ?? await repository.teamChat();
+      final chats = await repository.chats();
+      if (session != _session) return;
+      _checkedAt = DateTime.now();
+      _chats = chats;
+      _setTeam(team);
+      notifyListeners();
+    } catch (error) {
+      debugPrint('Messages lookup failed: $error');
+    }
+  }
+
+  /// The team chat, asked of the server the first time.
+  Future<TeamChatInfo> ensureTeam() async {
+    await _restore();
+    final known = _team;
+    if (known != null) return known;
+    final repository = _repository;
+    if (repository == null) throw StateError('MessagesStore is not attached');
+    final team = await repository.teamChat();
+    _setTeam(team);
+    notifyListeners();
+    return team;
+  }
+
+  /// Marks the team chat read here at once (the room tells the server).
+  void markTeamRead() {
+    final chat = teamChat;
+    if (chat == null || chat.unread == 0) return;
+    _chats = [
+      for (final c in _chats)
+        c.chatID == chat.chatID
+            ? ChatPeek(
+                chatID: c.chatID,
+                userIDs: c.userIDs,
+                unread: 0,
+                lastText: c.lastText,
+                lastSenderID: c.lastSenderID,
+                lastAt: c.lastAt,
+              )
+            : c,
+    ];
+    notifyListeners();
+  }
+
+  void _setTeam(TeamChatInfo team) {
+    // Message notifications from the team carry its name.
+    ActiveChatTracker.instance.cacheDisplayNames({team.teamUserID: kTeamChatName});
+    if (_team?.chatID == team.chatID && _team?.teamUserID == team.teamUserID) return;
+    _team = team;
+    unawaited(SharedPreferences.getInstance()
+        .then((prefs) => prefs.setString(_teamKey, '${team.chatID}|${team.teamUserID}'))
+        .catchError((Object _) => false));
+  }
+
+  Future<void> _restore() async {
+    if (_restored) return;
+    _restored = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final parts = prefs.getString(_teamKey)?.split('|');
+      if (_team == null && parts != null && parts.length == 2) {
+        _team = TeamChatInfo(chatID: parts[0], teamUserID: parts[1]);
+        ActiveChatTracker.instance.cacheDisplayNames({parts[1]: kTeamChatName});
+      }
+    } catch (_) {}
+  }
+
+  /// Forgets everything, as on logout.
+  Future<void> clear() async {
+    _session++;
+    // Attached again on the next sign-in.
+    _repository = null;
+    _team = null;
+    _chats = const [];
+    _checkedAt = null;
+    _refreshing = null;
+    _restored = true;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_teamKey);
+    } catch (_) {}
+  }
+}

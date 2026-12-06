@@ -5,12 +5,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:persian_datetime_picker/persian_datetime_picker.dart';
 import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
+import 'package:simo_learn/presentation/widgets/desktop_frame.dart';
+import 'package:simo_learn/presentation/screens/premium/index.dart' show openPremium;
 import 'package:simo_learn/presentation/screens/study_hall/study_desk_screen.dart';
 import 'package:simo_learn/presentation/screens/study_hall/aquarium_screen.dart';
 import 'package:simo_learn/features/study_hall/study_hall_api.dart';
 import 'package:simo_learn/presentation/screens/consultants/active_counselor_store.dart';
 import 'package:simo_learn/app/routes.dart';
 import 'package:simo_learn/data/activity/app_activity_reporter.dart';
+import 'package:simo_learn/data/analytics/analytics_events.dart';
+import 'package:simo_learn/data/analytics/app_analytics.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/data/home_widgets/home_widget_snapshot.dart';
 import 'package:simo_learn/data/home_widgets/home_widgets.dart';
@@ -23,6 +27,12 @@ import 'package:simo_learn/data/notifications/task_reminder_service.dart';
 import 'package:simo_learn/data/notifications/timer_end_notice.dart';
 import 'package:simo_learn/features/announcements/announcements_repository.dart';
 import 'package:simo_learn/features/announcements/announcements_store.dart';
+import 'package:simo_learn/features/team_chat/messages_store.dart';
+import 'package:simo_learn/presentation/screens/messages/messages_screen.dart';
+import 'package:simo_learn/features/notes/notes_repository.dart';
+import 'package:simo_learn/features/notes/own_notes.dart';
+import 'package:simo_learn/features/notes/notes_store.dart';
+import 'package:simo_learn/presentation/screens/notes/review_screen.dart';
 import 'package:simo_learn/features/auth/cubit/auth_cubit.dart';
 import 'package:simo_learn/presentation/screens/announcements/announcements_screen.dart';
 import 'package:simo_learn/features/onboarding/onboarding_store.dart';
@@ -36,6 +46,7 @@ import 'package:simo_learn/presentation/screens/chat/chat_repository.dart';
 import 'package:simo_learn/presentation/screens/chat/inbox_subscription_client.dart';
 import 'package:simo_learn/presentation/screens/chat/index.dart';
 import 'package:simo_learn/presentation/screens/consultants/consultant_repository.dart';
+import 'package:simo_learn/presentation/screens/consultants/counseling_checkout.dart';
 import 'package:simo_learn/presentation/screens/consultants/list_screen.dart';
 import 'package:simo_learn/presentation/screens/consultants/payment_return.dart';
 import 'package:simo_learn/presentation/screens/dashboard/index.dart';
@@ -73,6 +84,8 @@ class MyApp extends StatelessWidget {
             unawaited(HomeWidgets.instance.clear());
             ActiveCounselorStore.instance.clear();
             AnnouncementsStore.instance.clear();
+            MessagesStore.instance.clear();
+            NotesStore.instance.clear();
             WidgetsBinding.instance.addPostFrameCallback((_) {
               final navigator = _rootNavigatorKey.currentState;
               if (navigator == null) return;
@@ -119,29 +132,32 @@ class MyApp extends StatelessWidget {
             // language, and a Persian one mirrors every screen laid out by
             // hand (the header put the counselor button on the right). RTL
             // screens wrap themselves in their own Directionality.
-            return Directionality(
-              textDirection: TextDirection.ltr,
-              child: Stack(
-                children: [
-                  child ?? const SizedBox.shrink(),
-                  Align(
-                    alignment: Alignment.bottomCenter,
-                    child: TaskTimerBanner(navigatorKey: _rootNavigatorKey),
-                  ),
-                  TaskReportPrompt(navigatorKey: _rootNavigatorKey),
-                  SimoGuardNotice(navigatorKey: _rootNavigatorKey),
-                  // Web only: a newer release is out and this tab is on the old
-                  // one.
-                  const Align(
-                    alignment: Alignment.topCenter,
-                    child: AppUpdateBanner(),
-                  ),
-                  // Android and iOS: this version must be updated first.
-                  const StoreUpdateGate(),
-                ],
+            return DesktopFrame(
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: Stack(
+                  children: [
+                    child ?? const SizedBox.shrink(),
+                    Align(
+                      alignment: Alignment.bottomCenter,
+                      child: TaskTimerBanner(navigatorKey: _rootNavigatorKey),
+                    ),
+                    TaskReportPrompt(navigatorKey: _rootNavigatorKey),
+                    SimoGuardNotice(navigatorKey: _rootNavigatorKey),
+                    // Web only: a newer release is out and this tab is on the old
+                    // one.
+                    const Align(
+                      alignment: Alignment.topCenter,
+                      child: AppUpdateBanner(),
+                    ),
+                    // Android and iOS: this version must be updated first.
+                    const StoreUpdateGate(),
+                  ],
+                ),
               ),
             );
           },
+          scrollBehavior: const AppScrollBehavior(),
           title: AppStrings.appName,
           debugShowCheckedModeBanner: false,
           theme: ThemeData(
@@ -336,10 +352,12 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
     AppTabsShell.selectedTab.addListener(_reportTabView);
   }
 
+  /// In [AppTabsShell] order. Index 2 was the goals tab before the backpack
+  /// replaced it; the admin panel still labels old `goals` rows.
   static const List<String> _tabKeys = [
     'home',
     'tasks',
-    'goals',
+    'notes',
     'statistics',
     'profile',
   ];
@@ -351,7 +369,9 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
 
   void _reportTabView() {
     final key = _currentTabKey();
-    if (key != null) AppActivityReporter.instance?.screenViewed(key);
+    if (key == null) return;
+    AppActivityReporter.instance?.screenViewed(key);
+    if (_isAuthenticated) AppAnalytics.instance.screen(key);
   }
 
   @override
@@ -377,11 +397,15 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
         unawaited(TaskReminderService.instance.sync());
       }
       unawaited(AnnouncementsStore.instance.refresh());
+      unawaited(MessagesStore.instance.refresh());
+      unawaited(NotesStore.instance.refresh());
     }
   }
 
   void _handleInboxEvent(InboxEvent event) {
     if (event is! NewMessageInboxEvent) return;
+    // The header's unread count and «پیام‌ها».
+    unawaited(MessagesStore.instance.refresh(force: true));
     final message = event.message;
     if (message.content.trim().isEmpty) return;
     if (!ActiveChatTracker.instance.shouldNotifyForMessageFrom(
@@ -425,7 +449,13 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
         NotificationService.instance.setPendingOpen(data);
         return;
       }
-      switch (pushDestination(data)) {
+      final destination = pushDestination(data);
+      AppAnalytics.instance.notificationOpened(
+        type: data['type'],
+        kind: data['kind'],
+        destination: destination.name,
+      );
+      switch (destination) {
         case PushDestination.friends:
           ProfileScreen.requestedSection.value = ProfileContentSection.friends;
           AppTabsShell.select(navigator.context, AppTabsShell.profile);
@@ -439,11 +469,18 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
             AnnouncementsStore.instance.reportOpened(id, AnnouncementVia.push);
           }
           AppTabsShell.select(navigator.context, AppTabsShell.home);
+          // The team's messages live in its chat.
           navigator.push<void>(
-            MaterialPageRoute<void>(builder: (_) => const AnnouncementsScreen()),
+            MaterialPageRoute<void>(builder: (_) => const TeamChatScreen()),
           );
         case PushDestination.home:
           AppTabsShell.select(navigator.context, AppTabsShell.home);
+        case PushDestination.review:
+          // Today's cards, on top of the backpack tab.
+          AppTabsShell.select(navigator.context, AppTabsShell.notes);
+          navigator.push<void>(
+            MaterialPageRoute<void>(builder: (_) => const ReviewScreen()),
+          );
         case PushDestination.aquarium:
           AppTabsShell.select(navigator.context, AppTabsShell.home);
           navigator.push<void>(
@@ -455,6 +492,9 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
               ),
             ),
           );
+        case PushDestination.premium:
+          AppTabsShell.select(navigator.context, AppTabsShell.home);
+          unawaited(openPremium(navigator.context, source: 'push'));
         case PushDestination.tasks:
           AppTabsShell.select(navigator.context, AppTabsShell.tasks);
         case PushDestination.taskAlarm:
@@ -463,28 +503,35 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
         case PushDestination.counselors:
           AppTabsShell.select(navigator.context, AppTabsShell.home);
           navigator.push<void>(
-            MaterialPageRoute<void>(builder: (_) => const ConsultantListScreen()),
+            MaterialPageRoute<void>(
+                builder: (_) => const ConsultantListScreen()),
           );
         case PushDestination.chat:
           // A chat message. Push the inbox with an auto-open target. The
           // conversation opens on top of the inbox, so back goes room, inbox,
           // then home.
           final senderID = data['senderID'];
-          navigator.push<void>(
-            MaterialPageRoute<void>(
-              builder: (_) => ChatScreen(
-                initialChatUserID:
-                    (senderID != null && senderID.isNotEmpty) ? senderID : null,
+          unawaited(MessagesStore.instance.isTeam(senderID).then((team) {
+            navigator.push<void>(
+              MaterialPageRoute<void>(
+                builder: (_) => team
+                    ? const TeamChatScreen()
+                    : ChatScreen(
+                        initialChatUserID: (senderID != null && senderID.isNotEmpty)
+                            ? senderID
+                            : null,
+                      ),
               ),
-            ),
-          );
+            );
+          }));
       }
     });
   }
 
   /// A task alarm rang and was tapped (or opened itself full screen). The
   /// notification's «شروع» button skips the page.
-  void _openTaskAlarm(NavigatorState navigator, TaskAlarm alarm, String? action) {
+  void _openTaskAlarm(
+      NavigatorState navigator, TaskAlarm alarm, String? action) {
     final reminders = TaskReminderService.instance;
 
     void start() {
@@ -498,6 +545,7 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
     }
 
     if (action == kAlarmActionStart) {
+      AppAnalytics.instance.alarmAnswered('start');
       start();
       return;
     }
@@ -524,14 +572,17 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
                 tagName: alarm.tagName,
                 minutes: alarm.timed ? alarm.minutes : null,
                 onStart: () {
+                  AppAnalytics.instance.alarmAnswered('start');
                   close();
                   start();
                 },
                 onSnooze: () {
+                  AppAnalytics.instance.alarmAnswered('snooze');
                   unawaited(reminders.snooze(alarm));
                   close();
                 },
                 onDismiss: () {
+                  AppAnalytics.instance.alarmAnswered('dismiss');
                   unawaited(reminders.silence(alarm.taskId));
                   close();
                 },
@@ -570,6 +621,7 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
     final navigator = _rootNavigatorKey.currentState;
     if (navigator == null || !mounted) return;
     AppTabsShell.select(navigator.context, AppTabsShell.home);
+    AppAnalytics.instance.widgetOpened(link.addTask ? 'add' : 'task');
 
     if (link.addTask) {
       unawaited(navigator.push<void>(
@@ -621,6 +673,7 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
       // shows a new counselor.
       return;
     }
+    CounselingCheckout.reportReturnedPayment(attemptID, status);
     final notice = paymentReturnNotice(status);
     final overlayContext = _rootNavigatorKey.currentState?.overlay?.context;
     if (notice == null || overlayContext == null || !overlayContext.mounted) {
@@ -641,8 +694,10 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
 
   void _handleAuthState(AuthState state) {
     if (state is AuthAuthenticated) {
+      final wasAuthenticated = _isAuthenticated;
       _isAuthenticated = true;
       unawaited(AppActivityReporter.instance?.setSignedIn(true));
+      _reportSignIn(state, wasAuthenticated: wasAuthenticated);
       // A brand-new account gets the first-steps guide.
       if (state.action == AuthAction.register) OnboardingStore.instance.start();
       unawaited(_resolveCurrentUser());
@@ -654,6 +709,15 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
       // The bell's count and the home message row.
       AnnouncementsStore.instance
         ..attach(AnnouncementsRepository(context.read<GraphQLRepository>()))
+        ..refresh(force: true);
+      // Chats and the team chat, for the header button and «پیام‌ها».
+      MessagesStore.instance
+        ..attach(MessagesRepository(context.read<GraphQLRepository>()))
+        ..refresh(force: true);
+      // The Leitner box summary for the home card and the notes tab.
+      NotesStore.instance
+        ..attach(NotesRepository(context.read<GraphQLRepository>()),
+            own: OwnNotesRepository(context.read<GraphQLRepository>()))
         ..refresh(force: true);
       // The FCM token may have been fetched before login (when registration was
       // skipped for lack of auth); register it now that we're authenticated.
@@ -679,6 +743,11 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
       unawaited(_unregisterDeviceToken());
       unawaited(TaskReminderService.instance.detach());
       OnboardingStore.instance.reset();
+      // The next account on this device must not inherit this one's traits.
+      AppAnalytics.instance
+        ..setUser(null)
+        ..studentTraits(major: '', studyTime: '')
+        ..setProperty('has_counselor', null);
     }
 
     if (_shouldDisconnectForAuthState(state)) {
@@ -687,6 +756,24 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
       unawaited(AppActivityReporter.instance?.setSignedIn(false));
       unawaited(_inboxClient.disconnect());
     }
+  }
+
+  /// Ties analytics to the account and counts a sign-in or a new account.
+  /// A saved session reopening the app (or a token refresh) is neither.
+  void _reportSignIn(AuthAuthenticated state, {required bool wasAuthenticated}) {
+    final analytics = AppAnalytics.instance;
+    if (state.userId.isNotEmpty) analytics.setUser(state.userId);
+    if (wasAuthenticated) return;
+    switch (state.action) {
+      case AuthAction.register:
+        analytics.signUp();
+      case AuthAction.login:
+        analytics.login();
+      default:
+        break;
+    }
+    final tab = _currentTabKey();
+    if (tab != null) analytics.screen(tab);
   }
 
   /// Sends the FCM token to the backend. No-op until authenticated (login

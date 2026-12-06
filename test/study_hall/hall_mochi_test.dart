@@ -60,9 +60,17 @@ void main() {
     expect(RegExp(r'#[0-9A-Fa-f]{6}').allMatches(sil).map((m) => m[0]).toSet(), {'#8A6432'});
   });
 
+  test('skin pairs are «۱» and «۲», never named by gender', () {
+    final names = [for (final i in hallWardrobe[HallSlot.skin]!) i.name];
+    for (final n in names) {
+      expect(n, isNot(matches(RegExp(r'دختر|پسر|\(زن\)|\(مرد\)|بانو|ملکه'))));
+    }
+    expect(names, containsAll(['جادوآموز ۱', 'جادوآموز ۲', 'خردمند ۱', 'خردمند ۲', 'پادشاه ۱', 'پادشاه ۲']));
+  });
+
   test('the first batch is the backend copy and keeps the 70-hour jobs', () {
     expect(hallCatalog.version, 'bundled');
-    expect([for (final s in HallSlot.values) hallWardrobe[s]!.length], [18, 21, 17, 15, 13, 16]);
+    expect([for (final s in HallSlot.values) hallWardrobe[s]!.length], [18, 21, 17, 15, 13, 16, 51]);
     expect(hallItem(HallSlot.acc, 'goldphones')!.phones, isTrue);
   });
 
@@ -181,6 +189,53 @@ void main() {
     ];
     final c = HallCatalog.parse('old', old);
     expect([for (final s in const [HallSlot.hat, HallSlot.wrist]) c.slots[s]!.single.id], ['none', 'none']);
+  });
+  group('premium skins', () {
+    test('a skin covers hair, outfit, hat and acc, and hair takes it off', () {
+      const look = HallMochi(hair: 'quiff', outfit: 'hoodie', acc: 'phones', tattoo: 'heart');
+      final wizard = look.wear(HallSlot.skin, 'wizard');
+      expect(wizard.skinItem!.premium, isTrue);
+      final drawn = hallMochiElements(wizard);
+      expect(drawn, contains(hallItem(HallSlot.skin, 'wizard')!.top));
+      expect(drawn, isNot(contains(hallItem(HallSlot.hair, 'quiff')!.top)));
+      expect(drawn, contains(hallItem(HallSlot.tattoo, 'heart')!.top));
+      // A sound playing puts no headphones on a skin.
+      expect(hallMochiElements(wizard, phones: true), isNot(contains('#3A3550')));
+      expect(wizard.wear(HallSlot.hair, 'curly').skin, 'none');
+      expect(wizard.wear(HallSlot.tattoo, 'none').skin, 'wizard');
+    });
+
+    test('a skin may set the body colour', () {
+      final ogre = hallItem(HallSlot.skin, 'ogre')!;
+      expect(ogre.color, isNotNull);
+      expect(hallMochiElements(const HallMochi().wear(HallSlot.skin, 'ogre')), contains('fill="${ogre.color}"'));
+    });
+
+    test('premium skins are locked without premium, legendary ones need hours too', () {
+      final wizard = const HallMochi().wear(HallSlot.skin, 'wizard');
+      expect(wizard.lockedItems(0).map((i) => i.id), ['wizard']);
+      expect(wizard.lockedItems(0, premium: true), isEmpty);
+      final legend = const HallMochi().wear(HallSlot.skin, 'legend_wizard');
+      expect(legend.lockedItems(0, premium: true).single.hours, 100);
+      expect(legend.lockedItems(100 * 3600, premium: true), isEmpty);
+      expect(legend.withoutPremium.skin, 'none');
+    });
+
+    test('the skin survives the JSON and old looks have none', () {
+      final look = const HallMochi(hair: 'curly').wear(HallSlot.skin, 'samurai_f');
+      expect(HallMochi.fromJson(jsonDecode(jsonEncode(look.toJson())) as Map<String, dynamic>), look);
+      // Sent even when none, so taking a skin off reaches the server.
+      expect(const HallMochi().toJson()['skin'], 'none');
+      expect(HallMochi.fromJson({'hair': 'curly'}).skin, 'none');
+      expect(HallMochi.fromJson({'skin': 'no-such-skin'}).skin, 'none');
+    });
+
+    test('a far-away skin is one colour, gradients too', () {
+      for (final id in ['king', 'legend_king', 'legend_vampire']) {
+        final sil = hallMochiSvg(const HallMochi().wear(HallSlot.skin, id), silhouette: '#8A6432');
+        expect(RegExp(r'(fill|stroke)="([^"n][^"]*)"').allMatches(sil).map((m) => m[2]).toSet(), {'#8A6432'}, reason: id);
+      }
+    });
   });
 }
 

@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:simo_learn/data/analytics/analytics_events.dart';
+import 'package:simo_learn/data/analytics/app_analytics.dart';
 import 'package:simo_learn/presentation/screens/consultants/consultant_repository.dart';
 
 /// Whether the student has a counselor, shared by every screen's header
@@ -69,6 +71,9 @@ class ActiveCounselorStore extends ChangeNotifier {
     _counselor = counselor;
     if (changed) notifyListeners();
     _save(counselor);
+    if (changed) {
+      AppAnalytics.instance.studentTraits(hasCounselor: counselor != null);
+    }
   }
 
   /// Forgets the counselor, as on logout.

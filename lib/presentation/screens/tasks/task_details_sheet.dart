@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:iconsax_plus/iconsax_plus.dart';
+import 'package:simo_learn/data/analytics/analytics_events.dart';
+import 'package:simo_learn/data/analytics/app_analytics.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/data/notifications/task_reminder_service.dart';
 import 'package:simo_learn/presentation/screens/tasks/task_mapping.dart';
@@ -138,6 +140,10 @@ Future<bool> deleteTaskOnServer(
           _ => 'OCCURRENCE_ONLY',
         },
       },
+    );
+
+    AppAnalytics.instance.taskDeleted(
+      scope: scope == RecurringDeleteScope.series ? 'series' : 'single',
     );
 
     // A deleted task's timer must not live on in the black banner at the

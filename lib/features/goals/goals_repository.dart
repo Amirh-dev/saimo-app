@@ -1,4 +1,6 @@
 import 'package:ferry/ferry.dart';
+import 'package:simo_learn/data/analytics/analytics_events.dart';
+import 'package:simo_learn/data/analytics/app_analytics.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/graphql/__generated__/schema.schema.gql.dart';
 import 'package:simo_learn/graphql/mutations/__generated__/create_goal.data.gql.dart';
@@ -66,6 +68,7 @@ class GoalsRepository {
       throw const GoalsFailure('هدف ایجاد نشد.');
     }
 
+    AppAnalytics.instance.goalCreated(hasDeadline: targetDate != null);
     return goal;
   }
 
@@ -96,6 +99,7 @@ class GoalsRepository {
       throw const GoalsFailure('ویرایش هدف انجام نشد.');
     }
 
+    AppAnalytics.instance.goalEdited();
     return goal;
   }
 
@@ -122,6 +126,7 @@ class GoalsRepository {
       throw const GoalsFailure('وضعیت هدف تغییر نکرد.');
     }
 
+    AppAnalytics.instance.goalStatusChanged(status.name);
     return goal;
   }
 
@@ -142,6 +147,7 @@ class GoalsRepository {
       throw const GoalsFailure('حذف هدف انجام نشد.');
     }
 
+    if (deleted) AppAnalytics.instance.goalDeleted();
     return deleted;
   }
 

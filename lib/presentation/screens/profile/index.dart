@@ -33,7 +33,6 @@ import 'package:simo_learn/presentation/screens/dashboard/study_metrics.dart';
 import 'package:simo_learn/presentation/screens/premium/index.dart';
 import 'package:simo_learn/presentation/widgets/_widgets.dart';
 import 'package:simo_learn/presentation/widgets/app_exit_guard.dart';
-import 'package:simo_learn/presentation/widgets/modal.dart';
 import 'package:simo_learn/presentation/widgets/re_image.dart';
 import 'package:simo_learn/utils/_utils.dart';
 import 'package:solar_icons/solar_icons.dart';
@@ -699,8 +698,7 @@ class _ProfileHomeContent extends StatelessWidget {
               onSectionSelected: onSectionSelected,
             ),
             _ProfileAccountMenu(
-              // onPremium: () => context.to(const PremiumPlansScreen()),
-              onPremium: () => showFreePremiumMessage(context),
+              onPremium: () => openPremium(context, source: 'profile'),
               onAccountDetails: onOpenAccountDetails,
               onSettings: onOpenSettings,
               onSupport: () => openSupport(context),
@@ -4828,7 +4826,7 @@ class _ProfileSummaryCard extends StatelessWidget {
                       isPremium: isPremium,
                       onTap: isPremium
                           ? null
-                          : () => showFreePremiumMessage(context),
+                          : () => openPremium(context, source: 'profile'),
                     ),
                     // Subscription days come with paid plans in a later version.
                     // Row(

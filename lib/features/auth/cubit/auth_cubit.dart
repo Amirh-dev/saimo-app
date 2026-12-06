@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:simo_learn/data/auth/token_storage.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/features/auth/test_accounts.dart';
+import 'package:simo_learn/features/premium/premium_state.dart';
 import 'package:simo_learn/features/profile/user_major.dart';
 import 'package:simo_learn/graphql/__generated__/schema.schema.gql.dart';
 import 'package:simo_learn/graphql/mutations/__generated__/register.req.gql.dart';
@@ -502,6 +503,17 @@ mutation UpdateProfile($input: UpdateProfileInput!) {
     } finally {
       if (!isClosed) emit(const AuthUnauthenticated());
     }
+  }
+
+  /// Premium belongs to the account: forget it on sign-out, ask again on
+  /// sign-in.
+  @override
+  void onChange(Change<AuthState> change) {
+    super.onChange(change);
+    final was = change.currentState is AuthAuthenticated;
+    final now = change.nextState is AuthAuthenticated;
+    if (change.nextState is AuthUnauthenticated) PremiumState.instance.signedOut();
+    if (now && !was) PremiumState.instance.signedIn();
   }
 
   @override

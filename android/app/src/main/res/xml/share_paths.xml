@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Files the app shares with other apps (the weekly report PDF), made in
+     the cache's shared folder by lib/data/share/file_share_io.dart. -->
+<paths>
+    <cache-path name="shared" path="shared/" />
+</paths>

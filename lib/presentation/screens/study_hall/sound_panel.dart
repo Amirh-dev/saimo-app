@@ -285,6 +285,7 @@ final _icons = <String, String>{
   'fireplace': _svg('<path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-6 1 1 2 2 3 2 0-3-1-4 1-7z"/>'),
   'library': _svg('<path d="M4 19V5M8 19V5M12 19l3-14 4 1-3 14z"/><path d="M3 19h18"/>'),
   'cafe': _svg('<path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M16 11h1.5a2.5 2.5 0 0 1 0 5H16M9 3q-1 2 0 4M12 3q-1 2 0 4"/>'),
+  'park': _svg('<circle cx="16.5" cy="8" r="4.5"/><path d="M16.5 12.5V20M3 12h8.5M3 15.5h8.5M4.5 15.5V20M10 15.5V20M2 20h20"/>'),
   'keyboard': _svg('<rect x="2.5" y="6" width="19" height="12" rx="3"/><path d="M6 10h.5M9.5 10h.5M13 10h.5M16.5 10h.5M7 14h10"/>'),
   'clock': _svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
 };
