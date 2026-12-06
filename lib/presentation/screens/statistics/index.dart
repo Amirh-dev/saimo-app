@@ -4,6 +4,7 @@ import 'package:simo_learn/features/statistics/cubit/statistics_cubit.dart';
 import 'package:simo_learn/features/statistics/cubit/statistics_state.dart';
 import 'package:simo_learn/features/statistics/statistics_overview.dart';
 import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
+import 'package:simo_learn/presentation/screens/premium/weekly_report_entry.dart';
 import 'package:simo_learn/presentation/screens/statistics/date_range_picker.dart';
 import 'package:simo_learn/presentation/screens/statistics/rating_chart.dart';
 import 'package:simo_learn/presentation/screens/statistics/statistics_format.dart';
@@ -164,6 +165,7 @@ class _StatisticsViewState extends State<StatisticsView>
                           onPickRange: () => _pickRange(state.range),
                         ),
                       ),
+                      const SliverToBoxAdapter(child: WeeklyReportEntry()),
                       SliverPadding(
                         padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
                         sliver: SliverToBoxAdapter(child: _body(state)),

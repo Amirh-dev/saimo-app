@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -57,6 +58,35 @@ class MainActivity : FlutterActivity() {
                     }
                     "access" -> result.success(alarmAccess())
                     "openSetting" -> result.success(openSetting(call.arguments as? String))
+                    else -> result.notImplemented()
+                }
+            }
+
+        // Share sheet for a file the app made (lib/data/share/file_share_io.dart).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.ravi.saimo/share")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "shareFile" -> {
+                        val path = call.argument<String>("path")
+                        val mime = call.argument<String>("mime") ?: "application/octet-stream"
+                        val title = call.argument<String>("title") ?: ""
+                        if (path == null) {
+                            result.success(false)
+                        } else {
+                            try {
+                                val uri = FileProvider.getUriForFile(this, "$packageName.files", java.io.File(path))
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = mime
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                startActivity(Intent.createChooser(send, title))
+                                result.success(true)
+                            } catch (e: Exception) {
+                                result.success(false)
+                            }
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }
