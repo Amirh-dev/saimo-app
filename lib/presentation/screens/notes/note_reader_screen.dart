@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/presentation/screens/notes/lesson/lesson_view.dart';
+import 'package:simo_learn/presentation/screens/notes/note_detail_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/note_test_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_sheets.dart';
@@ -121,6 +122,12 @@ class _NoteReaderScreenState extends State<NoteReaderScreen> {
       case 'open':
         final key = m['section'] as String?;
         if (key != null) _goSection(key);
+      case 'note':
+        // <a data-note="<note id>"> in a page, e.g. the exams in «پیشنهاد ما».
+        final id = m['id'] as String?;
+        if (id != null && id.isNotEmpty && mounted) {
+          unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NoteDetailScreen(noteId: id))));
+        }
       case 'read':
         final key = _sectionKey;
         if (_owned && key != null) unawaited(repo.markRead(d.note.id, key).catchError((Object _) {}));
