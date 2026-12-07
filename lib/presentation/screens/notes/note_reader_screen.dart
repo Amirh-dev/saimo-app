@@ -74,6 +74,14 @@ class _NoteReaderScreenState extends State<NoteReaderScreen> {
       showReToast(context, _owned ? 'اول پیش‌آزمون رو بده.' : 'برای این بخش اول جزوه رو بخر.', ReToastType.info);
       return;
     }
+    // The recap and worked solutions show a fixed page ([directUrl]); a link
+    // from there to a section opens that section in its place.
+    if (widget.directUrl != null) {
+      Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
+        builder: (_) => NoteReaderScreen(detail: d, sectionKey: key),
+      ));
+      return;
+    }
     setState(() => _sectionKey = key);
     _load();
   }
