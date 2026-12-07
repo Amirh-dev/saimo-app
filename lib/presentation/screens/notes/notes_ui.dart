@@ -429,3 +429,117 @@ String errorText(Object error, String fallback) {
   // Server messages are English for developers; students get the fallback.
   return RegExp(r'[؀-ۿ]').hasMatch(text) ? text.replaceFirst('Exception: ', '') : fallback;
 }
+
+/// A question's explanation. Written in lines it is a worked solution, laid out
+/// like the note pages: the first plain line as «خط فکری», lines «۱) …» as
+/// numbered steps (a «label:» before the formula in bold), a «دام تست: …» line
+/// in a warning box. A one-line explanation stays plain text.
+class NExplanation extends StatelessWidget {
+  const NExplanation(this.text, {super.key});
+
+  final String text;
+
+  static final _step = RegExp(r'^\s*[0-9۰-۹]+\)\s*');
+  static final _trap = RegExp(r'^\s*دام تست(ی)?\s*:\s*');
+
+  @override
+  Widget build(BuildContext context) {
+    final lines = text.split('\n').where((l) => l.trim().isNotEmpty).toList();
+    if (lines.length < 2) {
+      return NText(text, size: 13, weight: 500, color: AppColors.dark9Color, height: 1.9);
+    }
+    final children = <Widget>[];
+    var step = 0;
+    for (var i = 0; i < lines.length; i++) {
+      final line = lines[i];
+      if (_step.hasMatch(line)) {
+        step++;
+        children.add(_Step(n: step, text: line.replaceFirst(_step, '')));
+        continue;
+      }
+      step = 0;
+      if (_trap.hasMatch(line)) {
+        children.add(_Box(label: 'دام تستی', icon: Icons.warning_amber_rounded, color: const Color(0xFFFDE3EA), text: line.replaceFirst(_trap, '')));
+      } else if (i == 0) {
+        children.add(_Box(label: 'خط فکری', color: kBlueSoft, text: line));
+      } else {
+        children.add(NText(line, size: 13, weight: 500, color: AppColors.dark9Color, height: 1.9));
+      }
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [for (final c in children) Padding(padding: const EdgeInsets.only(bottom: 10), child: c)],
+    );
+  }
+}
+
+class _Box extends StatelessWidget {
+  const _Box({required this.label, required this.color, required this.text, this.icon});
+
+  final String label;
+  final IconData? icon;
+  final Color color;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(12)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Align(alignment: AlignmentDirectional.centerStart, child: NPill(label, background: Colors.white, color: AppColors.black1, icon: icon)),
+          const SizedBox(height: 6),
+          NText(text, size: 13, weight: 500, color: AppColors.black1, height: 1.9),
+        ],
+      ),
+    );
+  }
+}
+
+class _Step extends StatelessWidget {
+  const _Step({required this.n, required this.text});
+
+  static const _colors = [Color(0xFFFFE2D1), Color(0xFFDCE6FF), Color(0xFFD6F3E4), Color(0xFFE9E0FF)];
+
+  final int n;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final cut = text.indexOf(':');
+    final dollar = text.indexOf(r'$');
+    final split = cut > 0 && dollar > cut;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      textDirection: TextDirection.rtl,
+      children: [
+        Container(
+          width: 26,
+          height: 26,
+          margin: const EdgeInsets.only(top: 2),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: _colors[(n - 1) % _colors.length],
+            shape: BoxShape.circle,
+            border: Border.all(color: AppColors.black1, width: 1.3),
+          ),
+          child: NText(faNum(n), size: 12, weight: 900, align: TextAlign.center),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: split
+                ? [
+                    NText(text.substring(0, cut + 1), size: 13, weight: 800, color: AppColors.black1, height: 1.9),
+                    NText(text.substring(cut + 1).trim(), size: 13, weight: 500, color: AppColors.black1, height: 1.9),
+                  ]
+                : [NText(text, size: 13, weight: 500, color: AppColors.black1, height: 1.9)],
+          ),
+        ),
+      ],
+    );
+  }
+}

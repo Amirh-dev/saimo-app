@@ -684,7 +684,7 @@ class _AnswerCard extends StatelessWidget {
           ]),
           if (item.explanation != null) ...[
             const SizedBox(height: 8),
-            NText(item.explanation!, size: 13, weight: 500, color: AppColors.dark9Color, height: 1.9),
+            NExplanation(item.explanation!),
           ],
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, textDirection: TextDirection.rtl, children: [
