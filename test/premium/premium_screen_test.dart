@@ -118,11 +118,16 @@ void main() {
     expect(find.text('با اشتراک ویژه چه چیزهایی به دست می‌آورید؟'), findsOneWidget);
     expect(find.textContaining('اگر اشتراک تمام'), findsNothing);
     expect(find.textContaining('اگر اشتراکم تمام'), findsNothing);
-    // The weekly report can be seen and its sample PDF downloaded.
-    expect(find.byKey(const ValueKey('premium-sample-pdf')), findsOneWidget);
+    // Notes come first: unlimited cards, voices and pictures.
+    expect(find.text('فلش‌کارت نامحدود'), findsOneWidget);
+    expect(find.text('ویس و عکس نامحدود در جزوه'), findsOneWidget);
     // The default plan is picked and its price is on the button.
     expect(find.text('پرداخت و فعال‌سازی، ۲,۷۰۰,۰۰۰ تومان'), findsOneWidget);
     await _shot(tester, 'premium_top');
+    // The weekly report can be seen and its sample PDF downloaded.
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('premium-sample-pdf')), 300, scrollable: find.byType(Scrollable).first);
+    expect(find.byKey(const ValueKey('premium-sample-pdf')), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('۱ سال'), -300, scrollable: find.byType(Scrollable).first);
 
     await tester.tap(find.text('۱ سال'));
     await tester.pump();

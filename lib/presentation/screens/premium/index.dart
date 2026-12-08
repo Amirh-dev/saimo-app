@@ -363,6 +363,24 @@ class _PremiumPlansScreenState extends State<PremiumPlansScreen> {
           ],
           const _Heading('با اشتراک ویژه چه چیزهایی به دست می‌آورید؟'),
           const SizedBox(height: 12),
+          const _Benefit(
+            icon: SolarIconsBold.bookBookmark,
+            iconBg: Color(0xFFE6DCFF),
+            iconColor: Color(0xFF7A55D6),
+            title: 'فلش‌کارت نامحدود',
+            body:
+                'بدون اشتراک می‌توانید ۵۰ کارت سؤال و جواب، ۵۰ کارت جای خالی و ۵ کارت روی عکس بسازید. با اشتراک ویژه هر چقدر بخواهید کارت می‌سازید و همه را با جعبهٔ لایتنر مرور می‌کنید.',
+          ),
+          const SizedBox(height: 12),
+          const _Benefit(
+            icon: SolarIconsBold.microphone,
+            iconBg: Color(0xFFFFE0CC),
+            iconColor: Color(0xFFD9622B),
+            title: 'ویس و عکس نامحدود در جزوه',
+            body:
+                'در جزوه‌هایتان می‌توانید توضیح درس را با صدای خودتان ضبط کنید یا از جزوهٔ کلاس عکس بگذارید. بدون اشتراک، در همهٔ جزوه‌ها روی هم ۱۰ ویس و ۱۰ عکس جا دارید؛ با اشتراک ویژه این سقف برداشته می‌شود.',
+          ),
+          const SizedBox(height: 12),
           const _SkinsBenefit(),
           const SizedBox(height: 12),
           const _LegendBenefit(),
@@ -414,7 +432,7 @@ class _PremiumPlansScreenState extends State<PremiumPlansScreen> {
           const SizedBox(height: 12),
           const _Faq(
             q: 'آیا امکانات رایگان کمتر می‌شود؟',
-            a: 'نه. تایمر، برنامه، تسک‌ها، یادآورها و آمار هفته برای همه رایگان می‌ماند.',
+            a: 'نه. تایمر، برنامه، تسک‌ها، یادآورها، آمار هفته، نوشتن جزوه و مرور کارت‌ها برای همه رایگان می‌ماند.',
           ),
           const _Faq(
             q: 'اگر الان تمدید کنم، روزهای باقی‌مانده چه می‌شود؟',
@@ -782,6 +800,10 @@ class _CompareTable extends StatelessWidget {
 
   static const _rows = <(String, String?, String?)>[
     ('تایمر، برنامهٔ روزانه، تسک‌ها و یادآور', '✓', '✓'),
+    ('نوشتن جزوه و مرور جعبهٔ لایتنر', '✓', '✓'),
+    ('کارت سؤال و جواب و جای خالی', '۵۰ تا', 'نامحدود'),
+    ('کارت روی عکس', '۵ تا', 'نامحدود'),
+    ('ویس و عکس در جزوه‌ها', '۱۰ تا', 'نامحدود'),
     ('کمد موچی و آیتم‌های ساعت مطالعه', '✓', '✓'),
     ('اسکین‌های ویژه', null, '✓'),
     ('نسخه‌های افسانه‌ای', null, '✓'),
