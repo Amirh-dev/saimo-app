@@ -1,0 +1,264 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:http/http.dart' as http;
+import 'package:simo_learn/data/graphql/graphql_endpoints.dart';
+import 'package:simo_learn/data/graphql/graphql_repository.dart';
+
+import '../chat_models.dart';
+
+/// Limits the server enforces; checked here first so the user hears at once.
+const int chatAttachmentMaxBytes = 15 * 1024 * 1024;
+const Duration chatVoiceMaxDuration = Duration(minutes: 5);
+
+/// A failed chat upload, with a message ready to show.
+class ChatUploadException implements Exception {
+  const ChatUploadException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// One upload in progress: watch [progress] (0-1), await [done] for the
+/// attachment id, or [cancel] it.
+class ChatUpload {
+  ChatUpload._(this._client);
+
+  final http.Client _client;
+  final _progress = StreamController<double>.broadcast();
+  final _done = Completer<String>();
+  bool _cancelled = false;
+
+  Stream<double> get progress => _progress.stream;
+  Future<String> get done => _done.future;
+  bool get isCancelled => _cancelled;
+
+  void cancel() {
+    if (_cancelled || _done.isCompleted) return;
+    _cancelled = true;
+    _client.close();
+    _done.completeError(const ChatUploadException('لغو شد'));
+    _progress.close();
+  }
+}
+
+/// Photos, voice notes and files in chats, the pinned message, typing and
+/// search. Uses raw GraphQL: the generated Ferry documents predate these
+/// fields.
+class ChatMediaApi {
+  ChatMediaApi(this._graphql, {http.Client Function()? clientFactory})
+      : _clientFactory = clientFactory ?? http.Client.new;
+
+  final GraphQLRepository _graphql;
+  final http.Client Function() _clientFactory;
+
+  static Uri _endpoint(String path) => Uri.parse(GraphQLEndpoints.http).replace(path: path, query: null);
+
+  /// Uploads a file for [chatID]. With [teamUserID] an administrator sends
+  /// as the team (not used in the app, kept for parity with the panel).
+  ChatUpload upload({
+    required String chatID,
+    required Uint8List bytes,
+    required String fileName,
+    required ChatAttachmentKind kind,
+    Duration? duration,
+    List<int> waveform = const [],
+  }) {
+    final client = _clientFactory();
+    final upload = ChatUpload._(client);
+    if (bytes.length > chatAttachmentMaxBytes) {
+      upload._done.completeError(const ChatUploadException('حجم فایل بیشتر از ۱۵ مگابایته.'));
+      return upload;
+    }
+    unawaited(_send(upload, client, chatID, bytes, fileName, kind, duration, waveform));
+    return upload;
+  }
+
+  Future<void> _send(
+    ChatUpload upload,
+    http.Client client,
+    String chatID,
+    Uint8List bytes,
+    String fileName,
+    ChatAttachmentKind kind,
+    Duration? duration,
+    List<int> waveform,
+  ) async {
+    try {
+      for (var attempt = 0; attempt < 2; attempt += 1) {
+        final token = await _graphql.ensureValidAccessToken(forceRefresh: attempt > 0);
+        if (token == null || token.isEmpty) {
+          throw const ChatUploadException('لطفاً دوباره وارد حسابت شو.');
+        }
+        final form = http.MultipartRequest('POST', _endpoint('/uploads/chat/$chatID'))
+          ..fields['kind'] = switch (kind) {
+            ChatAttachmentKind.image => 'IMAGE',
+            ChatAttachmentKind.voice => 'VOICE',
+            ChatAttachmentKind.file => 'FILE',
+          }
+          ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: fileName));
+        if (duration != null) form.fields['durationMs'] = '${duration.inMilliseconds}';
+        if (waveform.isNotEmpty) form.fields['waveform'] = waveform.join(',');
+
+        // Re-send the encoded form in small pieces so progress moves.
+        // finalize() first: it creates the multipart boundary and puts it in
+        // the content-type header; without it the server cannot read the file.
+        final total = form.contentLength;
+        final body = form.finalize();
+        final request = http.StreamedRequest('POST', form.url)
+          ..headers.addAll(form.headers)
+          ..headers['Authorization'] = 'Bearer $token'
+          ..contentLength = total;
+        var sent = 0;
+        unawaited(() async {
+          await for (final chunk in body) {
+            for (var i = 0; i < chunk.length; i += 64 * 1024) {
+              if (upload.isCancelled) return;
+              final piece = chunk.sublist(i, math.min(i + 64 * 1024, chunk.length));
+              request.sink.add(piece);
+              sent += piece.length;
+              if (!upload._progress.isClosed) upload._progress.add(sent / total);
+              await Future<void>.delayed(Duration.zero);
+            }
+          }
+          await request.sink.close();
+        }());
+
+        final response = await http.Response.fromStream(
+          await client.send(request).timeout(const Duration(minutes: 3)),
+        );
+        if (response.statusCode == 401 && attempt == 0) continue;
+        final id = _uploadedID(response);
+        if (!upload._done.isCompleted) upload._done.complete(id);
+        return;
+      }
+      throw const ChatUploadException('لطفاً دوباره وارد حسابت شو.');
+    } catch (error) {
+      if (upload._done.isCompleted) return;
+      upload._done.completeError(error is ChatUploadException
+          ? error
+          : const ChatUploadException('فرستادن فایل ناموفق بود. دوباره امتحان کن.'));
+    } finally {
+      if (!upload._progress.isClosed) unawaited(upload._progress.close());
+      client.close();
+    }
+  }
+
+  static String _uploadedID(http.Response response) {
+    Object? body;
+    try {
+      body = jsonDecode(utf8.decode(response.bodyBytes));
+    } catch (_) {}
+    final json = body is Map<String, dynamic> ? body : const <String, dynamic>{};
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final data = json['data'];
+      final id = data is Map ? data['id'] : null;
+      if (id is String && id.isNotEmpty) return id;
+    }
+    final message = json['message'];
+    if (message is String && message.isNotEmpty && RegExp(r'[؀-ۿ]').hasMatch(message)) {
+      throw ChatUploadException(message);
+    }
+    throw ChatUploadException(switch (response.statusCode) {
+      413 => 'حجم فایل بیشتر از ۱۵ مگابایته.',
+      403 => 'تو این گفتگو نمی‌تونی فایل بفرستی.',
+      _ => 'فرستادن فایل ناموفق بود. دوباره امتحان کن.',
+    });
+  }
+
+  /// The attachments of one page of messages, by message ID.
+  Future<Map<String, ChatAttachment>> attachments({
+    required String chatID,
+    int limit = 30,
+    int offset = 0,
+  }) async {
+    final data = await _graphql.rawRequest(
+      query: '''
+query ChatAttachments(\$chatID: UUID!, \$limit: Int, \$offset: Int) {
+  getChatMessages(chatID: \$chatID, limit: \$limit, offset: \$offset) { id $chatAttachmentFields }
+}''',
+      variables: {'chatID': chatID, 'limit': limit, 'offset': offset},
+    );
+    final list = data['getChatMessages'];
+    return {
+      if (list is List)
+        for (final raw in list)
+          if (raw is Map && ChatAttachment.fromJson(raw['attachment']) != null)
+            raw['id'].toString(): ChatAttachment.fromJson(raw['attachment'])!,
+    };
+  }
+
+  /// Sends a message, with an uploaded attachment when [attachmentID] is set.
+  Future<ChatMessage> send({
+    required String chatID,
+    required String content,
+    String? replyToID,
+    String? attachmentID,
+  }) async {
+    final data = await _graphql.rawRequest(
+      query: '''
+mutation SendChatMessage(\$input: SendMessageInput!) {
+  sendMessage(input: \$input) { $_messageFields }
+}''',
+      variables: {
+        'input': {
+          'chatID': chatID,
+          'content': content,
+          if (replyToID != null && replyToID.isNotEmpty) 'replyToID': replyToID,
+          if (attachmentID != null) 'attachmentID': attachmentID,
+        },
+      },
+    );
+    final sent = data['sendMessage'];
+    if (sent is Map) return ChatMessage.fromJson(sent.cast<String, dynamic>());
+    throw const GraphQLRawException('ارسال پیام ناموفق بود');
+  }
+
+  Future<ChatMessage?> pinnedMessage(String chatID) async {
+    final data = await _graphql.rawRequest(
+      query: '''
+query ChatPinned(\$chatID: UUID!) { chatPinnedMessage(chatID: \$chatID) { $_messageFields } }''',
+      variables: {'chatID': chatID},
+    );
+    final raw = data['chatPinnedMessage'];
+    return raw is Map ? ChatMessage.fromJson(raw.cast<String, dynamic>()) : null;
+  }
+
+  /// Pins [messageID], or unpins with null.
+  Future<void> pin(String chatID, String? messageID) => _graphql.rawRequest(
+        query: r'''
+mutation PinChatMessage($chatID: UUID!, $messageID: UUID) {
+  pinChatMessage(chatID: $chatID, messageID: $messageID) { id }
+}''',
+        variables: {'chatID': chatID, 'messageID': messageID},
+      );
+
+  Future<void> typing(String chatID) => _graphql.rawRequest(
+        query: r'mutation ChatTyping($chatID: UUID!) { setChatTyping(chatID: $chatID) }',
+        variables: {'chatID': chatID},
+      );
+
+  Future<List<ChatMessage>> search(String chatID, String query) async {
+    final data = await _graphql.rawRequest(
+      query: '''
+query SearchChat(\$chatID: UUID!, \$query: String!) {
+  searchChatMessages(chatID: \$chatID, query: \$query, limit: 50) { $_messageFields }
+}''',
+      variables: {'chatID': chatID, 'query': query},
+    );
+    final list = data['searchChatMessages'];
+    return [
+      if (list is List)
+        for (final raw in list)
+          if (raw is Map) ChatMessage.fromJson(raw.cast<String, dynamic>()),
+    ];
+  }
+
+  static const String _messageFields =
+      'id content type chatID senderID replyToID isDeleted deletedAt createdAt updatedAt '
+      'replyTo { id content senderID createdAt } sender { id } $chatAttachmentFields';
+}

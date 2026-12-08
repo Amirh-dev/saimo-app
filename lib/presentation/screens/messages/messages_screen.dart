@@ -12,26 +12,115 @@ import 'package:simo_learn/presentation/screens/announcements/announcements_scre
 import 'package:simo_learn/presentation/screens/chat/advisor_widgets.dart';
 import 'package:simo_learn/presentation/screens/chat/index.dart';
 import 'package:simo_learn/presentation/screens/consultants/active_counselor_store.dart';
-import 'package:simo_learn/presentation/screens/consultants/list_screen.dart';
+import 'package:simo_learn/presentation/screens/consultants/counseling_screen.dart';
 import 'package:simo_learn/presentation/widgets/_widgets.dart';
 import 'package:simo_learn/utils/_utils.dart';
 import 'package:simo_learn/utils/jalali_text.dart';
 import 'package:solar_icons/solar_icons.dart';
 
 /// The team's round logo, as an avatar.
+/// The Saimo team's picture: the logo drawn in its own colours on a white
+/// circle, with a blue tick for the official account where there is room.
 class TeamAvatar extends StatelessWidget {
-  const TeamAvatar({super.key, this.size = 50});
+  const TeamAvatar({super.key, this.size = 50, this.verified = false});
+
+  final double size;
+
+  /// The blue «official account» tick at the corner.
+  final bool verified;
+
+  @override
+  Widget build(BuildContext context) {
+    final tick = size * 0.4;
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              color: AppColors.white,
+              shape: BoxShape.circle,
+              border: Border.all(color: const Color(0xFFE2E4EE), width: 1.2),
+              boxShadow: [
+                BoxShadow(color: const Color(0xFF181C30).withValues(alpha: 0.14), blurRadius: size * 0.28, offset: Offset(0, size * 0.07)),
+              ],
+            ),
+            child: Center(child: SaimoMark(size: size * 0.66)),
+          ),
+          if (verified)
+            Positioned(
+              left: -size * 0.04,
+              bottom: -size * 0.04,
+              child: VerifiedTick(size: tick),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The Saimo mark: three navy petals and the orange dot, drawn so it stays
+/// sharp at any size (the logo image has a white square around it).
+class SaimoMark extends StatelessWidget {
+  const SaimoMark({super.key, required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(size: Size.square(size), painter: const _SaimoMarkPainter());
+}
+
+class _SaimoMarkPainter extends CustomPainter {
+  const _SaimoMarkPainter();
+
+  static const _navy = Color(0xFF181C30);
+  static const _orange = Color(0xFFF04A23);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // In a 100 box: petals 26.7 wide from 21, a 4.6 gap; each petal is a
+    // circle plus the square toward the centre (its sharp corner).
+    final s = size.width / 100 * (100 / 58.6);
+    canvas.translate(-21 * s, -21 * s);
+    const r = 13.35;
+    final navy = Paint()..color = _navy;
+    void petal(double cx, double cy, double sx, double sy) {
+      canvas.drawCircle(Offset(cx * s, cy * s), r * s, navy);
+      canvas.drawRect(Rect.fromLTWH(sx * s, sy * s, r * s, r * s), navy);
+    }
+
+    petal(34.35, 34.35, 34.35, 34.35);
+    petal(65.65, 34.35, 52.3, 34.35);
+    petal(34.35, 65.65, 34.35, 52.3);
+    canvas.drawCircle(Offset(65.65 * s, 65.65 * s), r * s, Paint()..color = _orange);
+  }
+
+  @override
+  bool shouldRepaint(_SaimoMarkPainter old) => false;
+}
+
+/// A blue circle with a white tick: the official Saimo account.
+class VerifiedTick extends StatelessWidget {
+  const VerifiedTick({super.key, required this.size});
 
   final double size;
 
   @override
   Widget build(BuildContext context) {
     return Container(
+      key: const ValueKey('verified-tick'),
       width: size,
       height: size,
-      padding: EdgeInsets.all(size * 0.18),
-      decoration: const BoxDecoration(color: Color(0xFF232347), shape: BoxShape.circle),
-      child: Image.asset('assets/images/app_logo.png'),
+      decoration: BoxDecoration(
+        color: const Color(0xFF3B82F6),
+        shape: BoxShape.circle,
+        border: Border.all(color: AppColors.white, width: size * 0.12),
+      ),
+      child: Icon(Icons.check_rounded, color: AppColors.white, size: size * 0.66),
     );
   }
 }
@@ -188,8 +277,8 @@ class _MessagesScreenState extends State<MessagesScreen> {
     final chat = store.teamChat;
     final announcement = _latestAnnouncement;
     // The newer of the last chat message and the last announcement.
-    final useAnnouncement = announcement != null &&
-        (chat?.lastAt == null || announcement.sentAt.toLocal().isAfter(chat!.lastAt!));
+    final useAnnouncement =
+        announcement != null && (chat?.lastAt == null || announcement.sentAt.toLocal().isAfter(chat!.lastAt!));
     final String text;
     DateTime? at;
     if (useAnnouncement) {
@@ -204,7 +293,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
     }
     return _ChatRow(
       key: const ValueKey('messages-team'),
-      avatar: const TeamAvatar(),
+      avatar: const TeamAvatar(verified: true),
       name: kTeamChatName,
       tag: 'پشتیبانی',
       text: text,
@@ -222,7 +311,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
       return GestureDetector(
         key: const ValueKey('messages-no-counselor'),
         behavior: HitTestBehavior.opaque,
-        onTap: () => _open(const ConsultantListScreen()),
+        onTap: () => _open(const CounselingScreen()),
         child: Container(
           padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
           decoration: BoxDecoration(
@@ -309,7 +398,8 @@ class _MessagesScreenState extends State<MessagesScreen> {
               ),
               const SizedBox(width: 4),
               const Expanded(
-                child: ReText('پیام‌ها', textAlign: TextAlign.right, color: AppColors.black1, fontSize: 18, fontWeight: 1000),
+                child: ReText('پیام‌ها',
+                    textAlign: TextAlign.right, color: AppColors.black1, fontSize: 18, fontWeight: 1000),
               ),
             ],
           ),
@@ -371,7 +461,8 @@ class _ChatRow extends StatelessWidget {
                     Row(
                       children: [
                         Flexible(
-                          child: ReText(name, textAlign: TextAlign.right, fontSize: 14.5, fontWeight: FontWeight.w900, maxLines: 1),
+                          child: ReText(name,
+                              textAlign: TextAlign.right, fontSize: 14.5, fontWeight: FontWeight.w900, maxLines: 1),
                         ),
                         if (tag != null) ...[
                           const SizedBox(width: 6),
@@ -433,9 +524,8 @@ class TeamChatScreen extends StatefulWidget {
 }
 
 class _TeamChatScreenState extends State<TeamChatScreen> {
-  late final MessagesRepository _repository = widget.repository ??
-      MessagesStore.instance.repository ??
-      MessagesRepository(context.read<GraphQLRepository>());
+  late final MessagesRepository _repository =
+      widget.repository ?? MessagesStore.instance.repository ?? MessagesRepository(context.read<GraphQLRepository>());
 
   TeamChatInfo? _team;
   List<Announcement> _announcements = const [];
@@ -489,10 +579,12 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
                 ? Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const ReText('گفتگو باز نشد. اینترنتت رو چک کن.', fontSize: 13.5, color: AppColors.gray, fontWeight: FontWeight.w700),
+                      const ReText('گفتگو باز نشد. اینترنتت رو چک کن.',
+                          fontSize: 13.5, color: AppColors.gray, fontWeight: FontWeight.w700),
                       TextButton(
                         onPressed: _load,
-                        child: const ReText('دوباره', fontSize: 13, fontWeight: FontWeight.w900, color: AppColors.primary),
+                        child:
+                            const ReText('دوباره', fontSize: 13, fontWeight: FontWeight.w900, color: AppColors.primary),
                       ),
                     ],
                   )
@@ -507,10 +599,15 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
       targetUserID: team.teamUserID,
       title: kTeamChatName,
       extras: ChatRoomExtras(
+        // The tick sits beside the name in the header, not on the picture.
         avatar: const TeamAvatar(size: 46),
-        subtitle: 'معمولاً تا چند ساعت جواب می‌دیم',
+        subtitle: 'آنلاین',
+        online: true,
+        verified: true,
+        intro: const _TeamIntroCard(),
         hintText: 'پیام به تیم سایمو...',
-        staffNames: () => _repository.staffNames(team.chatID),
+        // Students see the team, not which member answered (admins see that).
+        incomingAvatar: (_) => const TeamAvatar(size: 30),
         timeline: [
           for (final item in _announcements)
             ChatTimelineItem(
@@ -519,13 +616,16 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
               builder: (context) => _AnnouncementBubble(item: item),
             ),
         ],
-        empty: const _TeamWelcome(),
+        empty: const Center(child: SingleChildScrollView(child: _TeamIntroCard())),
       ),
     );
   }
 }
 
-/// An announcement as a message from the team, on the incoming side.
+/// An announcement in the team chat: a light card with the team's picture
+/// beside it, like a message from the team. The large style (chosen by the
+/// team) puts the picture across the top; the compact one shows it small
+/// beside the title. «تازه» marks one not seen yet.
 class _AnnouncementBubble extends StatelessWidget {
   const _AnnouncementBubble({required this.item});
 
@@ -533,37 +633,182 @@ class _AnnouncementBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final local = item.sentAt.toLocal();
+    final time = convertToPersianNumbers('${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}');
+    final image = item.imageUrl;
+    final large = image != null && item.largeOnHome;
+    final thumb = image != null && !large ? (item.imageThumbUrl ?? image) : null;
+
+    Widget picture(String url, {double? size}) => Image(
+          image: announcementImage(url),
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => Container(width: size, height: size, color: AppColors.gray2),
+          frameBuilder: (_, child, frame, sync) =>
+              sync || frame != null ? child : Container(width: size, height: size, color: AppColors.gray2),
+        );
+
+    const fresh = _FreshPill();
+    final card = Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: [BoxShadow(color: const Color(0xFF181C30).withValues(alpha: 0.07), blurRadius: 20, offset: const Offset(0, 6))],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (large)
+            Stack(
+              children: [
+                AspectRatio(
+                  key: const ValueKey('team-notice-large-image'),
+                  aspectRatio: 2,
+                  child: picture(image),
+                ),
+                if (!item.seen) const Positioned(top: 10, right: 10, child: fresh),
+              ],
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (!item.seen && !large) ...[
+                            const Align(alignment: AlignmentDirectional.centerStart, child: fresh),
+                            const SizedBox(height: 6),
+                          ],
+                          ReText(
+                            item.title,
+                            fontSize: 14.5,
+                            fontWeight: 1000,
+                            color: AppColors.black1,
+                            textAlign: TextAlign.right,
+                            maxLines: null,
+                            overflow: TextOverflow.visible,
+                            lineHeight: 1.5,
+                          ),
+                          const SizedBox(height: 3),
+                          ReText(
+                            item.body,
+                            fontSize: 12.5,
+                            color: const Color(0xFF5A5C6C),
+                            textAlign: TextAlign.right,
+                            maxLines: null,
+                            overflow: TextOverflow.visible,
+                            lineHeight: 1.8,
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (thumb != null) ...[
+                      const SizedBox(width: 12),
+                      ClipRRect(
+                        key: const ValueKey('team-notice-thumb'),
+                        borderRadius: BorderRadius.circular(14),
+                        child: picture(thumb, size: 62),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    if (item.hasButton)
+                      GestureDetector(
+                        key: ValueKey('announcement-button-${item.id}'),
+                        onTap: () => openAnnouncementButton(context, item),
+                        child: Container(
+                          padding: const EdgeInsets.fromLTRB(12, 7, 15, 8),
+                          decoration: BoxDecoration(color: const Color(0xFF181C30), borderRadius: BorderRadius.circular(20)),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              ReText(item.buttonLabel!, fontSize: 12.5, fontWeight: FontWeight.w900, color: AppColors.white),
+                              const SizedBox(width: 4),
+                              const Icon(SolarIconsOutline.altArrowLeft, size: 14, color: AppColors.white),
+                            ],
+                          ),
+                        ),
+                      ),
+                    const Spacer(),
+                    ReText(time, fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.gray),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.8),
-          child: AnnouncementCard(item: item, onButton: () => openAnnouncementButton(context, item)),
-        ),
+      key: ValueKey('team-notice-${item.id}'),
+      padding: const EdgeInsets.fromLTRB(22, 6, 18, 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(child: card),
+          const SizedBox(width: 6),
+          const TeamAvatar(size: 30),
+        ],
       ),
     );
   }
 }
 
-class _TeamWelcome extends StatelessWidget {
-  const _TeamWelcome();
+class _FreshPill extends StatelessWidget {
+  const _FreshPill();
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: 36),
-        child: Column(
+    return Container(
+      key: const ValueKey('team-notice-fresh'),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+      decoration: BoxDecoration(
+        color: AppColors.white.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(99),
+        boxShadow: [BoxShadow(color: AppColors.black1.withValues(alpha: 0.08), blurRadius: 6)],
+      ),
+      child: const ReText('تازه', fontSize: 10.5, fontWeight: FontWeight.w900, color: AppColors.primary),
+    );
+  }
+}
+
+/// At the very top of the team chat (and alone when it is empty): who this is.
+class _TeamIntroCard extends StatelessWidget {
+  const _TeamIntroCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      key: const ValueKey('team-intro'),
+      padding: const EdgeInsets.fromLTRB(30, 8, 30, 10),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+        decoration: BoxDecoration(
+          color: AppColors.white,
+          borderRadius: BorderRadius.circular(24),
+          boxShadow: [BoxShadow(color: const Color(0xFF181C30).withValues(alpha: 0.06), blurRadius: 20, offset: const Offset(0, 6))],
+        ),
+        child: const Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TeamAvatar(size: 72),
-            SizedBox(height: 16),
-            ReText('سلام! ما تیم سایمو هستیم.', fontSize: 15, fontWeight: 1000, textAlign: TextAlign.center),
-            SizedBox(height: 8),
+            TeamAvatar(size: 52),
+            SizedBox(height: 10),
+            ReText('اینجا مستقیم با تیم سایمو حرف می‌زنی', fontSize: 14, fontWeight: 1000, textAlign: TextAlign.center),
+            SizedBox(height: 4),
             ReText(
               'سوالی داری، چیزی درست کار نمی‌کنه یا پیشنهادی داری؟ همین‌جا بنویس؛ معمولاً تا چند ساعت جواب می‌دیم.',
-              fontSize: 12.5,
+              fontSize: 12,
               color: AppColors.gray,
               textAlign: TextAlign.center,
               lineHeight: 1.8,

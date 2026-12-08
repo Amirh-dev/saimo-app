@@ -10,7 +10,7 @@ import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/features/announcements/announcements_repository.dart';
 import 'package:simo_learn/features/announcements/announcements_store.dart';
 import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
-import 'package:simo_learn/presentation/screens/consultants/list_screen.dart';
+import 'package:simo_learn/presentation/screens/consultants/counseling_screen.dart';
 import 'package:simo_learn/presentation/screens/goals/index.dart';
 import 'package:simo_learn/presentation/screens/profile/feedback_screen.dart';
 import 'package:simo_learn/presentation/widgets/_widgets.dart';
@@ -46,7 +46,7 @@ Future<void> openAnnouncementButton(BuildContext context, Announcement item) asy
   }
   switch (item.buttonPage) {
     case AnnouncementPage.counselors:
-      await context.to<void>(const ConsultantListScreen());
+      await context.to<void>(const CounselingScreen());
     case AnnouncementPage.feedback:
       await context.to<void>(const FeedbackScreen());
     case AnnouncementPage.goals:
@@ -633,8 +633,8 @@ class _Empty extends StatelessWidget {
   }
 }
 
-/// Where message pictures come from; tests swap in local bytes.
-@visibleForTesting
+/// Where message pictures come from (also the team chat's notice cards);
+/// tests swap in local bytes.
 ImageProvider Function(String url) announcementImage = netImageProvider;
 
 /// Persian digits for counts.

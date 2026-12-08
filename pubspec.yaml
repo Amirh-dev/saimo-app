@@ -91,6 +91,12 @@ dependencies:
   web: ^0.5.1
   url_launcher: ^6.3.3
   just_audio: ^0.9.44
+  # Chat voice notes and documents. Pinned to the last releases that keep the
+  # Dart 3.3 floor and the web 0.5.x line (same reason as firebase above).
+  record: 5.2.0
+  record_android: 1.3.0
+  record_web: 1.1.4
+  file_picker: 8.0.7
   flutter_math_fork: 0.7.4
 
 dev_dependencies:
@@ -129,3 +135,9 @@ flutter:
     - family: IRANSansVar
       fonts:
         - asset: assets/fonts/IRANSansXVF.ttf
+
+dependency_overrides:
+  # record 5.2.0 allows record_linux 0.7.2, which does not compile against the
+  # record_platform_interface 1.6.0 that record_windows needs; 1.3.1 does.
+  # (Linux is not a target; it only has to compile.)
+  record_linux: 1.3.1

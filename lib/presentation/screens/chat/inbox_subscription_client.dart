@@ -453,7 +453,18 @@ subscription Inbox {
         deletedAt
         createdAt
         updatedAt
+        attachment { id kind url fileName mime size durationMs width height waveform caption expired }
       }
+    }
+    ... on ChatTypingEvent {
+      chatID
+      userID
+    }
+    ... on ChatPinnedEvent {
+      chatID
+      # Aliased: NewMessageEvent.message is non-null, this one is nullable,
+      # and GraphQL refuses one response key with both types.
+      pinnedMessage: message { id content senderID createdAt isDeleted attachment { id kind fileName caption } }
     }
     ... on MessageDeletedEvent {
       messageID

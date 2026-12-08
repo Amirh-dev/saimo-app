@@ -232,6 +232,8 @@ class ChatRepository {
         break;
       case MessageSeenInboxEvent():
       case UserActivityInboxEvent():
+      case ChatTypingInboxEvent():
+      case ChatPinnedInboxEvent():
       case UnknownInboxEvent():
         break;
     }

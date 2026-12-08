@@ -55,6 +55,82 @@ class ChatReplyMessage {
       };
 }
 
+/// What kind of file a message carries.
+enum ChatAttachmentKind { image, voice, file }
+
+/// A photo, voice note or file in a message. [url] is a signed link that
+/// works for about 12 hours; null once the file has expired.
+class ChatAttachment {
+  const ChatAttachment({
+    required this.id,
+    required this.kind,
+    required this.fileName,
+    required this.mime,
+    required this.size,
+    this.url,
+    this.durationMs,
+    this.width,
+    this.height,
+    this.waveform = const [],
+    this.caption,
+    this.expired = false,
+  });
+
+  final String id;
+  final ChatAttachmentKind kind;
+  final String? url;
+  final String fileName;
+  final String mime;
+  final int size;
+  final int? durationMs;
+  final int? width;
+  final int? height;
+
+  /// Voice notes: loudness 0-100 per bar.
+  final List<int> waveform;
+  final String? caption;
+  final bool expired;
+
+  static ChatAttachment? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final json = raw.cast<String, dynamic>();
+    final id = json['id']?.toString() ?? '';
+    if (id.isEmpty) return null;
+    final kind = switch (json['kind']?.toString()) {
+      'IMAGE' => ChatAttachmentKind.image,
+      'VOICE' => ChatAttachmentKind.voice,
+      _ => ChatAttachmentKind.file,
+    };
+    final wave = json['waveform'];
+    final caption = json['caption']?.toString().trim();
+    return ChatAttachment(
+      id: id,
+      kind: kind,
+      url: json['url']?.toString(),
+      fileName: json['fileName']?.toString() ?? '',
+      mime: json['mime']?.toString() ?? '',
+      size: (json['size'] as num?)?.toInt() ?? 0,
+      durationMs: (json['durationMs'] as num?)?.toInt(),
+      width: (json['width'] as num?)?.toInt(),
+      height: (json['height'] as num?)?.toInt(),
+      waveform: wave is List ? [for (final v in wave) if (v is num) v.toInt()] : const [],
+      caption: caption == null || caption.isEmpty ? null : caption,
+      expired: json['expired'] == true,
+    );
+  }
+
+  /// The file's extension in capitals («PDF»), for the file icon.
+  String get extension {
+    final dot = fileName.lastIndexOf('.');
+    if (dot < 0 || dot == fileName.length - 1) return 'FILE';
+    return fileName.substring(dot + 1).toUpperCase();
+  }
+}
+
+/// The GraphQL selection for [ChatAttachment].
+const String chatAttachmentFields =
+    'attachment { id kind url fileName mime size durationMs width height waveform caption expired }';
+
 class ChatMessage {
   const ChatMessage({
     required this.id,
@@ -72,6 +148,7 @@ class ChatMessage {
     this.isSending = false,
     this.isFailed = false,
     this.seenAt,
+    this.attachment,
   });
 
   final String id;
@@ -89,6 +166,13 @@ class ChatMessage {
   final bool isSending;
   final bool isFailed;
   final String? seenAt;
+
+  /// The photo, voice note or file; its caption replaces [content], which
+  /// then only holds a label for app builds that cannot show attachments.
+  final ChatAttachment? attachment;
+
+  /// The text to show: the caption for an attachment, else the content.
+  String get displayText => attachment == null ? content : (attachment!.caption ?? '');
 
   bool get isLocal => id.startsWith('local-');
 
@@ -108,6 +192,7 @@ class ChatMessage {
     bool? isSending,
     bool? isFailed,
     String? seenAt,
+    ChatAttachment? attachment,
   }) {
     return ChatMessage(
       id: id ?? this.id,
@@ -125,6 +210,7 @@ class ChatMessage {
       isSending: isSending ?? this.isSending,
       isFailed: isFailed ?? this.isFailed,
       seenAt: seenAt ?? this.seenAt,
+      attachment: attachment ?? this.attachment,
     );
   }
 
@@ -149,6 +235,7 @@ class ChatMessage {
           ? ChatUser.fromJson(senderJson)
           : null,
       seenAt: json['seenAt']?.toString(),
+      attachment: ChatAttachment.fromJson(json['attachment']),
     );
   }
 
@@ -236,6 +323,16 @@ sealed class InboxEvent {
           userID: json['userID']?.toString() ?? '',
           readAt: json['readAt']?.toString() ?? '',
         ),
+      'ChatTypingEvent' => ChatTypingInboxEvent(
+          chatID: json['chatID']?.toString() ?? '',
+          userID: json['userID']?.toString() ?? '',
+        ),
+      'ChatPinnedEvent' => ChatPinnedInboxEvent(
+          chatID: json['chatID']?.toString() ?? '',
+          message: json['pinnedMessage'] is Map
+              ? ChatMessage.fromJson((json['pinnedMessage'] as Map).cast<String, dynamic>())
+              : null,
+        ),
       'UserActivityEvent' => UserActivityInboxEvent(
           userID: json['userID']?.toString() ?? '',
           isOnline: json['isOnline'] == true,
@@ -286,6 +383,24 @@ class UserActivityInboxEvent extends InboxEvent {
   final String userID;
   final bool isOnline;
   final String? currentTaskName;
+}
+
+/// Someone in the chat is typing.
+class ChatTypingInboxEvent extends InboxEvent {
+  const ChatTypingInboxEvent({required this.chatID, required this.userID})
+      : super('ChatTypingEvent');
+
+  final String chatID;
+  final String userID;
+}
+
+/// The chat's pinned message changed; [message] is null when unpinned.
+class ChatPinnedInboxEvent extends InboxEvent {
+  const ChatPinnedInboxEvent({required this.chatID, this.message})
+      : super('ChatPinnedEvent');
+
+  final String chatID;
+  final ChatMessage? message;
 }
 
 class UnknownInboxEvent extends InboxEvent {

@@ -5,6 +5,8 @@
          Chromebooks and XR. It is not required. -->
     <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />
 <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Chat voice notes. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Required to show notifications on Android 13 (API 33) and above. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Lets scheduled task reminders be re-registered after a reboot. -->

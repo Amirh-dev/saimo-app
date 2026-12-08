@@ -233,6 +233,8 @@ ChatRoomEventResult applyInboxEventToRoom({
         );
       }
       break;
+    case ChatTypingInboxEvent():
+    case ChatPinnedInboxEvent():
     case UnknownInboxEvent():
       break;
   }
@@ -268,6 +270,8 @@ ChatMessage _mergeMessageForUpsert(
     replyTo: shouldPreserveReply ? existing.replyTo : incoming.replyTo,
     sender: incoming.sender ?? existing.sender,
     seenAt: incoming.seenAt ?? existing.seenAt,
+    // Ferry-cached copies carry no attachment; keep the one already known.
+    attachment: incoming.attachment ?? existing.attachment,
   );
 }
 

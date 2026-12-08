@@ -32,6 +32,10 @@ const _counselor = 'counselor-user';
 
 final _now = DateTime.now().toUtc();
 String _ago(Duration d) => _now.subtract(d).toIso8601String();
+String _yesterdayNoon() {
+  final local = DateTime.now();
+  return DateTime(local.year, local.month, local.day - 1, 12).toUtc().toIso8601String();
+}
 
 Map<String, dynamic> _message(String id, String sender, String text, Duration ago, {String? replyTo}) => {
       '__typename': 'Message',
@@ -56,6 +60,7 @@ class _Server {
   int markedSeen = 0;
   int markedRead = 0;
   bool announcementImage = false;
+  bool announcementLarge = false;
 
   Map<String, dynamic> raw(String query, Map<String, dynamic> variables) {
     if (query.contains('teamChat {')) {
@@ -74,7 +79,8 @@ class _Server {
             'id': 'chat-counselor',
             'participants': [{'userID': _me}, {'userID': _counselor}],
             'unreadCount': 1,
-            'lastMessage': {'content': 'سلام، برنامه‌ی این هفته رو دیدی؟', 'senderID': _counselor, 'createdAt': _ago(const Duration(days: 1, hours: 2)), 'isDeleted': false},
+            // Yesterday at noon, so «دیروز» holds whatever the hour of the run.
+            'lastMessage': {'content': 'سلام، برنامه‌ی این هفته رو دیدی؟', 'senderID': _counselor, 'createdAt': _yesterdayNoon(), 'isDeleted': false},
           },
         ],
       };
@@ -98,6 +104,7 @@ class _Server {
         'buttonPage': 'HOME',
         'buttonURL': null,
         'seen': announcementsUnread == 0,
+        'homeStyle': announcementLarge ? 'LARGE' : 'COMPACT',
       };
       return {
         'myAnnouncements': {'total': 1, 'unreadCount': announcementsUnread, 'homeCard': null, 'items': [item]},
@@ -167,14 +174,16 @@ void main() {
   late _Server server;
   late _Graphql graphql;
 
-  Future<void> pump(WidgetTester tester, Widget home, {bool image = false}) async {
+  Future<void> pump(WidgetTester tester, Widget home, {bool image = false, bool large = false}) async {
     await tester.runAsync(loadAppFonts);
     tester.view
       ..physicalSize = const Size(390 * 2, 844 * 2)
       ..devicePixelRatio = 2;
     addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues({});
-    server = _Server()..announcementImage = image;
+    server = _Server()
+      ..announcementImage = image
+      ..announcementLarge = large;
     final storage = await tester.runAsync(TokenStorage.create);
     graphql = _Graphql(server, storage!);
     await MessagesStore.instance.clear();
@@ -266,15 +275,45 @@ void main() {
     });
     await settle(tester);
 
+    // Only the header names the team; messages carry pictures, not names.
     expect(find.text('تیم سایمو'), findsOneWidget);
-    expect(find.text('معمولاً تا چند ساعت جواب می‌دیم'), findsOneWidget);
+    expect(find.byKey(const ValueKey('team-notice-a1')), findsOneWidget);
+    // «آنلاین» and the official tick in the header; the welcome card on top.
+    expect(find.text('آنلاین'), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-verified')), findsOneWidget);
+    expect(find.byKey(const ValueKey('team-intro')), findsOneWidget);
     expect(find.text('جزوه‌های فیزیک دوازدهم رسید'), findsOneWidget);
     expect(find.text('سلام، این جزوه برای تجربی‌ها هم هست؟'), findsOneWidget);
-    expect(find.text('مریم از تیم سایمو'), findsOneWidget);
+    // Students do not see who on the team answered: the Saimo logo is beside
+    // every team message, and no name is written.
+    expect(find.text('مریم از تیم سایمو'), findsNothing);
+    expect(find.text('مریم'), findsNothing);
+    expect(find.byType(TeamAvatar), findsWidgets);
+    expect(find.byKey(const ValueKey('team-notice-fresh')), findsOneWidget);
     // Opening it reads the announcements and the chat.
     expect(server.markedSeen, 1);
     expect(server.markedRead, greaterThan(0));
+    // The compact style: a small picture beside the title.
+    expect(find.byKey(const ValueKey('team-notice-thumb')), findsOneWidget);
+    expect(find.byKey(const ValueKey('team-notice-large-image')), findsNothing);
     await shot(tester, 'team_chat');
+    await close(tester);
+  });
+
+  testWidgets('the team chat: a large-style announcement shows its picture across the top', (tester) async {
+    announcementImage = (_) => MemoryImage(File('test/announcements/fixtures/message.png').readAsBytesSync());
+    addTearDown(() => announcementImage = netImageProvider);
+    await pump(tester, const TeamChatScreen(), image: true, large: true);
+    await settle(tester);
+    await tester.runAsync(() async {
+      for (final e in find.byType(Image).evaluate()) {
+        await precacheImage((e.widget as Image).image, e);
+      }
+    });
+    await settle(tester);
+    expect(find.byKey(const ValueKey('team-notice-large-image')), findsOneWidget);
+    expect(find.byKey(const ValueKey('team-notice-thumb')), findsNothing);
+    await shot(tester, 'team_chat_large');
     await close(tester);
   });
 
