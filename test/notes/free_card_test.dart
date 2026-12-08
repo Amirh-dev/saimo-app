@@ -138,7 +138,7 @@ void main() {
   });
 
   test('free decks go by their subject', () {
-    expect(_box.notes[1].displayTitle, 'آزاد: فیزیک');
+    expect(_box.notes[1].displayTitle, 'فیزیک');
     expect(_box.notes[1].reviewSubject, 'فیزیک');
     expect(const ReviewBoxNote(noteId: freeDeckId, title: '', total: 1, due: 0).displayTitle, 'کارت‌های آزاد');
     expect(_box.notes[0].reviewSubject, isNull);
@@ -150,8 +150,8 @@ void main() {
   testWidgets('the flashcards tab has «+ کارت» and a deck per subject', (tester) async {
     await show(tester, const AppTabsShell(tabs: [NotesScreen()], titles: null), height: 1000);
     expect(find.byType(NewCardButton), findsOneWidget);
-    expect(find.text('آزاد: فیزیک'), findsOneWidget);
-    expect(find.text('آزاد: زیست'), findsOneWidget);
+    expect(find.text('فیزیک'), findsWidgets);
+    expect(find.text('زیست'), findsWidgets);
     await shoot(tester, 'tab');
   });
 
@@ -192,6 +192,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('کارت تازه'), findsNothing);
     expect((await SharedPreferences.getInstance()).getString(FreeCardSheet.subjectKey), 'فیزیک');
+  });
+
+  testWidgets('«دستهٔ تازه»: cancelling the name dialog keeps the sheet; «باشه» adds the subject', (tester) async {
+    await openSheet(tester);
+    await tester.tap(find.text('دستهٔ تازه'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), 'عر');
+    await tester.tap(find.text('بی‌خیال'));
+    // Rebuild the sheet while the dialog animates out (this used to break the tree).
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('اسم دسته'), findsNothing);
+    expect(find.text('کارت تازه'), findsOneWidget);
+    expect(find.text('عر'), findsNothing);
+
+    await tester.tap(find.text('دستهٔ تازه'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), 'عربی');
+    await tester.tap(find.text('باشه'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('عربی'), findsOneWidget);
   });
 
   test('a formula is one word when picking blanks', () {

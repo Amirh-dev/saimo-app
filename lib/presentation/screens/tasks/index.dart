@@ -850,21 +850,7 @@ $kTaskFields
     }
   }
 
-  /// A free session with no length set: it shows what was studied, not a
-  /// countdown. One given a length at the desk counts down like a task.
-  bool _openFree(Map<String, dynamic> task) =>
-      isFreeStudyTask(task) && !TimedFreeStudy.instance.contains(task['id']);
-
-  /// A free study session going on has no plan: the minutes so far.
-  int? _freeElapsedSeconds(Map<String, dynamic> task) {
-    if (!_openFree(task)) return null;
-    final duration = task['durationSeconds'] as int? ?? 0;
-    return math.max(0, duration - _timedTaskRemainingSeconds(task));
-  }
-
   String _timedTaskDurationValue(Map<String, dynamic> task) {
-    final free = _freeElapsedSeconds(task);
-    if (free != null) return convertToPersianNumbers('${free ~/ 60}');
     return (task['label']?.toString() ?? '').replaceAll('دقیقه', '').trim();
   }
 
@@ -888,7 +874,6 @@ $kTaskFields
   }
 
   double _timedTaskRemainingProgress(Map<String, dynamic> task) {
-    if (_openFree(task)) return 1;
     final duration = task['durationSeconds'] as int? ?? 0;
     if (duration <= 0) return 0;
     final remaining = _timedTaskRemainingSeconds(task);
@@ -896,13 +881,10 @@ $kTaskFields
   }
 
   String _timedTaskRemainingLabel(Map<String, dynamic> task) {
-    final free = _freeElapsedSeconds(task);
-    if (free != null) return formatTaskSeconds(free);
     return formatTaskSeconds(_timedTaskRemainingSeconds(task));
   }
 
   String _timedTaskDurationLabel(Map<String, dynamic> task) {
-    if (_openFree(task)) return 'آزاد';
     return formatTaskSeconds(task['durationSeconds'] as int? ?? 0);
   }
 

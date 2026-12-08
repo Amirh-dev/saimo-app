@@ -197,7 +197,7 @@ void main() {
     await shoot('9_home_card');
     final timer = TaskTimerService.instance;
     timer.clear();
-    timer.resumeRunning(taskId: 'free-1', totalSeconds: kFreeStudyBlockMinutes * 60, elapsedSeconds: 0,
+    timer.resumeRunning(taskId: 'free-1', totalSeconds: 120 * 60, elapsedSeconds: 0,
         startedAt: DateTime.now().subtract(const Duration(minutes: 23, seconds: 40)),
         taskData: {'id': 'free-1', 'title': kFreeStudyTitle, 'type': 'TIMED', 'status': 'paused'});
     await tester.pumpWidget(home());

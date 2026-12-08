@@ -393,7 +393,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
               const BoxIcon(size: 22, color: AppColors.black1),
               const SizedBox(width: 10),
               Expanded(child: NText('مرور کارت‌های این جزوه (${faNum(note.progress!.boxCount)})', size: 14, weight: 700)),
-              const Icon(Icons.chevron_left_rounded, color: AppColors.gray),
+              const Icon(Icons.chevron_right_rounded, color: AppColors.gray),
             ]),
           ),
         ],
@@ -527,7 +527,7 @@ class _ContentRow extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(child: NText(title, size: 14, weight: 700, maxLines: 1)),
           NText(trailing, size: 12, weight: 600, color: AppColors.gray, maxLines: 1),
-          if (onTap != null) const Icon(Icons.chevron_left_rounded, color: AppColors.gray, size: 20),
+          if (onTap != null) const Icon(Icons.chevron_right_rounded, color: AppColors.gray, size: 20),
         ]),
       ),
     );
@@ -572,7 +572,7 @@ class _SectionRow extends StatelessWidget {
           else if (section.locked)
             const Icon(SolarIconsOutline.lock, size: 18, color: AppColors.gray)
           else
-            const Icon(Icons.chevron_left_rounded, color: AppColors.gray, size: 20),
+            const Icon(Icons.chevron_right_rounded, color: AppColors.gray, size: 20),
         ]),
       ),
     );

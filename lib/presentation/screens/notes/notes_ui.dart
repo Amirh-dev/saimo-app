@@ -1,6 +1,7 @@
 import 'package:simo_learn/presentation/widgets/net_image.dart';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_svg/flutter_svg.dart';
@@ -426,8 +427,11 @@ class NotesTopBar extends StatelessWidget {
 
 String errorText(Object error, String fallback) {
   final text = error.toString();
+  debugPrint('notes error: $text');
   // Server messages are English for developers; students get the fallback.
-  return RegExp(r'[؀-ۿ]').hasMatch(text) ? text.replaceFirst('Exception: ', '') : fallback;
+  // Debug builds add the real reason under it, so a failure can be traced.
+  if (RegExp(r'[؀-ۿ]').hasMatch(text)) return text.replaceFirst('Exception: ', '');
+  return kDebugMode ? '$fallback\n$text' : fallback;
 }
 
 /// A question's explanation. Written in lines it is a worked solution, laid out

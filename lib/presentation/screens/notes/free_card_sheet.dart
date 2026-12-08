@@ -3,27 +3,34 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:simo_learn/features/notes/card_limits.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/features/notes/own_card_formats.dart' show wordsOf;
+import 'package:simo_learn/presentation/screens/notes/card_limit_sheet.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/own/box_draw_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/own/formula_sheet.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_kit.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_sheets.dart';
 import 'package:simo_learn/presentation/widgets/math_text.dart';
+import 'package:simo_learn/presentation/screens/premium/index.dart' show openPremium;
 import 'package:simo_learn/presentation/widgets/net_image.dart';
 import 'package:simo_learn/presentation/widgets/re_dots_loader.dart';
 import 'package:simo_learn/presentation/widgets/re_toast.dart';
 import 'package:simo_learn/utils/_utils.dart';
 
 // «کارت تازه»: a flashcard the student writes without a note. It goes
-// straight into the Leitner box, under «آزاد: <درس>».
+// straight into the Leitner box, under its category (دسته) name.
 
 /// «+ کارت», beside «دسته‌ها» and on the box page.
 class NewCardButton extends StatelessWidget {
-  const NewCardButton({super.key, required this.onTap});
+  const NewCardButton({super.key, required this.onTap, this.light = false});
   final VoidCallback onTap;
+
+  /// White with a thin edge and «کارت تازه»: the quiet one in the
+  /// flashcards tab, where «شروع مرور» is the main action.
+  final bool light;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -35,11 +42,13 @@ class NewCardButton extends StatelessWidget {
           child: Container(
             height: 36,
             padding: const EdgeInsets.symmetric(horizontal: 13),
-            decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(100)),
-            child: const Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.add_rounded, size: 18, color: Colors.white),
-              SizedBox(width: 4),
-              NText('کارت', size: 13, weight: 900, color: Colors.white, maxLines: 1),
+            decoration: light
+                ? BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(100), border: Border.all(color: const Color(0xFFE2E2E8), width: 1.5))
+                : BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(100)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.add_rounded, size: 18, color: light ? AppColors.black1 : Colors.white),
+              const SizedBox(width: 4),
+              NText(light ? 'کارت تازه' : 'کارت', size: 13, weight: 900, color: light ? AppColors.black1 : Colors.white, maxLines: 1),
             ]),
           ),
         ),
@@ -64,13 +73,16 @@ Future<int> showFreeCardSheet(BuildContext context) async {
 }
 
 enum FreeCardKind {
-  question('سوال و جواب', Icons.help_outline_rounded),
-  blank('جای خالی', Icons.space_bar_rounded),
-  picture('روی عکس', Icons.image_outlined);
+  question('سوال و جواب', Icons.help_outline_rounded, 'basic'),
+  blank('جای خالی', Icons.space_bar_rounded, 'cloze'),
+  picture('روی عکس', Icons.image_outlined, 'occlusion');
 
-  const FreeCardKind(this.label, this.icon);
+  const FreeCardKind(this.label, this.icon, this.serverKind);
   final String label;
   final IconData icon;
+
+  /// The server's name for the kind (limits, card content).
+  final String serverKind;
 }
 
 /// The words of [text] in order (split on spaces; a $…$ formula is one word).
@@ -151,9 +163,14 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
   String? _subject;
   List<String> _subjects = const [];
 
+  /// Free cards made and allowed, by server kind; empty = no limits (or not
+  /// loaded yet: the server still refuses past the limit).
+  Map<String, FreeCardLimit> _limits = const {};
+
   /// Cards made while the sheet is open; the last batch can be taken back.
   int _made = 0;
   List<String> _lastBatch = const [];
+  FreeCardKind _lastKind = FreeCardKind.question;
 
   @override
   void initState() {
@@ -162,7 +179,24 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
       c.addListener(() => setState(() {}));
     }
     _loadSubjects();
+    _loadLimits();
   }
+
+  Future<void> _loadLimits() async {
+    try {
+      final limits = await NotesStore.instance.repository?.freeCardLimits();
+      if (mounted && limits != null) setState(() => _limits = limits);
+    } catch (_) {
+      // The server checks anyway.
+    }
+  }
+
+  void _countMade(FreeCardKind kind, int n) {
+    final l = _limits[kind.serverKind];
+    if (l != null) _limits = {..._limits, kind.serverKind: l.plus(n)};
+  }
+
+  Future<void> _showLimit({int wanted = 1}) => showCardLimitSheet(context, kind: _kind, limits: _limits, wanted: wanted);
 
   Future<void> _loadSubjects() async {
     final box = NotesStore.instance.box.notes.map((n) => n.subject).where((s) => s.isNotEmpty);
@@ -261,6 +295,12 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
     final repo = NotesStore.instance.repository;
     final drafts = _drafts;
     if (repo == null || drafts.isEmpty || _saving) return false;
+    final kind = _kind;
+    final left = _limits[kind.serverKind]?.left;
+    if (left != null && drafts.length > left) {
+      await _showLimit(wanted: drafts.length);
+      return false;
+    }
     setState(() => _saving = true);
     final ids = <String>[];
     try {
@@ -276,6 +316,8 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
       setState(() {
         _made += ids.length;
         _lastBatch = ids;
+        _lastKind = kind;
+        _countMade(kind, ids.length);
         _clear();
       });
       return true;
@@ -285,7 +327,17 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
         setState(() {
           _made += ids.length;
           _lastBatch = ids;
+          _lastKind = kind;
+          _countMade(kind, ids.length);
         });
+      }
+      if (isFreeCardLimitError(e)) {
+        // The phone's count was behind: take the server's and show the lock
+        // (the button stops spinning first).
+        if (mounted) setState(() => _saving = false);
+        await _loadLimits();
+        if (mounted) await _showLimit(wanted: drafts.length - ids.length);
+        return false;
       }
       if (mounted) showReToast(context, errorText(e, 'کارت ساخته نشد. دوباره امتحان کن.'), ReToastType.error);
       return false;
@@ -313,7 +365,12 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
     setState(() => _lastBatch = const []);
     try {
       await repo.deleteReviewCards(ids);
-      if (mounted) setState(() => _made -= ids.length);
+      if (mounted) {
+        setState(() {
+          _made -= ids.length;
+          _countMade(_lastKind, -ids.length);
+        });
+      }
     } catch (e) {
       if (mounted) showReToast(context, errorText(e, 'برنگشت. دوباره امتحان کن.'), ReToastType.error);
     }
@@ -322,6 +379,11 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
   Future<void> _pickPicture() async {
     final own = NotesStore.instance.own;
     if (own == null) return;
+    // No free picture card left: say so before the upload, not after.
+    if (_limits[FreeCardKind.picture.serverKind]?.left == 0) {
+      await _showLimit();
+      return;
+    }
     final source = await showImageSourceSheet(context);
     if (source == null) return;
     final file = await ImagePicker().pickImage(source: source, maxWidth: 1600, imageQuality: 85);
@@ -359,31 +421,7 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
   }
 
   Future<void> _otherSubject() async {
-    final c = TextEditingController();
-    final s = await showDialog<String>(
-      context: context,
-      builder: (context) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          backgroundColor: AppColors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
-          title: const NText('اسم درس', size: 17, weight: 900),
-          content: TextField(
-            controller: c,
-            autofocus: true,
-            maxLength: 40,
-            textDirection: TextDirection.rtl,
-            decoration: const InputDecoration(hintText: 'مثلاً عربی'),
-            onSubmitted: (v) => Navigator.of(context).pop(v.trim()),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(context).pop(), child: const NText('بی‌خیال', size: 14, weight: 800, color: AppColors.gray)),
-            TextButton(onPressed: () => Navigator.of(context).pop(c.text.trim()), child: const NText('باشه', size: 14, weight: 900)),
-          ],
-        ),
-      ),
-    );
-    c.dispose();
+    final s = await showDialog<String>(context: context, builder: (_) => const _SubjectNameDialog());
     if (s == null || s.isEmpty || !mounted) return;
     setState(() {
       if (!_subjects.contains(s)) _subjects = [..._subjects, s];
@@ -440,6 +478,10 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
             _flipped = false;
           }),
         ),
+        if (CardsLeftHint.shows(_limits[_kind.serverKind])) ...[
+          const SizedBox(height: 10),
+          CardsLeftHint(kind: _kind, limit: _limits[_kind.serverKind], onPremium: () => openPremium(context, source: 'cards')),
+        ],
         const SizedBox(height: 14),
         ...switch (_kind) {
           FreeCardKind.question => _question(),
@@ -462,10 +504,10 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
           ),
         ],
         const SizedBox(height: 16),
-        const Padding(padding: EdgeInsets.fromLTRB(6, 0, 6, 8), child: NText('برای کدوم درس؟', size: 12.5, weight: 800, color: AppColors.gray, maxLines: 1)),
+        const Padding(padding: EdgeInsets.fromLTRB(6, 0, 6, 8), child: NText('تو کدوم دسته؟', size: 12.5, weight: 800, color: AppColors.gray, maxLines: 1)),
         Wrap(spacing: 6, runSpacing: 6, children: [
           for (final s in _subjects) _SubjectChip(label: s, on: _subject == s, onTap: () => setState(() => _subject = _subject == s ? null : s)),
-          _SubjectChip(label: 'درس دیگه', icon: Icons.add_rounded, on: false, onTap: _otherSubject),
+          _SubjectChip(label: 'دستهٔ تازه', icon: Icons.add_rounded, on: false, onTap: _otherSubject),
         ]),
         const SizedBox(height: 18),
         if (!ready && !(_empty && _made > 0) && _missing != null)
@@ -1105,4 +1147,46 @@ class _CardStack extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// «اسم درس» for a subject not in the list. It owns its text controller, so
+/// the controller lives until the dialog has finished closing (disposing it
+/// when showDialog returns broke the tree while the dialog still animated out).
+class _SubjectNameDialog extends StatefulWidget {
+  const _SubjectNameDialog();
+
+  @override
+  State<_SubjectNameDialog> createState() => _SubjectNameDialogState();
+}
+
+class _SubjectNameDialogState extends State<_SubjectNameDialog> {
+  final _c = TextEditingController();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          backgroundColor: AppColors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+          title: const NText('اسم دسته', size: 17, weight: 900),
+          content: TextField(
+            controller: _c,
+            autofocus: true,
+            maxLength: 40,
+            textDirection: TextDirection.rtl,
+            decoration: const InputDecoration(hintText: 'مثلاً لغت‌های زبان'),
+            onSubmitted: (v) => Navigator.of(context).pop(v.trim()),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(context).pop(), child: const NText('بی‌خیال', size: 14, weight: 800, color: AppColors.gray)),
+            TextButton(onPressed: () => Navigator.of(context).pop(_c.text.trim()), child: const NText('باشه', size: 14, weight: 900)),
+          ],
+        ),
+      );
 }

@@ -202,17 +202,53 @@ class MessagesStore extends ChangeNotifier {
   /// Marks the team chat read here at once (the room tells the server).
   void markTeamRead() {
     final chat = teamChat;
+    if (chat != null) markRead(chat.chatID);
+  }
+
+  @visibleForTesting
+  set debugChats(List<ChatPeek> chats) => _chats = chats;
+
+  /// Marks a chat read here at once (the room tells the server).
+  void markRead(String chatID) {
+    final chat = _chats.where((c) => c.chatID == chatID).firstOrNull;
     if (chat == null || chat.unread == 0) return;
+    _replace(chat, unread: 0);
+  }
+
+  /// A live message: its chat's last line and unread count change here,
+  /// without asking the server for the whole list. False when the chat is
+  /// not in the list yet (then the list has to be fetched).
+  bool applyNewMessage({
+    required String chatID,
+    required String senderID,
+    required String text,
+    required DateTime at,
+    required bool fromMe,
+    required bool viewing,
+  }) {
+    final chat = _chats.where((c) => c.chatID == chatID).firstOrNull;
+    if (chat == null) return false;
+    _replace(
+      chat,
+      unread: fromMe || viewing ? chat.unread : chat.unread + 1,
+      lastText: text,
+      lastSenderID: senderID,
+      lastAt: at,
+    );
+    return true;
+  }
+
+  void _replace(ChatPeek chat, {int? unread, String? lastText, String? lastSenderID, DateTime? lastAt}) {
     _chats = [
       for (final c in _chats)
         c.chatID == chat.chatID
             ? ChatPeek(
                 chatID: c.chatID,
                 userIDs: c.userIDs,
-                unread: 0,
-                lastText: c.lastText,
-                lastSenderID: c.lastSenderID,
-                lastAt: c.lastAt,
+                unread: unread ?? c.unread,
+                lastText: lastText ?? c.lastText,
+                lastSenderID: lastSenderID ?? c.lastSenderID,
+                lastAt: lastAt ?? c.lastAt,
               )
             : c,
     ];

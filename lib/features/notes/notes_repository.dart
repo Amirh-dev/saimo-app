@@ -1,6 +1,7 @@
 import 'package:simo_learn/data/analytics/analytics_events.dart';
 import 'package:simo_learn/data/analytics/app_analytics.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
+import 'package:simo_learn/features/notes/card_limits.dart';
 import 'package:simo_learn/features/notes/notes_cache.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
 
@@ -370,6 +371,22 @@ query ReviewQueue(\$noteID: ID, \$limit: Int) {
   void _cardsChanged() {
     _cache.stale('box');
     _cache.stale('cards');
+  }
+
+  /// How many cards of each kind the student made through «کارت تازه» and
+  /// may make, by kind (basic, cloze, occlusion). A server from before the
+  /// limits answers with an error: no limits then.
+  Future<Map<String, FreeCardLimit>> freeCardLimits() async {
+    try {
+      final data = await _q('query FreeCardLimits { freeCardLimits { kind used limit } }', const {});
+      return {
+        for (final m in (data['freeCardLimits'] as List? ?? const []).cast<Map<String, dynamic>>())
+          m['kind'] as String: FreeCardLimit(used: (m['used'] as num).toInt(), limit: (m['limit'] as num?)?.toInt()),
+      };
+    } on GraphQLRawException catch (e) {
+      if (e.toString().contains('freeCardLimits')) return const {};
+      rethrow;
+    }
   }
 
   /// A card without a note; it goes to «کارت‌های آزاد».

@@ -189,6 +189,8 @@ void main() {
     await tester.tap(find.text('فلش‌کارت‌ها'));
     await tester.pumpAndSettle();
     expect(find.text('۱۲۰ کارت فرمول حرکت'), findsOneWidget);
+    // The store is a row at the foot of this tab, not the banner.
+    expect(find.text('همه‌چی آماده‌ست'), findsNothing);
     expect(find.text('فلش‌کارت‌های آماده'), findsOneWidget);
     await shoot(tester, 'backpack');
   });

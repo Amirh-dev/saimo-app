@@ -859,8 +859,8 @@ class ReviewBoxNote {
   /// The deck of cards made without a note (one per subject).
   bool get free => noteId == freeDeckId;
 
-  /// The name to show: free cards go by their subject.
-  String get displayTitle => !free ? title : (subject.isEmpty ? 'کارت‌های آزاد' : 'آزاد: $subject');
+  /// The name to show: free cards go by their category (دسته) name alone.
+  String get displayTitle => !free ? title : (subject.isEmpty ? 'کارت‌های آزاد' : subject);
 
   /// For a free deck, the subject its review is asked by.
   String? get reviewSubject => free ? subject : null;

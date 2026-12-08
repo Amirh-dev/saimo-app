@@ -27,9 +27,12 @@ import 'package:simo_learn/presentation/screens/chat/chat_models.dart';
 Finder _key(String value) => find.byKey(ValueKey(value));
 
 class _FakeCapture implements VoiceCapture {
-  _FakeCapture({this.allowed = true});
+  _FakeCapture({this.allowed = true, this.permission});
 
   final bool allowed;
+
+  /// When set, the permission answer waits for it (a dialog is open).
+  final Completer<bool>? permission;
   final _levels = StreamController<double>.broadcast();
   int started = 0;
   int cancelled = 0;
@@ -38,7 +41,11 @@ class _FakeCapture implements VoiceCapture {
   String get fileName => 'voice.m4a';
 
   @override
-  Future<bool> hasPermission() async => allowed;
+  Future<bool> hasPermission() async {
+    final waiting = permission;
+    if (waiting != null && !waiting.isCompleted) return waiting.future;
+    return allowed;
+  }
 
   @override
   Future<void> start() async => started++;
@@ -231,6 +238,72 @@ void main() {
       expect(recorder.stage, VoiceStage.idle);
       expect(capture.cancelled, 1);
       expect(_key('chat-mic'), findsOneWidget);
+    });
+
+    testWidgets('the first hold only asks for the microphone; it never records with nobody holding', (tester) async {
+      final dialog = Completer<bool>();
+      final capture = _FakeCapture(permission: dialog);
+      final recorder = VoiceRecorderController(capture: () => capture);
+      await _pump(
+        tester,
+        ChatComposer(
+          controller: TextEditingController(),
+          onSendText: () {},
+          onAttach: () {},
+          onVoice: (_) {},
+          recorder: recorder,
+        ),
+      );
+      // Hold: the system dialog opens, the app leaves the foreground, and the
+      // screen never hears the finger lift.
+      await tester.startGesture(tester.getCenter(_key('chat-mic')));
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      dialog.complete(true);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(recorder.stage, VoiceStage.idle);
+      expect(capture.started, 0);
+      expect(_key('chat-mic'), findsOneWidget);
+      expect(find.text('حالا دکمهٔ میکروفون رو نگه دار و حرف بزن.'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+
+      // The next hold records as usual.
+      final again = await tester.startGesture(tester.getCenter(_key('chat-mic')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(recorder.stage, VoiceStage.recording);
+      await again.cancel();
+      await tester.pump();
+    });
+
+    testWidgets('leaving the app mid-hold keeps the recording for listening', (tester) async {
+      final capture = _FakeCapture();
+      final recorder = VoiceRecorderController(capture: () => capture);
+      VoiceClip? got;
+      await _pump(
+        tester,
+        ChatComposer(
+          controller: TextEditingController(),
+          onSendText: () {},
+          onAttach: () {},
+          onVoice: (c) => got = c,
+          recorder: recorder,
+        ),
+      );
+      await tester.startGesture(tester.getCenter(_key('chat-mic')));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      expect(recorder.stage, VoiceStage.recording);
+      await tester.runAsync(() async {
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(got, isNull);
+      expect(recorder.stage, isNot(VoiceStage.recording));
     });
 
     testWidgets('sliding left past the line cancels', (tester) async {
@@ -464,5 +537,38 @@ void uploadTests() {
     expect(body, contains('name="durationMs"\r\n\r\n4200'));
     expect(body, contains('name="waveform"\r\n\r\n10,60'));
     expect(body, contains('filename="voice.m4a"'));
+  });
+
+  test('progress follows the bytes the connection has taken, not the ones queued', () async {
+    SharedPreferences.setMockInitialValues({});
+    final storage = await TokenStorage.create();
+    var latest = 0.0;
+    final seenWhileSlow = <double>[];
+    final api = ChatMediaApi(
+      _TokenGraphql(storage),
+      clientFactory: () => MockClient.streaming((request, stream) async {
+        // A slow connection: each piece takes a while to leave.
+        await for (final _ in stream) {
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+          seenWhileSlow.add(latest);
+        }
+        return http.StreamedResponse(
+          Stream.value(utf8.encode('{"success":true,"data":{"id":"att-2","kind":"FILE"}}')),
+          200,
+        );
+      }),
+    );
+    final upload = api.upload(
+      chatID: 'chat-1',
+      bytes: Uint8List(400 * 1024),
+      fileName: 'notes.pdf',
+      kind: ChatAttachmentKind.file,
+    );
+    upload.progress.listen((v) => latest = v);
+    expect(await upload.done, 'att-2');
+    expect(seenWhileSlow.length, greaterThan(5));
+    // Halfway through the reading, the ring must not be full yet.
+    expect(seenWhileSlow[seenWhileSlow.length ~/ 2], lessThan(0.8));
+    expect(latest, .95, reason: 'the last part waits for the server');
   });
 }

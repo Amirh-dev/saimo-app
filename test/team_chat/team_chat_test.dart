@@ -63,6 +63,7 @@ class _Server {
   bool announcementLarge = false;
 
   Map<String, dynamic> raw(String query, Map<String, dynamic> variables) {
+    if (query.contains('query ChatMessages')) return ferry('GetChatMessages')!;
     if (query.contains('teamChat {')) {
       return {'teamChat': {'chatID': 'chat-team', 'teamUserID': _team}};
     }

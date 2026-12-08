@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -9,18 +10,21 @@ import 'package:simo_learn/features/dashboard/dashboard_repository.dart';
 import 'package:simo_learn/features/free_study/free_study.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar_store.dart';
+import 'package:simo_learn/features/study_hall/study_hall_api.dart';
 import 'package:simo_learn/presentation/screens/dashboard/start_study_sheet.dart';
+import 'package:simo_learn/presentation/screens/study_hall/desk_free_sheet.dart';
 import 'package:simo_learn/presentation/screens/study_hall/study_desk_screen.dart';
 import 'package:simo_learn/presentation/screens/tasks/task_timer_service.dart';
 import 'package:simo_learn/presentation/widgets/re_text.dart';
 import 'package:simo_learn/presentation/widgets/re_toast.dart';
 import 'package:simo_learn/utils/_utils.dart';
 
-/// «شروع مطالعه» on the home. With unfinished tasks today it first offers
-/// those (the half-done ones on top), and only last, quietly, free study;
-/// with none it goes straight to free study: the timer runs
-/// with no task and the app asks afterwards what it was. While a timer runs,
-/// the card leads back to the desk instead.
+/// «شروع مطالعه» on the home. With any unfinished task today it always
+/// asks which one (free sessions are not listed; free study resumes one left
+/// paused), half-done on top,
+/// free study last and quiet. With nothing to pick it asks only how many
+/// minutes, then a free session of that length starts; what it was is asked
+/// afterwards. While a timer runs, the card leads back to the desk instead.
 class FreeStudyCard extends StatefulWidget {
   const FreeStudyCard({
     super.key,
@@ -30,6 +34,8 @@ class FreeStudyCard extends StatefulWidget {
     this.timer,
     this.openDesk,
     this.chooser,
+    this.minutesPicker,
+    this.hallRepository,
   });
 
   /// Today's tasks, to go on with a free session left paused.
@@ -48,6 +54,12 @@ class FreeStudyCard extends StatefulWidget {
   final Future<StartChoice?> Function(
       BuildContext context, List<DashboardTaskItem> today)? chooser;
 
+  /// Tests answer «چند دقیقه می‌خونی؟» themselves.
+  final Future<int?> Function(BuildContext context)? minutesPicker;
+
+  /// Where the character comes from (tests pass their own).
+  final StudyHallRepository? hallRepository;
+
   @override
   State<FreeStudyCard> createState() => _FreeStudyCardState();
 }
@@ -56,6 +68,29 @@ class _FreeStudyCardState extends State<FreeStudyCard> {
   late final TaskTimerService _timer =
       widget.timer ?? TaskTimerService.instance;
   bool _starting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // The home desk shows your own character from the first frame: the copy
+    // on the phone at once, then the server's (the same on every phone).
+    final store = HallAvatarStore.instance;
+    unawaited(store.load());
+    final repo = _hallRepository();
+    if (repo != null) {
+      unawaited(store.syncOnce(() async => (await repo.load()).myAvatar, repo.saveAvatar));
+    }
+  }
+
+  StudyHallRepository? _hallRepository() {
+    final given = widget.hallRepository;
+    if (given != null) return given;
+    try {
+      return StudyHallRepository(context.read<GraphQLRepository>());
+    } catch (_) {
+      return null; // No backend here (some tests).
+    }
+  }
 
   bool get _studying =>
       _timer.hasActiveTask && _timer.isRunning && !_timer.isCompleted;
@@ -80,27 +115,19 @@ class _FreeStudyCardState extends State<FreeStudyCard> {
     if (_starting) return;
     HapticFeedback.mediumImpact();
 
-    // A timer already going, or a free session paused: back to it.
+    // A timer already going: back to it.
     final current = _timer.taskData;
-    if (current != null &&
-        !_timer.isCompleted &&
-        (_timer.isRunning || isFreeStudyTask(current))) {
-      await _open(current, autostart: !_timer.isRunning);
-      widget.onBack?.call();
-      return;
-    }
-    final paused = widget.todayTasks
-        ?.where((t) => t.title == kFreeStudyTitle && !t.isDone)
-        .firstOrNull;
-    if (paused != null) {
-      await _open(paused.toMap(), autostart: true);
+    if (current != null && !_timer.isCompleted && _timer.isRunning) {
+      await _open(current, autostart: false);
       widget.onBack?.call();
       return;
     }
 
-    // Planned work first; free study only if the student insists. With
-    // nothing unfinished today there is nothing to ask: free study at once.
     final today = widget.todayTasks ?? const <DashboardTaskItem>[];
+    final pausedFree =
+        today.where((t) => t.title == kFreeStudyTitle && !t.isDone).firstOrNull;
+
+    // Something to pick: always ask, free study included.
     if (unfinishedTasks(today).isNotEmpty) {
       final choice =
           await (widget.chooser ?? showStartStudySheet)(context, today);
@@ -110,13 +137,48 @@ class _FreeStudyCardState extends State<FreeStudyCard> {
         widget.onBack?.call();
         return;
       }
+      // Free study: a session left paused today goes on, not doubled.
+      if (pausedFree != null) {
+        await _open(pausedFree.toMap(), autostart: true);
+        widget.onBack?.call();
+        return;
+      }
+      await _askMinutesAndStart();
+      return;
     }
 
+    // No task, but a free session left paused with time on it: go on.
+    if (pausedFree != null && pausedFree.progressSeconds > 0) {
+      await _open(pausedFree.toMap(), autostart: true);
+      widget.onBack?.call();
+      return;
+    }
+
+    // Nothing to pick: only how long, then a free session of that length.
+    await _askMinutesAndStart(leftover: pausedFree);
+  }
+
+  /// Free study has a length: ask it, then start a session that long.
+  Future<void> _askMinutesAndStart({DashboardTaskItem? leftover}) async {
+    final minutes =
+        await (widget.minutesPicker ?? showDeskFreeSheet)(context);
+    if (!mounted || minutes == null) return;
+    if (leftover != null) {
+      // An empty one left over: drop it rather than keep two.
+      unawaited(_api().delete(leftover.id).catchError((Object _) {}));
+    }
+    await _startFree(minutes: minutes);
+  }
+
+  FreeStudyApi _api() =>
+      widget.api ?? FreeStudyApi(context.read<GraphQLRepository>());
+
+  /// A new free session, [minutes] long and counting down.
+  Future<void> _startFree({required int minutes}) async {
     setState(() => _starting = true);
     Map<String, dynamic>? task;
     try {
-      final api = widget.api ?? FreeStudyApi(context.read<GraphQLRepository>());
-      task = await api.create();
+      task = await _api().create(minutes: minutes);
     } catch (error) {
       debugPrint('Free study start failed: $error');
     } finally {

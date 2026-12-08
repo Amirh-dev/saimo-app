@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
@@ -10,6 +11,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 // ignore: depend_on_referenced_packages
 import 'package:gql_exec/gql_exec.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:image/image.dart' as img;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simo_learn/data/auth/token_storage.dart';
@@ -18,10 +21,14 @@ import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/presentation/screens/chat/attachments/attach_sheet.dart';
 import 'package:simo_learn/presentation/screens/chat/attachments/attachment_views.dart';
 import 'package:simo_learn/presentation/screens/chat/attachments/chat_composer.dart';
+import 'package:simo_learn/presentation/screens/chat/attachments/chat_media_api.dart';
+import 'package:simo_learn/presentation/screens/chat/attachments/chat_outbox.dart';
 import 'package:simo_learn/presentation/screens/chat/attachments/photo_editor.dart';
 import 'package:simo_learn/presentation/screens/chat/attachments/voice_recorder.dart';
 import 'package:simo_learn/presentation/screens/chat/chat_models.dart';
 import 'package:simo_learn/presentation/screens/chat/inbox_subscription_client.dart';
+import 'package:simo_learn/data/notifications/active_chat_tracker.dart';
+import 'package:simo_learn/presentation/screens/chat/chat_room_cache.dart';
 import 'package:simo_learn/presentation/screens/chat/index.dart';
 import 'package:simo_learn/presentation/screens/consultants/consultant_repository.dart';
 
@@ -82,7 +89,24 @@ class _Server {
   final typing = <String>[];
   String? pinned = 'm1';
 
+  /// Every request, by operation name, to check what the screen asks.
+  final asked = <String>[];
+
   Map<String, dynamic> raw(String query, Map<String, dynamic> variables) {
+    asked.add(RegExp(r'(?:query|mutation)\s+(\w+)').firstMatch(query)?.group(1) ?? query);
+    if (query.contains('query ChatMessages')) {
+      // One page, each message with its attachment.
+      final files = {
+        for (final m in (raw('query ChatAttachments', variables)['getChatMessages'] as List)) m['id']: m['attachment'],
+      };
+      final page = (ferry('GetChatMessages')!['getChatMessages'] as List).cast<Map<String, dynamic>>();
+      final offset = variables['offset'] as int? ?? 0;
+      return {
+        'getChatMessages': [
+          for (final m in page.skip(offset)) {...m, 'attachment': files[m['id']]},
+        ],
+      };
+    }
     if (query.contains('ChatAttachments')) {
       return {
         'getChatMessages': [
@@ -116,12 +140,35 @@ class _Server {
         ],
       };
     }
+    if (query.contains('SendChatMessage')) {
+      return {
+        'sendMessage': {
+          ..._message('m9', _me, '📄 خلاصه.pdf', Duration.zero),
+          'attachment': _attachment('a9', 'FILE', fileName: 'خلاصه.pdf'),
+        },
+      };
+    }
+    if (query.contains('MyActiveCounselor')) {
+      return {
+        'myActiveCounselor': {
+          'status': 'ACTIVE',
+          'endDate': _now.add(const Duration(days: 20)).toIso8601String(),
+          'counselor': {
+            'id': 'c-1',
+            'userID': _counselor,
+            'title': 'مشاور تحصیلی کنکور',
+            'user': {'fullName': 'علیرضا یوسفی', 'username': 'yousefi', 'avatarURL': ''},
+          },
+        },
+      };
+    }
     if (query.contains('markChatRead')) return {'markChatRead': _now.toIso8601String()};
     return {};
   }
 
   Map<String, dynamic>? ferry(String operation) => switch (operation) {
         'GetMe' => {'getMe': {'__typename': 'User', 'id': _me}},
+        'CreateDirectChat' => {'createDirectChat': {'__typename': 'Chat', 'id': _chat}},
         'GetChatMessages' => {
             'getChatMessages': [
               _message('m5', _counselor, 'این هفته هر روز ۳۰ تست فیزیک بزن، فصل ۱ و ۲.', const Duration(minutes: 2)),
@@ -141,6 +188,7 @@ class _Graphql extends GraphQLRepository {
       : super(
           Client(
             link: Link.function((request, [forward]) {
+              server.asked.add(request.operation.operationName ?? '');
               final data = server.ferry(request.operation.operationName ?? '');
               return Stream.value(Response(data: data ?? const {}, response: const {}));
             }),
@@ -167,9 +215,13 @@ class _Inbox extends InboxSubscriptionClient {
   _Inbox(GraphQLRepository graphql, TokenStorage storage) : super(graphqlRepository: graphql, tokenStorage: storage);
 
   final controller = StreamController<InboxEvent>.broadcast();
+  final statuses = StreamController<InboxConnectionStatus>.broadcast();
 
   @override
   Stream<InboxEvent> get events => controller.stream;
+
+  @override
+  Stream<InboxConnectionStatus> get status => statuses.stream;
 
   @override
   Future<void> connect({bool force = false, String source = 'app'}) async {}
@@ -219,7 +271,11 @@ void main() {
   late _Inbox inbox;
   final photo = _worksheet();
 
-  setUp(() => chatImageProvider = (_) => MemoryImage(photo));
+  setUp(() {
+    chatImageProvider = (_) => MemoryImage(photo);
+    ChatOutbox.instance.reset();
+    ChatRoomCache.instance.clear();
+  });
   tearDown(() => chatImageProvider = defaultChatImageProvider);
 
   Future<void> pump(WidgetTester tester, Widget home) async {
@@ -312,6 +368,142 @@ void main() {
     expect(find.text('دیروز'), findsOneWidget);
     expect(find.text('این پیام حذف شد'), findsOneWidget);
     await shot(tester, 'room_yesterday');
+    await close(tester);
+  });
+
+  testWidgets('opening a chat again shows it at once and asks the server for nothing', (tester) async {
+    await pump(tester, room);
+    await settle(tester);
+    expect(server.asked, containsAll(['ChatMessages', 'ChatPinned']));
+    expect(_key('voice-play'), findsOneWidget);
+
+    // Leave; a message comes in while the chat is closed.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    inbox.controller.add(NewMessageInboxEvent(
+      message: ChatMessage(
+        id: 'm6',
+        content: 'فردا ساعت ۵ تماس بگیر.',
+        type: 'TEXT',
+        chatID: _chat,
+        senderID: _counselor,
+        isDeleted: false,
+        createdAt: _ago(Duration.zero),
+        updatedAt: _ago(Duration.zero),
+      ),
+    ));
+    await tester.pump();
+
+    final before = inbox;
+    await pump(tester, room);
+    // The new client is the same connection in the app; here keep the old one.
+    ChatRoomCache.instance.attach(before);
+    await tester.pump();
+    // Shown on the first frame: no spinner, files and pin included.
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(_key('voice-play'), findsOneWidget);
+    expect(find.text('برنامه-هفته-سوم.pdf'), findsOneWidget);
+    expect(_key('chat-pinned-bar'), findsOneWidget);
+    expect(find.text('فردا ساعت ۵ تماس بگیر.'), findsOneWidget);
+    await settle(tester);
+    expect(server.asked.where((op) => ['ChatMessages', 'ChatAttachments', 'ChatPinned'].contains(op)), isEmpty);
+    await close(tester);
+  });
+
+  testWidgets('the advisor chat opens straight into the chat the second time', (tester) async {
+    ActiveChatTracker.instance.signedOut();
+    await pump(tester, const ChatScreen());
+    await settle(tester);
+    expect(find.byType(ChatRoomScreen), findsOneWidget);
+    expect(server.asked, containsAll(['MyActiveCounselor', 'CreateDirectChat']));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    await pump(tester, const ChatScreen());
+    await tester.pump();
+    // First frame: the chat, not a loading page.
+    expect(find.byType(ChatRoomScreen), findsOneWidget);
+    expect(find.text('این تست رو نفهمیدم، چرا جوابش ۴ می‌شه؟'), findsOneWidget);
+    await settle(tester);
+    expect(server.asked.where((op) => ['GetMe', 'MyActiveCounselor', 'CreateDirectChat', 'ChatMessages'].contains(op)), isEmpty);
+    await close(tester);
+  });
+
+  testWidgets('after a dropped connection, reopening shows the chat and quietly asks for the latest', (tester) async {
+    await pump(tester, room);
+    await settle(tester);
+    final before = inbox;
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    before.statuses.add(InboxConnectionStatus.reconnecting);
+    await tester.pump();
+
+    await pump(tester, room);
+    ChatRoomCache.instance.attach(before);
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(_key('voice-play'), findsOneWidget);
+    await settle(tester);
+    expect(server.asked, contains('ChatMessages'));
+    await close(tester);
+  });
+
+  testWidgets('a file still uploading is there after leaving the chat and coming back', (tester) async {
+    await pump(tester, room);
+    await settle(tester);
+    final graphql = tester.element(find.byType(ChatRoomScreen)).read<GraphQLRepository>();
+    // A slow connection: half the file goes, then it waits.
+    final gate = Completer<void>();
+    final media = ChatMediaApi(
+      graphql,
+      clientFactory: () => MockClient.streaming((request, stream) async {
+        var read = 0;
+        await for (final piece in stream) {
+          read += piece.length;
+          if (read > 100 * 1024 && !gate.isCompleted) await gate.future;
+        }
+        return http.StreamedResponse(
+          Stream.value(utf8.encode('{"success":true,"data":{"id":"a9","kind":"FILE"}}')),
+          200,
+        );
+      }),
+    );
+    final at = DateTime.now().toUtc().toIso8601String();
+    ChatOutbox.instance.send(
+      media: media,
+      local: ChatMessage(
+        id: 'local-1',
+        content: '📄 خلاصه.pdf',
+        type: 'TEXT',
+        chatID: _chat,
+        senderID: _me,
+        isDeleted: false,
+        createdAt: at,
+        updatedAt: at,
+        attachment: const ChatAttachment(id: 'local-1', kind: ChatAttachmentKind.file, fileName: 'خلاصه.pdf', mime: '', size: 200 * 1024),
+      ),
+      attachment: ChatOutgoingAttachment(kind: ChatAttachmentKind.file, bytes: Uint8List(200 * 1024), fileName: 'خلاصه.pdf'),
+    );
+    await settle(tester, 4);
+    expect(find.text('خلاصه.pdf'), findsOneWidget);
+    expect(_key('upload-cancel'), findsOneWidget);
+    final halfway = ChatOutbox.instance['local-1']!.progress;
+    expect(halfway, inInclusiveRange(0.3, 0.9));
+
+    // Leave the chat, then open it again: the upload is still there.
+    await tester.pumpWidget(const SizedBox());
+    await settle(tester, 2);
+    await pump(tester, room);
+    await settle(tester);
+    expect(find.text('خلاصه.pdf'), findsOneWidget);
+    expect(_key('upload-cancel'), findsOneWidget);
+
+    // It finishes: the bubble becomes the sent message.
+    gate.complete();
+    await settle(tester);
+    expect(ChatOutbox.instance['local-1'], isNull);
+    expect(_key('upload-cancel'), findsNothing);
+    expect(find.text('خلاصه.pdf'), findsOneWidget);
     await close(tester);
   });
 

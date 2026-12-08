@@ -110,6 +110,13 @@ void main() {
       child: MaterialApp(home: Directionality(textDirection: TextDirection.rtl, child: AppTabsShell(tabs: [NotesScreen()], titles: null))),
     ));
     await tester.pumpAndSettle();
+    // Load the pictures (the box art) so a shot shows them.
+    await tester.runAsync(() async {
+      for (final element in find.byType(Image).evaluate()) {
+        await precacheImage((element.widget as Image).image, element);
+      }
+    });
+    await tester.pumpAndSettle();
   }
 
   test('exam sets group by chapter in tree order, the unfiled last', () {
@@ -128,9 +135,54 @@ void main() {
   testWidgets('with cards due it opens on the flashcards, with the cards to pick', (tester) async {
     await show(tester, _box);
     expect(find.text('دسته‌ها'), findsOneWidget);
-    expect(find.text('۱۱۶ کارت این جزوه هنوز تو جعبه نیست'), findsOneWidget);
+    expect(find.text('+ ۱۱۶ کارت دیگه'), findsOneWidget);
     expect(find.text('کارت‌های آزاد'), findsOneWidget);
+    // The flashcards tab has no store banner; the store is a row at the foot.
+    expect(find.byType(StoreBanner), findsNothing);
+    expect(find.text('فلش‌کارت‌های آماده'), findsOneWidget);
+    // A clear start, and each deck's count says it is today's.
+    expect(find.text('شروع مرور'), findsOneWidget);
+    expect(find.text('۴ تا امروز'), findsOneWidget);
+    expect(find.text('همهٔ جعبه'), findsNothing);
+    expect(find.text('کارت تازه'), findsOneWidget);
+    // Decks with cards due come first; the finished ones go under a heading.
+    final y = (String t) => tester.getTopLeft(find.text(t)).dy;
+    expect(y('تنفس یاخته‌ای'), lessThan(y('برای امروز تموم شده')));
+    expect(y('برای امروز تموم شده'), lessThan(y('کارت‌های آزاد')));
+    expect(find.text('تموم'), findsOneWidget);
     await shoot(tester, 'cards');
+    await tester.drag(find.byType(ListView).first, const Offset(0, -500));
+    await tester.pumpAndSettle();
+    await shoot(tester, 'cards-bottom');
+  });
+
+  testWidgets('nothing due: no start button, every deck under «تموم»', (tester) async {
+    await show(
+        tester,
+        ReviewBox(
+          dueToday: 0,
+          total: 46,
+          levels: _box.levels,
+          streakDays: 3,
+          reviewedToday: 7,
+          forecast: _box.forecast,
+          notes: [for (final n in _box.notes) ReviewBoxNote(noteId: n.noteId, title: n.title, subject: n.subject, total: n.total, due: 0, levels: n.levels)],
+        ));
+    // With nothing due the backpack opens on the notes.
+    await tester.tap(find.text('فلش‌کارت‌ها'));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      for (final element in find.byType(Image).evaluate()) {
+        await precacheImage((element.widget as Image).image, element);
+      }
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('شروع مرور'), findsNothing);
+    expect(find.text('امروز تموم شد'), findsOneWidget);
+    // Nothing above them, so no «برای امروز تموم شده» heading.
+    expect(find.text('برای امروز تموم شده'), findsNothing);
+    expect(find.text('تموم'), findsNWidgets(3));
+    await shoot(tester, 'cards-done');
   });
 
   testWidgets('the exams tab groups by chapter and opens the rest', (tester) async {

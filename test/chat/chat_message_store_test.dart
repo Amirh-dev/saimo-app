@@ -508,7 +508,7 @@ void main() {
     });
   });
 
-  group('applyInitialMessagesToRoom', () {
+  group('the first page', () {
     test('keeps live messages that arrived while the first page was loading',
         () {
       final liveMessage = _message(
@@ -522,18 +522,12 @@ void main() {
         createdAt: '2026-01-01T10:00:00Z',
       );
 
-      final result = applyInitialMessagesToRoom(
-        messages: [liveMessage],
-        fetchedMessages: [fetchedMessage],
-        pageSize: 30,
-      );
+      final messages = upsertMessages([liveMessage], [fetchedMessage]);
 
-      expect(result.messages.map((message) => message.id), [
+      expect(messages.map((message) => message.id), [
         'fetched-1',
         'live-1',
       ]);
-      expect(result.offset, 1);
-      expect(result.hasMore, isFalse);
     });
   });
 }

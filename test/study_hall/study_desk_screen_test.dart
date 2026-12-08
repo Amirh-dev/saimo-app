@@ -207,8 +207,6 @@ void main() {
   }
 
   testWidgets('from the empty desk, free study asks a length and counts it down', (tester) async {
-    TimedFreeStudy.instance.debugReset();
-    addTearDown(TimedFreeStudy.instance.debugReset);
     SharedPreferences.setMockInitialValues({});
     final storage = await TokenStorage.create();
     final repo = _CreateRepo(storage);
@@ -227,7 +225,6 @@ void main() {
     await settle(tester);
     expect(repo.created.single['durationM'], 25);
     expect(repo.created.single['title'], kFreeStudyTitle);
-    expect(TimedFreeStudy.instance.contains('free-9'), isTrue);
     expect(timer.activeTaskId, 'free-9');
     expect(timer.isRunning, isTrue);
     // A length set: it counts down like a task, with «تموم کردم» kept.
@@ -634,12 +631,12 @@ void main() {
     final sub = timer.completions.listen(completed.add);
     addTearDown(sub.cancel);
     final (fake, _, _) = await open(tester,
-        saver: true, autostart: true, task: _task(title: kFreeStudyTitle, minutes: kFreeStudyBlockMinutes, elapsed: 600));
+        saver: true, autostart: true, task: _task(title: kFreeStudyTitle, minutes: 120, elapsed: 600));
     await tester.pump(const Duration(milliseconds: 300));
     expect(fake.calls, ['start t1']);
-    // No plan: no «از ۱۲۰ دقیقه», no bar; pause and finish instead of stop.
-    expect(find.text('هر وقت خواستی تمومش کن'), findsOneWidget);
-    expect(find.text('از ۱۲۰ دقیقه'), findsNothing);
+    // It counts down to its length; pause and finish instead of stop.
+    expect(find.text('هر وقت خواستی تمومش کن'), findsNothing);
+    expect(find.text('از ۱۲۰ دقیقه'), findsOneWidget);
     expect(find.text('مکث'), findsOneWidget);
     expect(find.text('تموم کردم'), findsOneWidget);
 
@@ -690,7 +687,7 @@ void main() {
 
   testWidgets('free study screenshot', skip: shotDir == null, (tester) async {
     await open(tester, saver: true, clock: _day, autostart: true,
-        task: _task(title: kFreeStudyTitle, subject: '', minutes: kFreeStudyBlockMinutes, elapsed: 23 * 60 + 40));
+        task: _task(title: kFreeStudyTitle, subject: '', minutes: 120, elapsed: 23 * 60 + 40));
     await settle(tester);
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await settle(tester);

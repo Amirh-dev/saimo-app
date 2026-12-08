@@ -21,7 +21,8 @@ class StartFree extends StartChoice {
 }
 
 /// Today's unfinished tasks, the half-done ones first (closest to the end
-/// on top), then the ones not started, in the day's order.
+/// on top), then the ones not started, in the day's order. Free sessions
+/// are not tasks: they stay out of the list.
 List<DashboardTaskItem> unfinishedTasks(List<DashboardTaskItem> today) {
   final open = [
     for (final t in today)
@@ -33,8 +34,9 @@ List<DashboardTaskItem> unfinishedTasks(List<DashboardTaskItem> today) {
   return [...started, ...fresh];
 }
 
-/// «شروع مطالعه» with unfinished tasks today: those first, so planned work
-/// comes before a free session; free study waits at the bottom, quietly.
+/// «شروع مطالعه» with unfinished tasks today: the student picks one, so
+/// planned work comes before a free session; free study waits at the
+/// bottom, quietly.
 /// [today] must hold at least one unfinished task.
 Future<StartChoice?> showStartStudySheet(BuildContext context, List<DashboardTaskItem> today) {
   return showModalBottomSheet<StartChoice>(
@@ -134,32 +136,34 @@ class StartStudySheet extends StatelessWidget {
                   ),
                 ),
               const SizedBox(height: 10),
-              // The way out with no plan: there, but not inviting.
-              Center(
-                child: TextButton(
+              // The way out with no plan: a plain outline, under the tasks.
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: OutlinedButton(
                   key: const ValueKey('start-free'),
-                  onPressed: () => Navigator.of(context).pop(const StartFree()),
-                  style: TextButton.styleFrom(foregroundColor: AppColors.gray),
-                  child: const Column(
-                    children: [
-                      ReText(
-                        'یا بدون تسک، مطالعه آزاد',
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.gray,
-                      ),
-                      SizedBox(height: 2),
-                      ReText(
-                        'آخرش باید بگی چی خوندی',
-                        fontSize: 10.5,
-                        color: AppColors.gray,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ],
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    Navigator.of(context).pop(const StartFree());
+                  },
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.black1,
+                    minimumSize: const Size.fromHeight(52),
+                    shape: const StadiumBorder(),
+                    side: const BorderSide(color: Color(0xFFD5D7DE), width: 1.5),
                   ),
+                  child: const ReText('مطالعه آزاد، بدون تسک', fontSize: 14, fontWeight: FontWeight.w900),
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
+              const Center(
+                child: ReText(
+                  'آخرش باید بگی چی خوندی',
+                  fontSize: 10.5,
+                  color: AppColors.gray,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const SizedBox(height: 12),
             ],
           ),
         ),
@@ -239,11 +243,7 @@ class _TaskRow extends StatelessWidget {
                   width: 38,
                   height: 38,
                   decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle),
-                  // Play points left in this layout.
-                  child: Transform.flip(
-                    flipX: true,
-                    child: const Icon(Icons.play_arrow_rounded, color: AppColors.white, size: 22),
-                  ),
+                  child: const Icon(Icons.play_arrow_rounded, color: AppColors.white, size: 22, textDirection: TextDirection.ltr),
                 ),
               ],
             ),

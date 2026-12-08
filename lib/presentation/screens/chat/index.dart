@@ -27,6 +27,7 @@ import 'attachments/attachment_views.dart';
 import 'attachments/chat_composer.dart';
 import 'attachments/chat_media_api.dart';
 import 'attachments/chat_notices.dart';
+import 'attachments/chat_outbox.dart';
 import 'attachments/chat_room_bars.dart';
 import 'attachments/photo_editor.dart';
 import 'attachments/voice_player.dart';
@@ -34,6 +35,7 @@ import 'attachments/voice_recorder.dart';
 import 'chat_message_store.dart';
 import 'chat_models.dart';
 import 'chat_repository.dart';
+import 'chat_room_cache.dart';
 import 'inbox_subscription_client.dart';
 
 /// The chat is, for now, a direct line to the student's advisor. It opens
@@ -53,6 +55,10 @@ class ChatScreen extends StatefulWidget {
 
 enum _AdvisorChatPhase { loading, error, noAccess, noAdvisor, ready }
 
+/// The advisor chat as it was last shown, so opening it again shows the
+/// chat at once instead of asking three questions first.
+({String me, ActiveCounselor? advisor, String target, String chatID, DateTime at})? _lastAdvisorChat;
+
 class _ChatScreenState extends State<ChatScreen> {
   late final ChatRepository _chatRepository;
   late final ConsultantRepository _consultantRepository;
@@ -71,6 +77,20 @@ class _ChatScreenState extends State<ChatScreen> {
     final graphql = context.read<GraphQLRepository>();
     _chatRepository = ChatRepository(graphql);
     _consultantRepository = ConsultantRepository(graphql);
+    final last = _lastAdvisorChat;
+    if (last != null && last.me == ActiveChatTracker.instance.currentUserID) {
+      _currentUserID = last.me;
+      _advisor = last.advisor;
+      _targetUserID = last.target;
+      _chatID = last.chatID;
+      _phase = _AdvisorChatPhase.ready;
+      ActiveChatTracker.instance.openConversation(last.target);
+      // A changed advisor shows up after a while; check quietly then.
+      if (DateTime.now().difference(last.at) > const Duration(minutes: 5)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _load(silent: true));
+      }
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
@@ -124,6 +144,7 @@ class _ChatScreenState extends State<ChatScreen> {
       if (!mounted) return;
       // Message notifications from the advisor pause while they are on screen.
       ActiveChatTracker.instance.openConversation(targetUserID);
+      _lastAdvisorChat = (me: currentUserID, advisor: advisor, target: targetUserID, chatID: chatID, at: DateTime.now());
       setState(() {
         _currentUserID = currentUserID;
         _advisor = advisor;
@@ -333,7 +354,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
   late final TextEditingController _messageController;
   StreamSubscription<InboxEvent>? _eventSubscription;
   StreamSubscription<InboxConnectionStatus>? _statusSubscription;
-  StreamSubscription<ChatMessageBatch>? _initialMessagesSubscription;
 
   var _messages = <ChatMessage>[];
   var _activityByUserID = <String, UserActivity>{};
@@ -363,11 +383,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
 
   // Photos, voice notes and files.
   late final ChatMediaApi _media;
-  var _attachments = <String, ChatAttachment>{};
-  final _pending = <String, _PendingAttachment>{};
 
-  /// Photos sent from this phone, shown from memory instead of downloaded.
-  final _sentImages = <String, Uint8List>{};
+  /// The outbox items whose bubbles this screen shows, as last shown.
+  final _outboxShown = <String, ChatMessage>{};
 
   ChatMessage? _pinned;
   Timer? _typingTimer;
@@ -391,6 +409,12 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
 
   /// Unread messages when the chat opened, for the «پیام تازه» line.
   int _initialUnread = 0;
+
+
+  /// When the newest messages were last fetched from the server; their file
+  /// links last 12 hours. Null until a fetch succeeded.
+  DateTime? _fetchedAt;
+  DateTime? _pausedAt;
   bool _unreadPlaced = false;
   String? _unreadAnchorID;
 
@@ -408,13 +432,28 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     _messageController = TextEditingController()..addListener(_saveDraftSoon);
     _searchController = TextEditingController()..addListener(_onSearchChanged);
     _media = ChatMediaApi(context.read<GraphQLRepository>());
+    // Uploads started before the chat was last closed are still going.
+    _messages = _mergeOutbox(_messages, failures: []);
+    ChatOutbox.instance.addListener(_onOutbox);
     _currentUserID = widget.currentUserID;
     _initialUnread = widget.initialUnread ?? MessagesStore.instance.chatWith(widget.targetUserID)?.unread ?? 0;
+    ChatRoomCache.instance.attach(_inboxClient);
+    final restored = _restore();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _startInboxSubscription();
-      _loadInitial();
       _loadDraft();
-      _loadPinned();
+      if (restored == null) {
+        _loadInitial();
+        _loadPinned();
+        return;
+      }
+      // Shown from memory. Ask the server only when the copy may be missing
+      // something: the connection dropped, or the file links are getting old.
+      if (!restored.current) _loadPinned();
+      if (!restored.current || _linksOld) _syncLatestMessages(all: true);
+      if (_initialUnread > 0 || restored.incoming > 0 || !restored.current) {
+        _markChatRead(source: 'reopen');
+      }
     });
     // While this chat is on screen its messages don't notify, and the ones
     // already in the tray are read now.
@@ -431,16 +470,57 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     ));
   }
 
+  /// The chat as it was last closed, if this app run has it.
+  ChatRoomSnapshot? _restore() {
+    final snap = ChatRoomCache.instance[widget.chatID];
+    if (snap == null) return null;
+    if (_currentUserID != null && _currentUserID != snap.myUserID) return null;
+    _currentUserID = snap.myUserID;
+    _messages = upsertMessages(_messages, snap.messages);
+    _pinned = snap.pinned;
+    _staffNames = snap.staffNames;
+    _offset = snap.offset;
+    _hasMore = snap.hasMore;
+    _outgoingSeenReadAt = snap.outgoingSeenReadAt;
+    _messages = _applyOutgoingSeenWatermark(_messages);
+    _fetchedAt = snap.fetchedAt;
+    _isLoading = false;
+    return snap;
+  }
+
+  /// Keeps what the chat shows for the next time it opens.
+  void _remember() {
+    final me = _currentUserID;
+    if (me == null || _fetchedAt == null) return;
+    ChatRoomCache.instance.save(
+      widget.chatID,
+      ChatRoomSnapshot(
+        myUserID: me,
+        messages: [for (final m in _messages) if (!m.isLocal) m],
+        pinned: _pinned,
+        staffNames: _staffNames,
+        offset: _offset,
+        hasMore: _hasMore,
+        outgoingSeenReadAt: _outgoingSeenReadAt,
+        fetchedAt: _fetchedAt!,
+        current: _error == null,
+      ),
+    );
+  }
+
   @override
   void dispose() {
+    _remember();
+    // Read while it was open: the chats list shows it read without asking.
+    MessagesStore.instance.markRead(widget.chatID);
     WidgetsBinding.instance.removeObserver(this);
+    ChatOutbox.instance.removeListener(_onOutbox);
     if (widget.targetUserID != null) {
       ActiveChatTracker.instance.closeConversation(widget.targetUserID);
     }
     _logChatLive('room listener disposed chatID=${widget.chatID}');
     _eventSubscription?.cancel();
     _statusSubscription?.cancel();
-    _initialMessagesSubscription?.cancel();
     _connectionDebounce?.cancel();
     _targetViewingChatTimer?.cancel();
     _staffNamesDebounce?.cancel();
@@ -488,20 +568,25 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) return;
+    if (state != AppLifecycleState.resumed) {
+      _pausedAt ??= DateTime.now();
+      return;
+    }
+    final away = _pausedAt == null ? Duration.zero : DateTime.now().difference(_pausedAt!);
+    _pausedAt = null;
     // The app-level connector forces one socket reconnect on resume. Its next
     // connected status triggers the single NetworkOnly catch-up below.
     _inboxClient.connect(source: 'chat_room');
     _markChatRead(source: 'resume');
     _clearNotifications();
-    // File links last 12 hours; take fresh ones after a long pause.
-    _refreshAttachments(limit: math.min(math.max(_offset, _pageSize), 100));
+    // A short look at another app changes nothing; after a long pause the
+    // pinned message may have changed and file links run out (12 hours).
+    if (away < const Duration(minutes: 2)) return;
+    if (_linksOld) _syncLatestMessages(all: true);
     _loadPinned();
   }
 
   Future<void> _loadInitial() async {
-    await _initialMessagesSubscription?.cancel();
-    if (!mounted) return;
     setState(() {
       _isLoading = true;
       _error = null;
@@ -511,61 +596,31 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
       final userID = _currentUserID ?? await _chatRepository.getCurrentUserID();
       if (!mounted) return;
       _currentUserID = userID;
-      _initialMessagesSubscription = _chatRepository
-          .getInitialChatMessages(
-            chatID: widget.chatID,
-            limit: _pageSize,
-            offset: 0,
-          )
-          .listen(
-            _applyInitialMessageBatch,
-            onError: _handleInitialMessageError,
-          );
+      final page = await _media.messages(chatID: widget.chatID, limit: _pageSize);
+      if (!mounted) return;
+      _fetchedAt = DateTime.now();
+      setState(() {
+        _messages = _applyOutgoingSeenWatermark(upsertMessages(_messages, page));
+        _offset = page.length;
+        _hasMore = page.length == _pageSize;
+        _error = null;
+        _isLoading = false;
+      });
+      _markChatRead(source: 'initial_load');
+      _scrollToBottomSoon();
+      _refreshStaffNames(soon: false);
     } catch (error) {
       _handleInitialMessageError(error);
     }
   }
 
-  void _applyInitialMessageBatch(ChatMessageBatch batch) {
-    if (!mounted) return;
-    final initialLoad = applyInitialMessagesToRoom(
-      messages: _messages,
-      fetchedMessages: batch.messages,
-      pageSize: _pageSize,
-    );
-    setState(() {
-      _messages = _applyOutgoingSeenWatermark(initialLoad.messages);
-      _offset = initialLoad.offset;
-      _hasMore = initialLoad.hasMore;
-      _error = null;
-      _isLoading = false;
-    });
-    _markChatRead(source: 'initial_load');
-    _scrollToBottomSoon();
-    _refreshStaffNames(soon: false);
-    _refreshAttachments();
+  /// File links last 12 hours: past 6, the shown messages are fetched again.
+  bool get _linksOld {
+    final at = _fetchedAt;
+    return at == null || DateTime.now().difference(at) > const Duration(hours: 6);
   }
 
-  /// The attachments of a page of messages: the cached messages do not
-  /// carry them, and their links expire.
-  Future<void> _refreshAttachments({int offset = 0, int? limit}) async {
-    try {
-      final found = await _media.attachments(
-        chatID: widget.chatID,
-        limit: limit ?? _pageSize,
-        offset: offset,
-      );
-      if (!mounted || found.isEmpty) return;
-      setState(() => _attachments = {..._attachments, ...found});
-    } catch (_) {
-      // The messages still show, with their plain text.
-    }
-  }
-
-  ChatAttachment? _attachmentOf(ChatMessage m) {
-    if (m.isDeleted) return null;
-    return _attachments[m.id] ?? m.attachment;
-  }
+  ChatAttachment? _attachmentOf(ChatMessage m) => m.isDeleted ? null : m.attachment;
 
   Future<void> _loadPinned() async {
     try {
@@ -647,7 +702,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     });
   }
 
-  void _handleInitialMessageError(Object error, [StackTrace? _]) {
+  void _handleInitialMessageError(Object error) {
     if (!mounted) return;
     setState(() {
       if (_messages.isEmpty) {
@@ -663,13 +718,12 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
 
     try {
       final pageOffset = _offset;
-      final olderMessages = await _chatRepository.getChatMessagesFromNetwork(
+      final olderMessages = await _media.messages(
         chatID: widget.chatID,
         limit: _pageSize,
         offset: pageOffset,
       );
       if (!mounted) return;
-      _refreshAttachments(offset: pageOffset);
       setState(() {
         _messages = _applyOutgoingSeenWatermark(
           upsertMessages(_messages, olderMessages),
@@ -690,12 +744,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     _logChatLive('room listener started chatID=${widget.chatID}');
     _eventSubscription = _inboxClient.events.listen((event) {
       if (!mounted) return;
-      _chatRepository.applyInboxEventToCache(
-        event,
-        limit: _pageSize,
-        cachedPageOffsets: _cachedPageOffsets,
-      );
-
       if (event case NewMessageInboxEvent(:final message)) {
         _logChatLive(
           'event received typename=NewMessageEvent '
@@ -943,37 +991,31 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     }
   }
 
-  Future<void> _syncLatestMessages() async {
+  /// Fetches the newest messages again, quietly; with [all], every message
+  /// shown (up to 100), so their file links are fresh too.
+  Future<void> _syncLatestMessages({bool all = false}) async {
     if (_isLoading || _isSyncingLatest) return;
     _isSyncingLatest = true;
     final shouldScroll = _isNearBottom;
     try {
-      final latestMessages = await _chatRepository.getChatMessagesFromNetwork(
+      final latestMessages = await _media.messages(
         chatID: widget.chatID,
-        limit: _pageSize,
-        offset: 0,
+        limit: all ? math.min(math.max(_offset, _pageSize), 100) : _pageSize,
       );
       if (!mounted) return;
+      _fetchedAt = DateTime.now();
       setState(() {
         _messages = _applyOutgoingSeenWatermark(
           upsertMessages(_messages, latestMessages),
         );
         _offset = math.max(_offset, latestMessages.length);
-        _hasMore = latestMessages.length == _pageSize || _hasMore;
+        _hasMore = latestMessages.length >= _pageSize || _hasMore;
       });
-      _refreshAttachments();
       if (shouldScroll) _scrollToBottomSoon();
     } catch (_) {
       // The foreground subscription will retry separately; this sync is best effort.
     } finally {
       _isSyncingLatest = false;
-    }
-  }
-
-  Iterable<int> get _cachedPageOffsets sync* {
-    yield 0;
-    for (var offset = _pageSize; offset < _offset; offset += _pageSize) {
-      yield offset;
     }
   }
 
@@ -1100,7 +1142,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
         onDelete: () {
           Navigator.of(dialogContext).pop();
           if (message.isLocal) {
-            _pending.remove(message.id);
+            ChatOutbox.instance.discard(message.id);
+            _outboxShown.remove(message.id);
             setState(() => _messages = removeLocalMessage(_messages, message.id));
             return;
           }
@@ -1110,9 +1153,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
         },
         onRetry: () {
           Navigator.of(dialogContext).pop();
-          final pending = _pending[message.id];
-          if (pending != null) {
-            _startAttachmentSend(pending, localID: message.id);
+          if (ChatOutbox.instance[message.id] != null) {
+            ChatOutbox.instance.retry(_media, message.id);
           } else {
             _sendMessage(retryMessage: message);
           }
@@ -1190,12 +1232,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
       if (source == ChatAttachSource.file) {
         final file = await pickChatFile();
         if (file == null || !mounted) return;
-        _startAttachmentSend(_PendingAttachment(
-          kind: ChatAttachmentKind.file,
-          bytes: file.bytes,
-          fileName: file.name,
+        _startAttachmentSend(
+          ChatOutgoingAttachment(kind: ChatAttachmentKind.file, bytes: file.bytes, fileName: file.name),
           replyTo: _takeReply(),
-        ));
+        );
         return;
       }
       await _sendPhotoFrom(source);
@@ -1224,37 +1264,41 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
       if (picked == null || !mounted) return;
       final edited = await openChatPhotoEditor(context, picked);
       if (edited == null || !mounted) return;
-      _startAttachmentSend(_PendingAttachment(
-        kind: ChatAttachmentKind.image,
-        bytes: edited.bytes,
-        fileName: 'photo.jpg',
-        width: edited.width,
-        height: edited.height,
-        caption: edited.caption,
+      _startAttachmentSend(
+        ChatOutgoingAttachment(
+          kind: ChatAttachmentKind.image,
+          bytes: edited.bytes,
+          fileName: 'photo.jpg',
+          width: edited.width,
+          height: edited.height,
+          caption: edited.caption,
+        ),
         replyTo: _takeReply(),
-      ));
+      );
     }
   }
 
   void _sendVoice(VoiceClip clip) {
-    _startAttachmentSend(_PendingAttachment(
-      kind: ChatAttachmentKind.voice,
-      bytes: clip.bytes,
-      fileName: clip.fileName,
-      duration: clip.duration,
-      waveform: clip.waveform,
+    _startAttachmentSend(
+      ChatOutgoingAttachment(
+        kind: ChatAttachmentKind.voice,
+        bytes: clip.bytes,
+        fileName: clip.fileName,
+        duration: clip.duration,
+        waveform: clip.waveform,
+      ),
       replyTo: _takeReply(),
-    ));
+    );
   }
 
-  /// Shows the attachment at once with a progress ring, uploads it, then
-  /// sends the message. Keeps going if the chat is closed meanwhile.
-  Future<void> _startAttachmentSend(_PendingAttachment p, {String? localID}) async {
+  /// Shows the attachment at once with a progress ring; the outbox uploads
+  /// it and sends the message, even if the chat is closed meanwhile.
+  void _startAttachmentSend(ChatOutgoingAttachment p, {ChatMessage? replyTo}) {
     final userID = _currentUserID;
     if (userID == null) return;
-    final id = localID ?? 'local-${DateTime.now().microsecondsSinceEpoch}';
+    final id = 'local-${DateTime.now().microsecondsSinceEpoch}';
     final now = DateTime.now().toUtc().toIso8601String();
-    final reply = p.replyTo;
+    final reply = replyTo;
     final local = ChatMessage(
       id: id,
       content: p.fallbackText,
@@ -1288,62 +1332,50 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
         caption: p.caption,
       ),
     );
-    _pending[id] = p..progress = 0;
-    setState(() {
-      _messages = upsertMessages(removeLocalMessage(_messages, id), [local]);
-    });
+    ChatOutbox.instance.send(media: _media, local: local, attachment: p);
     _scrollToBottomSoon();
+  }
 
-    final upload = _media.upload(
-      chatID: widget.chatID,
-      bytes: p.bytes,
-      fileName: p.fileName,
-      kind: p.kind,
-      duration: p.duration,
-      waveform: p.waveform,
-    );
-    p.upload = upload;
-    final progress = upload.progress.listen((value) {
-      p.progress = value;
-      if (mounted) setState(() {});
-    });
-    try {
-      final attachmentID = await upload.done;
-      final sent = await _media.send(
-        chatID: widget.chatID,
-        content: p.caption ?? '',
-        replyToID: reply?.id,
-        attachmentID: attachmentID,
-      );
-      _pending.remove(id);
-      if (p.kind == ChatAttachmentKind.image) _sentImages[sent.id] = p.bytes;
-      if (!mounted) return;
-      setState(() {
-        _messages = _applyOutgoingSeenWatermark(replaceLocalMessage(
-          _messages,
-          localID: id,
-          serverMessage: sent,
-        ));
-        if (sent.attachment != null) {
-          _attachments = {..._attachments, sent.id: sent.attachment!};
-        }
-      });
-    } catch (error) {
-      if (upload.isCancelled) {
-        _pending.remove(id);
-        if (mounted) setState(() => _messages = removeLocalMessage(_messages, id));
-        return;
-      }
-      if (!mounted) return;
-      setState(() => _messages = markMessageFailed(_messages, id));
+  void _onOutbox() {
+    if (!mounted) return;
+    final failures = <Object>[];
+    final next = _mergeOutbox(_messages, failures: failures);
+    setState(() => _messages = next);
+    for (final error in failures) {
       showReToast(
         context,
         error is ChatUploadException ? error.message : _friendlyError(error),
         ReToastType.failed,
       );
-    } finally {
-      unawaited(progress.cancel());
     }
+  }
+
+  /// Brings the outbox's bubbles for this chat into [messages]: new or
+  /// changed ones in, sent ones swapped for the server's, dropped ones out.
+  /// New failures go into [failures], to be told.
+  List<ChatMessage> _mergeOutbox(List<ChatMessage> messages, {required List<Object> failures}) {
+    final box = ChatOutbox.instance;
+    var next = messages;
+    for (final item in box.itemsFor(widget.chatID)) {
+      final shown = _outboxShown[item.localID];
+      if (identical(shown, item.message)) continue;
+      if (shown != null && item.message.isFailed && !shown.isFailed && item.error != null) {
+        failures.add(item.error!);
+      }
+      _outboxShown[item.localID] = item.message;
+      next = upsertMessages(removeLocalMessage(next, item.localID), [item.message]);
+    }
+    for (final id in _outboxShown.keys.toList()) {
+      if (box[id] != null) continue;
+      _outboxShown.remove(id);
+      final sent = box.sentFor(id);
+      if (sent == null) {
+        next = removeLocalMessage(next, id);
+        continue;
+      }
+      next = _applyOutgoingSeenWatermark(replaceLocalMessage(next, localID: id, serverMessage: sent));
+    }
+    return next;
   }
 
   // Search.
@@ -1394,11 +1426,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
         _searchQuery = query;
         _searchHits = [for (final m in found) m.id];
         _searchIndex = 0;
-        _attachments = {
-          ..._attachments,
-          for (final m in found)
-            if (m.attachment != null) m.id: m.attachment!,
-        };
       });
       if (_searchHits.isNotEmpty) unawaited(_jumpToMessage(_searchHits.first));
     } catch (error) {
@@ -1668,8 +1695,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
             other.senderID == message.senderID &&
             DateUtils.isSameDay(_entryTime(other), at) &&
             _entryTime(other).difference(at).inMinutes.abs() < 5;
-        final pending = _pending[message.id];
-        final uploading = pending != null && message.isSending;
+        final outgoing = ChatOutbox.instance[message.id];
+        final uploading = outgoing != null && outgoing.uploading;
         return KeyedSubtree(
           key: _keyFor(message.id),
           child: withHeaders(id: message.id, _MessageBubble(
@@ -1685,11 +1712,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
             isSelected: message.id == _selectedMessageID,
             isFlashing: message.id == _flashID,
             attachment: _attachmentOf(message),
-            localBytes: pending?.kind == ChatAttachmentKind.image
-                ? pending!.bytes
-                : _sentImages[message.id],
-            uploadProgress: uploading ? pending.progress : null,
-            onCancelUpload: uploading ? () => pending.upload?.cancel() : null,
+            localBytes: outgoing?.attachment.kind == ChatAttachmentKind.image
+                ? outgoing!.attachment.bytes
+                : ChatOutbox.instance.sentImage(message.id),
+            uploadProgress: uploading ? outgoing.progress : null,
+            onCancelUpload: uploading ? outgoing.cancel : null,
             highlight: _searching ? _searchQuery : '',
             onReply: () => setState(() => _replyingTo = message),
             onLongPress: (position) => _openMessageActions(message, position),
@@ -2070,6 +2097,13 @@ class _MessageBubbleState extends State<_MessageBubble> {
     final attachment = message.isDeleted ? null : widget.attachment;
     final photo = attachment?.kind == ChatAttachmentKind.image && (!attachment!.expired || widget.localBytes != null);
     final text = attachment == null ? message.content : (attachment.caption ?? '');
+    // A photo with no caption is a rounded card of its own: no frame, no tail.
+    final photoOnly = photo && text.isEmpty;
+    final showLabel = widget.label != null && !message.isDeleted && !widget.avatarSlot;
+    final showReply = message.replyTo != null && !message.isDeleted;
+    final maxBubble = math.min(MediaQuery.of(context).size.width * 0.72, 430.0) - (widget.avatarSlot ? 36 : 0);
+    // The photo fills the bubble edge to edge; the caption wraps to its width.
+    final photoWidth = math.min(264.0, maxBubble - _MessageBubbleClipper.tailWidth);
     final replyProgress =
         (_dragOffset.abs() / _replySwipeThreshold).clamp(0.0, 1.0);
     // My messages are solid blue with white text; a failed one stays light.
@@ -2144,27 +2178,29 @@ class _MessageBubbleState extends State<_MessageBubble> {
                       isMine ? Alignment.centerRight : Alignment.centerLeft,
                   child: _withAvatar(
                     ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: math.min(
-                        MediaQuery.of(context).size.width * 0.72,
-                        430,
-                      ) - (widget.avatarSlot ? 36 : 0),
-                    ),
+                    constraints: BoxConstraints(maxWidth: maxBubble),
                     child: PhysicalShape(
-                      clipper: _MessageBubbleClipper(isMine: isMine, tail: !widget.groupedWithNewer),
+                      clipper: _MessageBubbleClipper(isMine: isMine, tail: !widget.groupedWithNewer && !photoOnly),
                       clipBehavior: Clip.antiAlias,
                       color: bubbleColor,
                       shadowColor: AppColors.black.withOpacity(0.10),
                       elevation: 1,
                       child: Padding(
-                        // A photo fills the bubble, with only a thin edge.
+                        // A photo reaches the bubble's edges (the tail strip aside).
                         padding: photo
-                            ? EdgeInsets.fromLTRB(isMine ? 4 : 13, 4, isMine ? 13 : 4, text.isEmpty ? 4 : 9)
+                            ? EdgeInsets.fromLTRB(
+                                isMine ? 0 : _MessageBubbleClipper.tailWidth,
+                                showLabel || showReply ? 8 : 0,
+                                isMine ? _MessageBubbleClipper.tailWidth : 0,
+                                photoOnly ? 0 : 8,
+                              )
                             : EdgeInsets.fromLTRB(isMine ? 12 : 18, 11, isMine ? 18 : 12, 9),
+                        child: SizedBox(
+                        width: photo ? photoWidth : null,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            if (widget.label != null && !message.isDeleted && !widget.avatarSlot)
+                            if (showLabel)
                               Align(
                                 alignment: AlignmentDirectional.centerStart,
                                 child: ReText(
@@ -2173,17 +2209,17 @@ class _MessageBubbleState extends State<_MessageBubble> {
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w900,
                                 ),
-                              ).bMargin(3).hPadding(photo ? 8 : 0).tPadding(photo ? 4 : 0),
-                            if (message.replyTo != null && !message.isDeleted)
+                              ).bMargin(photo && !showReply ? 7 : 3).hPadding(photo ? 12 : 0),
+                            if (showReply)
                               _InlineReplyPreview(
                                 reply: message.replyTo!,
                                 isMine: isMine,
                                 onBlue: onBlue,
-                              ).bMargin(photo ? 4 : 7),
+                              ).bMargin(7).hPadding(photo ? 8 : 0),
                             if (attachment != null)
                               Align(
                                 alignment: AlignmentDirectional.centerStart,
-                                child: photo && text.isEmpty
+                                child: photoOnly
                                     ? Stack(
                                         children: [
                                           ChatAttachmentContent(
@@ -2192,6 +2228,8 @@ class _MessageBubbleState extends State<_MessageBubble> {
                                             localBytes: widget.localBytes,
                                             uploadProgress: widget.uploadProgress,
                                             onCancelUpload: widget.onCancelUpload,
+                                            photoWidth: photoWidth,
+                                            photoRadius: 0,
                                           ),
                                           // The time sits on the photo.
                                           Positioned(
@@ -2215,6 +2253,8 @@ class _MessageBubbleState extends State<_MessageBubble> {
                                         localBytes: widget.localBytes,
                                         uploadProgress: widget.uploadProgress,
                                         onCancelUpload: widget.onCancelUpload,
+                                        photoWidth: photoWidth,
+                                        photoRadius: 0,
                                       ),
                               ),
                             if (message.isDeleted)
@@ -2230,9 +2270,10 @@ class _MessageBubbleState extends State<_MessageBubble> {
                                 text: text,
                                 highlight: widget.highlight,
                                 color: onBlue ? AppColors.white : null,
-                              ).tMargin(attachment != null ? 7 : 0).hPadding(photo ? 8 : 0),
-                            if (!(photo && text.isEmpty)) metaRow().tMargin(5).hPadding(photo ? 8 : 0),
+                              ).tMargin(attachment != null ? (photo ? 9 : 7) : 0).hPadding(photo ? 12 : 0),
+                            if (!photoOnly) metaRow().tMargin(5).hPadding(photo ? 12 : 0),
                           ],
+                        ),
                         ),
                       ),
                     ),
@@ -2333,6 +2374,9 @@ class _MessageBubbleState extends State<_MessageBubble> {
 class _MessageBubbleClipper extends CustomClipper<Path> {
   const _MessageBubbleClipper({required this.isMine, this.tail = true});
 
+  /// The strip at the tail's side that the bubble's body leaves free.
+  static const double tailWidth = 9;
+
   final bool isMine;
 
   /// Only the newest bubble of a run has a tail.
@@ -2340,34 +2384,40 @@ class _MessageBubbleClipper extends CustomClipper<Path> {
 
   @override
   Path getClip(Size size) {
-    const tailWidth = 9.0;
-    final bubbleRect = Rect.fromLTRB(
-      isMine ? 0 : tailWidth,
-      0,
-      isMine ? size.width - tailWidth : size.width,
-      size.height,
-    );
-    final path = Path()
-      ..addRRect(
-          RRect.fromRectAndRadius(bubbleRect, const Radius.circular(20)));
+    const radius = Radius.circular(20);
+    // The corner the tail leaves from is nearly square, so the tail flows
+    // out of the bubble's bottom edge toward the sender.
+    const tailCorner = Radius.circular(5);
+    final w = size.width;
+    final h = size.height;
+    final bubble = Path()
+      ..addRRect(RRect.fromLTRBAndCorners(
+        isMine ? 0 : tailWidth,
+        0,
+        isMine ? w - tailWidth : w,
+        h,
+        topLeft: radius,
+        topRight: radius,
+        bottomLeft: tail && !isMine ? tailCorner : radius,
+        bottomRight: tail && isMine ? tailCorner : radius,
+      ));
+    if (!tail) return bubble;
 
-    if (!tail) return path;
-    final tailTop = size.height - 33;
-    final tailBottom = size.height - 17;
-    if (isMine) {
-      path
-        ..moveTo(size.width - tailWidth - 2, tailTop)
-        ..quadraticBezierTo(size.width - 2, tailTop + 6, size.width, tailBottom)
-        ..lineTo(size.width - tailWidth - 3, tailBottom - 2)
-        ..close();
-    } else {
-      path
-        ..moveTo(tailWidth + 2, tailTop)
-        ..quadraticBezierTo(2, tailTop + 6, 0, tailBottom)
-        ..lineTo(tailWidth + 3, tailBottom - 2)
-        ..close();
-    }
-    return path;
+    // A curved tail whose tip sits at the bottom outer corner.
+    final tailPath = isMine
+        ? (Path()
+          ..moveTo(w - tailWidth, h - 18)
+          ..quadraticBezierTo(w - tailWidth, h - 3, w, h)
+          ..quadraticBezierTo(w - tailWidth - 4, h + .5, w - tailWidth - 14, h - 2)
+          ..lineTo(w - tailWidth - 14, h - 18)
+          ..close())
+        : (Path()
+          ..moveTo(tailWidth, h - 18)
+          ..quadraticBezierTo(tailWidth, h - 3, 0, h)
+          ..quadraticBezierTo(tailWidth + 4, h + .5, tailWidth + 14, h - 2)
+          ..lineTo(tailWidth + 14, h - 18)
+          ..close());
+    return Path.combine(PathOperation.union, bubble, tailPath);
   }
 
   @override
@@ -2422,42 +2472,6 @@ class _BubbleText extends StatelessWidget {
       overflow: TextOverflow.fade,
     );
   }
-}
-
-/// A photo, voice note or file on its way: kept for retry.
-class _PendingAttachment {
-  _PendingAttachment({
-    required this.kind,
-    required this.bytes,
-    required this.fileName,
-    this.duration,
-    this.waveform = const [],
-    this.width,
-    this.height,
-    this.caption,
-    this.replyTo,
-  });
-
-  final ChatAttachmentKind kind;
-  final Uint8List bytes;
-  final String fileName;
-  final Duration? duration;
-  final List<int> waveform;
-  final int? width;
-  final int? height;
-  final String? caption;
-  final ChatMessage? replyTo;
-  ChatUpload? upload;
-  double progress = 0;
-
-  /// The same stand-in text the server stores for old app versions.
-  String get fallbackText =>
-      caption ??
-      switch (kind) {
-        ChatAttachmentKind.image => '🖼 عکس',
-        ChatAttachmentKind.voice => '🎤 پیام صوتی',
-        ChatAttachmentKind.file => '📄 $fileName',
-      };
 }
 
 class _MessageActionsDialog extends StatelessWidget {

@@ -6,6 +6,9 @@ import 'package:simo_learn/data/auth/token_storage.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/features/auth/test_accounts.dart';
 import 'package:simo_learn/features/premium/premium_state.dart';
+import 'package:simo_learn/features/study_hall/hall_avatar_store.dart';
+import 'package:simo_learn/data/notifications/active_chat_tracker.dart';
+import 'package:simo_learn/presentation/screens/chat/chat_room_cache.dart';
 import 'package:simo_learn/features/profile/user_major.dart';
 import 'package:simo_learn/graphql/__generated__/schema.schema.gql.dart';
 import 'package:simo_learn/graphql/mutations/__generated__/register.req.gql.dart';
@@ -512,7 +515,12 @@ mutation UpdateProfile($input: UpdateProfileInput!) {
     super.onChange(change);
     final was = change.currentState is AuthAuthenticated;
     final now = change.nextState is AuthAuthenticated;
-    if (change.nextState is AuthUnauthenticated) PremiumState.instance.signedOut();
+    if (change.nextState is AuthUnauthenticated) {
+      PremiumState.instance.signedOut();
+      unawaited(HallAvatarStore.instance.signedOut());
+      ChatRoomCache.instance.clear();
+      ActiveChatTracker.instance.signedOut();
+    }
     if (now && !was) PremiumState.instance.signedIn();
   }
 

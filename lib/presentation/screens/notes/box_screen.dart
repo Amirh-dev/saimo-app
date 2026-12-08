@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
+import 'package:simo_learn/presentation/screens/notes/backpack_tabs.dart';
 import 'package:simo_learn/presentation/screens/notes/box_art.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_tab.dart';
 import 'package:simo_learn/presentation/screens/notes/free_card_sheet.dart';
@@ -34,44 +35,49 @@ class _BoxScreenState extends State<BoxScreen> {
       builder: (context, _) {
         final box = NotesStore.instance.box;
         final due = box.dueToday;
+        final start = due > 0 && box.total > 0;
         return NotesPage(
-          bottom: due == 0 || box.total == 0
-              ? null
-              : Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-                  child: ReButton(
-                    text: '${box.reviewedToday > 0 ? 'ادامه مرور' : 'شروع مرور'} (${faNum(due)} کارت)',
-                    onPressed: () => openReview(context),
+          child: Stack(children: [
+            RefreshIndicator(
+              color: AppColors.black1,
+              onRefresh: () => NotesStore.instance.refresh(force: true),
+              child: ListView(
+                // Room for the start button floating over the foot.
+                padding: EdgeInsets.only(bottom: start ? 110 : 32),
+                children: [
+                  NotesTopBar(
+                    title: 'جعبه لایتنر',
+                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (box.total > 0 && box.streakDays > 1) ...[_Streak(days: box.streakDays), const SizedBox(width: 8)],
+                      NewCardButton(light: true, onTap: () => NotesStore.instance.offline ? null : showFreeCardSheet(context)),
+                    ]),
                   ),
-                ),
-          child: RefreshIndicator(
-            color: AppColors.black1,
-            onRefresh: () => NotesStore.instance.refresh(force: true),
-            child: ListView(
-              padding: const EdgeInsets.only(bottom: 32),
-              children: [
-                NotesTopBar(
-                  title: 'جعبه لایتنر',
-                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                    if (box.total > 0 && box.streakDays > 1) ...[_Streak(days: box.streakDays), const SizedBox(width: 8)],
-                    NewCardButton(onTap: () => NotesStore.instance.offline ? null : showFreeCardSheet(context)),
-                  ]),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
-                  child: box.total == 0
-                      ? const _EmptyBox()
-                      : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                          if (due > 0) _Today(box: box) else _DayOver(box: box),
-                          const SizedBox(height: 26),
-                          _Box(box: box),
-                          const SizedBox(height: 26),
-                          _Week(forecast: box.forecast),
-                        ]),
-                ),
-              ],
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+                    child: box.total == 0
+                        ? const _EmptyBox()
+                        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                            if (due > 0) _Today(box: box) else _DayOver(box: box),
+                            const SizedBox(height: 26),
+                            _Box(box: box),
+                            const SizedBox(height: 26),
+                            _Week(forecast: box.forecast),
+                          ]),
+                  ),
+                ],
+              ),
             ),
-          ),
+            if (start)
+              PositionedDirectional(
+                start: 0,
+                end: 0,
+                bottom: 0,
+                child: _StartBar(
+                  text: '${box.reviewedToday > 0 ? 'ادامه مرور' : 'شروع مرور'}، ${faNum(due)} کارت',
+                  onTap: () => openReview(context),
+                ),
+              ),
+          ]),
         );
       },
     );
@@ -79,10 +85,9 @@ class _BoxScreenState extends State<BoxScreen> {
 }
 
 class _Heading extends StatelessWidget {
-  const _Heading(this.title, {this.trailing, this.help});
+  const _Heading(this.title, {this.help});
 
   final String title;
-  final String? trailing;
   final VoidCallback? help;
 
   @override
@@ -112,8 +117,6 @@ class _Heading extends StatelessWidget {
           ),
         ),
       ],
-      const Spacer(),
-      if (trailing != null) NText(trailing!, size: 12.5, weight: 600, color: AppColors.gray, maxLines: 1),
     ]);
   }
 }
@@ -157,7 +160,7 @@ class _Today extends StatelessWidget {
     final waiting = box.notes.where((n) => n.due > 0).toList();
     final done = box.notes.where((n) => n.doneToday).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _Heading('امروز', trailing: 'حدود ${faNum(box.minutesToday)} دقیقه'),
+      const _Heading('امروز'),
       const SizedBox(height: 12),
       NCard(
         radius: 28,
@@ -178,12 +181,17 @@ class _Today extends StatelessWidget {
               ),
             ),
           ] else
-            NText(
-              waiting.length > 1 ? '${faNum(due)} کارت از ${faNum(waiting.length)} جزوه' : '${faNum(due)} کارت',
-              size: 14.5,
-              weight: 900,
-              maxLines: 1,
-            ),
+            Row(children: [
+              Expanded(
+                child: NText(
+                  waiting.length > 1 ? '${faNum(due)} کارت از ${faNum(waiting.length)} جزوه' : '${faNum(due)} کارت',
+                  size: 14.5,
+                  weight: 900,
+                  maxLines: 1,
+                ),
+              ),
+              NText('حدود ${faNum(box.minutesToday)} دقیقه', size: 12.5, weight: 700, color: AppColors.gray, maxLines: 1),
+            ]),
           if (box.spread > 0 && box.spreadDays > 1) ...[
             const SizedBox(height: 12),
             Container(
@@ -241,7 +249,14 @@ class _TodayNote extends StatelessWidget {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   NText(note.displayTitle, size: 14.5, weight: 800, maxLines: 1),
-                  NText(note.subject.isNotEmpty ? note.subject : '${faNum(note.total)} کارت', size: 12, weight: 600, color: AppColors.gray, maxLines: 1),
+                  const SizedBox(height: 2),
+                  Row(children: [
+                    Flexible(
+                      child: NText(note.subject.isNotEmpty && !note.free ? note.subject : '${faNum(note.total)} کارت',
+                          size: 12, weight: 600, color: AppColors.gray, maxLines: 1),
+                    ),
+                    if (note.levels.length == 5 && note.total > 0) ...[const SizedBox(width: 8), LevelBars(levels: note.levels)],
+                  ]),
                 ]),
               ),
               if (done)
@@ -256,20 +271,21 @@ class _TodayNote extends StatelessWidget {
                   ]),
                 )
               else
+                // Quiet gray, as in the flashcards tab: the orange button at
+                // the foot is the page's one strong action.
                 Container(
-                  height: 36,
-                  constraints: const BoxConstraints(minWidth: 64),
-                  padding: const EdgeInsetsDirectional.only(start: 14, end: 7),
-                  decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(100)),
+                  height: 38,
+                  padding: const EdgeInsetsDirectional.only(start: 12, end: 6),
+                  decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(100)),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    NText(faNum(note.due), size: 14, weight: 900, color: Colors.white, maxLines: 1),
+                    NText('${faNum(note.due)} تا', size: 12.5, weight: 900, maxLines: 1),
                     const SizedBox(width: 6),
                     Container(
-                      width: 22,
-                      height: 22,
-                      decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-                      // Points left in RTL, the way the student reads.
-                      child: Transform.flip(flipX: true, child: const Icon(Icons.play_arrow_rounded, size: 18, color: AppColors.black1)),
+                      width: 27,
+                      height: 27,
+                      decoration: const BoxDecoration(color: AppColors.black1, shape: BoxShape.circle),
+                      // Play points right (▶), as on every player.
+                      child: const Directionality(textDirection: TextDirection.ltr, child: Icon(Icons.play_arrow_rounded, size: 17, color: Colors.white)),
                     ),
                   ]),
                 ),
@@ -357,8 +373,6 @@ class _Box extends StatelessWidget {
 
   final ReviewBox box;
 
-  static const _learned = Color(0xFF1C9A62);
-
   @override
   Widget build(BuildContext context) {
     final counts = [for (var i = 0; i < 5; i++) i < box.levels.length ? box.levels[i] : 0];
@@ -368,7 +382,7 @@ class _Box extends StatelessWidget {
     final share = total == 0 ? 0.0 : (learned / total).clamp(0.0, 1.0);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       // The «؟» has a padded 44 px tap area, so less space under this heading.
-      _Heading('جعبه‌ت', trailing: '${faNum(total)} کارت', help: () => showBoxHelp(context)),
+      _Heading('جعبه‌ت', help: () => showBoxHelp(context)),
       const SizedBox(height: 4),
       _Paper(
         child: Padding(
@@ -380,24 +394,17 @@ class _Box extends StatelessWidget {
               excludeSemantics: true,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        const NText('یاد گرفتی', size: 12.5, weight: 700, color: AppColors.gray, maxLines: 1),
-                        NText('${faNum(learned)} از ${faNum(total)} کارت', size: 17, weight: 1000, maxLines: 1),
-                      ]),
-                    ),
-                    NText('${faNum((share * 100).floor())}٪', size: 24, weight: 1000, color: kRightInk, maxLines: 1),
-                  ]),
-                  const SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(100),
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween(end: share),
-                      duration: const Duration(milliseconds: 600),
-                      builder: (_, v, __) => LinearProgressIndicator(value: v, minHeight: 8, backgroundColor: const Color(0xFFEDEBE3), color: _learned),
-                    ),
+                // One big share; the box below already shows the progress.
+                child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const NText('یاد گرفتی', size: 12.5, weight: 700, color: AppColors.gray, maxLines: 1),
+                      NText('${faNum((share * 100).floor())}٪', size: 34, weight: 1000, color: kRightInk, height: 1.2, maxLines: 1),
+                    ]),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: NText('${faNum(learned)} از ${faNum(total)} کارت', size: 12.5, weight: 700, color: AppColors.gray, maxLines: 1),
                   ),
                 ]),
               ),
@@ -407,7 +414,7 @@ class _Box extends StatelessWidget {
             // Each count right under its own compartment, following the box's slant.
             ExcludeSemantics(
               child: LayoutBuilder(builder: (context, c) {
-                final w = c.maxWidth, h = w * 340 / 961;
+                final w = c.maxWidth;
                 // As wide as the gap between compartments, so counts never touch.
                 final slot = w * 0.17;
                 return SizedBox(
@@ -417,7 +424,8 @@ class _Box extends StatelessWidget {
                       Positioned(
                         left: BoxCompartments.spots[i].$1 * w - slot / 2,
                         width: slot,
-                        top: 4 + (BoxCompartments.spots[i].$2 - BoxCompartments.spots[0].$2) * h * 0.9,
+                        // One line for all, so they read as a row.
+                        top: 4,
                         child: Column(children: [
                           // A big count is shortened («۱٫۲ هزار») and still shrinks to fit.
                           FittedBox(
@@ -426,6 +434,7 @@ class _Box extends StatelessWidget {
                                 size: 19, weight: 1000, color: i == 4 ? kRightInk : AppColors.black1, align: TextAlign.center, maxLines: 1),
                           ),
                           if (i == 4) const NText('یاد گرفتم', size: 10.5, weight: 800, color: kRightInk, align: TextAlign.center, maxLines: 1),
+                          if (i == 0) const NText('تازه‌ها', size: 10.5, weight: 800, color: AppColors.gray, align: TextAlign.center, maxLines: 1),
                         ]),
                       ),
                   ]),
@@ -439,8 +448,8 @@ class _Box extends StatelessWidget {
   }
 }
 
-/// The next seven days: short gray bars, today dark, the busiest day a
-/// darker gray with a bold count.
+/// The next seven days: short gray bars, today dark, tomorrow named and a
+/// step darker.
 class _Week extends StatelessWidget {
   const _Week({required this.forecast});
 
@@ -470,13 +479,9 @@ class _Week extends StatelessWidget {
   Widget build(BuildContext context) {
     final days = [for (var i = 0; i < 7; i++) i < forecast.length ? forecast[i] : 0];
     final most = days.fold<int>(1, (a, b) => b > a ? b : a);
-    var busiest = -1;
-    for (var i = 1; i < 7; i++) {
-      if (days[i] == most && days[i] > 0 && busiest < 0) busiest = i;
-    }
     final now = DateTime.now();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _Heading('هفته پیش رو', trailing: days[1] > 0 ? 'فردا ${faNum(days[1])} کارت' : 'فردا خبری نیست'),
+      const _Heading('هفته پیش رو'),
       const SizedBox(height: 12),
       NCard(
         radius: 28,
@@ -486,15 +491,11 @@ class _Week extends StatelessWidget {
             Expanded(
               child: Semantics(
                 container: true,
-                label: '${i == 0 ? 'امروز' : _weekdayName[now.add(Duration(days: i)).weekday]}، ${faNum(days[i])} کارت',
+                label: '${i == 0 ? 'امروز' : i == 1 ? 'فردا' : _weekdayName[now.add(Duration(days: i)).weekday]}، ${faNum(days[i])} کارت',
                 excludeSemantics: true,
                 child: Column(children: [
                   NText(faNum(days[i]),
-                      size: 12,
-                      weight: i == 0 || i == busiest ? 1000 : 700,
-                      color: i == 0 || i == busiest ? AppColors.black1 : AppColors.gray,
-                      align: TextAlign.center,
-                      maxLines: 1),
+                      size: 12, weight: i <= 1 ? 1000 : 700, color: i <= 1 ? AppColors.black1 : AppColors.gray, align: TextAlign.center, maxLines: 1),
                   const SizedBox(height: 4),
                   TweenAnimationBuilder<double>(
                     tween: Tween(end: days[i] / most),
@@ -503,7 +504,7 @@ class _Week extends StatelessWidget {
                       width: 22,
                       height: 8 + 44 * v,
                       decoration: BoxDecoration(
-                        color: i == 0 ? AppColors.black1 : (i == busiest ? const Color(0xFF9EA2AF) : const Color(0xFFDDDFE6)),
+                        color: i == 0 ? AppColors.black1 : (i == 1 ? const Color(0xFFB4B6C0) : const Color(0xFFDDDFE6)),
                         borderRadius: BorderRadius.circular(100),
                       ),
                     ),
@@ -520,7 +521,9 @@ class _Week extends StatelessWidget {
                               decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(100)),
                               child: const NText('امروز', size: 10, weight: 800, color: Colors.white, maxLines: 1),
                             )
-                          : NText(_weekday[now.add(Duration(days: i)).weekday]!, size: 12, weight: 800, color: AppColors.gray, maxLines: 1),
+                          : i == 1
+                              ? const NText('فردا', size: 11.5, weight: 900, maxLines: 1)
+                              : NText(_weekday[now.add(Duration(days: i)).weekday]!, size: 12, weight: 800, color: AppColors.gray, maxLines: 1),
                     ),
                   ),
                 ]),
@@ -529,6 +532,57 @@ class _Week extends StatelessWidget {
         ]),
       ),
     ]);
+  }
+}
+
+/// «شروع مرور، N کارت ▶» floating over the foot; the list fades out under it.
+class _StartBar extends StatelessWidget {
+  const _StartBar({required this.text, required this.onTap});
+
+  final String text;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(24, 30, 24, 16),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x00F5F5F9), AppColors.gray1],
+          stops: [0, 0.45],
+        ),
+      ),
+      child: Semantics(
+        button: true,
+        label: text,
+        excludeSemantics: true,
+        child: GestureDetector(
+          key: const ValueKey('box-start'),
+          onTap: onTap,
+          child: Container(
+            height: 56,
+            decoration: BoxDecoration(
+              color: AppColors.primary,
+              borderRadius: BorderRadius.circular(100),
+              boxShadow: const [BoxShadow(color: Color(0xFFC43815), offset: Offset(0, 5))],
+            ),
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              NText(text, size: 16, weight: 1000, color: Colors.white, maxLines: 1),
+              const SizedBox(width: 10),
+              Container(
+                width: 30,
+                height: 30,
+                decoration: const BoxDecoration(color: Color(0x33FFFFFF), shape: BoxShape.circle),
+                // Play points right (▶), as on every player.
+                child: const Directionality(textDirection: TextDirection.ltr, child: Icon(Icons.play_arrow_rounded, size: 19, color: Colors.white)),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 }
 

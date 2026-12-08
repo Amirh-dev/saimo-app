@@ -205,8 +205,14 @@ void main() {
     expect(find.text('زیست'), findsOneWidget);
     expect(find.text('۳۸ از ۱۰۰ کارت'), findsOneWidget);
     expect(find.text('۳۸٪'), findsOneWidget);
-    expect(find.text('شروع مرور (۱۲ کارت)'), findsOneWidget);
-    expect(find.text('فردا ۹ کارت'), findsOneWidget);
+    expect(find.text('شروع مرور، ۱۲ کارت'), findsOneWidget);
+    expect(find.text('حدود ۳ دقیقه'), findsOneWidget);
+    expect(find.text('۵ تا'), findsOneWidget);
+    // «۳۸» is said once: the share, and «N از M کارت» beside it.
+    expect(find.text('یاد گرفتم'), findsOneWidget);
+    expect(find.text('تازه‌ها'), findsOneWidget);
+    expect(find.text('فردا'), findsOneWidget);
+    expect(find.text('کارت تازه'), findsOneWidget);
     expect(find.bySemanticsLabel('تنفس یاخته‌ای، ۵ کارت امروز'), findsOneWidget);
     await shoot(tester, 'box');
   });
@@ -216,7 +222,7 @@ void main() {
     NotesStore.instance.set(_box(due: 7, reviewed: 5));
     await show(tester, const BoxScreen(), height: 1250);
     expect(find.text('تموم'), findsOneWidget);
-    expect(find.text('ادامه مرور (۷ کارت)'), findsOneWidget);
+    expect(find.text('ادامه مرور، ۷ کارت'), findsOneWidget);
     await shoot(tester, 'box-midway');
   });
 

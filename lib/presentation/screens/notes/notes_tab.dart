@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:simo_learn/features/notes/binders.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/notes_cache.dart';
 import 'package:simo_learn/features/notes/notes_repository.dart';
@@ -9,6 +10,7 @@ import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
 import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
 import 'package:simo_learn/presentation/screens/notes/backpack_tabs.dart';
+import 'package:simo_learn/presentation/screens/notes/binder_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/box_art.dart';
 import 'package:simo_learn/presentation/screens/notes/box_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/note_detail_screen.dart';
@@ -21,6 +23,7 @@ import 'package:simo_learn/presentation/screens/notes/package_screens.dart';
 import 'package:simo_learn/presentation/screens/notes/pastel_cover.dart';
 import 'package:simo_learn/presentation/screens/notes/review_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/store_screen.dart';
+import 'package:simo_learn/presentation/screens/notes/store_soon_screen.dart';
 import 'package:simo_learn/presentation/widgets/app_bottom_navigation_bar.dart';
 import 'package:simo_learn/presentation/widgets/app_exit_guard.dart';
 import 'package:simo_learn/presentation/widgets/re_button.dart';
@@ -52,6 +55,10 @@ class _NotesScreenState extends State<NotesScreen> with AppTabRevisit {
   }
 
   Future<void> _openStore([StoreKind kind = StoreKind.all]) async {
+    if (!kStoreOpen) {
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const StoreSoonScreen()));
+      return;
+    }
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StoreScreen(kind: kind)));
     _shelfKey.currentState?.load(quiet: true);
   }
@@ -197,6 +204,10 @@ class _ShelfViewState extends State<_ShelfView> {
   List<OwnNote> _own = const [];
   bool _failed = false;
   List<CurriculumNode> _tree = NotesRepository.cachedTree();
+  late CurriculumIndex _index = CurriculumIndex(_tree);
+
+  /// The binders as last built, for an open binder page to follow.
+  final _binders = ValueNotifier<List<Binder>>(const []);
 
   /// Opens on the flashcards when cards are waiting for today.
   late BackpackTab _tab = NotesStore.instance.box.dueToday > 0 ? BackpackTab.cards : BackpackTab.notes;
@@ -206,17 +217,53 @@ class _ShelfViewState extends State<_ShelfView> {
     super.initState();
     NotesStore.instance.addListener(_storeChanged);
     load();
+    _loadTree();
     unawaited(NotesStore.instance.refresh());
   }
 
   Future<void> _loadTree() async {
     try {
       final tree = await _repo()?.tree();
-      if (tree != null && mounted) setState(() => _tree = tree);
+      if (tree != null && mounted) {
+        setState(() {
+          _tree = tree;
+          _index = CurriculumIndex(tree);
+        });
+      }
     } catch (_) {
-      // Without the tree, exams group by subject.
+      // Without the tree, exams group by subject and notes stay loose.
     }
   }
+
+  /// Own notes not waiting to be deleted.
+  List<OwnNote> get _liveOwn => [
+        for (final n in _own)
+          if (!_deleting.containsKey(n.id)) n
+      ];
+
+  List<StoreNote> get _bought => [
+        for (final n in _items ?? const <StoreNote>[])
+          if (!n.isExam) n
+      ];
+
+  late final _binderActions = BinderActions(
+    openOwn: (n) => _openOwn(n),
+    openBought: _openItem,
+    write: ({String? nodeId, String? title}) => _write(nodeId: nodeId, title: title),
+    ownActions: (n, from) => _noteActions(n, from: from),
+  );
+
+  Future<void> _openBinder(Binder b) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => BinderScreen(subjectId: b.subject?.id, index: _index, binders: _binders, actions: _binderActions),
+    ));
+  }
+
+  StoreKind get _storeKind => switch (_tab) {
+        BackpackTab.notes => StoreKind.all,
+        BackpackTab.exams => StoreKind.exams,
+        BackpackTab.cards => StoreKind.decks,
+      };
 
   void _setTab(BackpackTab t) {
     setState(() => _tab = t);
@@ -309,9 +356,29 @@ class _ShelfViewState extends State<_ShelfView> {
     }
   }
 
-  Future<void> _write() async {
+  /// A new note. [nodeId] starts it at a place (a binder's «+» or an empty
+  /// topic's «بنویس», which also names it [title]); otherwise it starts in
+  /// the subject of the last note filed.
+  Future<void> _write({String? nodeId, String? title}) async {
     if (_offlineStop()) return;
-    final note = await showNewOwnNoteSheet(context, starter: starterBlocks);
+    var start = nodeId;
+    if (start == null) {
+      for (final n in _own) {
+        final p = _index.place(n.nodeId);
+        if (p != null) {
+          start = p.subject.id;
+          break;
+        }
+      }
+    }
+    final note = await showNewOwnNoteSheet(
+      context,
+      starter: starterBlocks,
+      index: _index,
+      filled: filledNodes(_liveOwn, _bought),
+      startAt: start,
+      title: title,
+    );
     if (note == null || !mounted) return;
     await _openOwn(note, editing: true, fresh: true);
   }
@@ -340,22 +407,39 @@ class _ShelfViewState extends State<_ShelfView> {
     }
     _deleting.clear();
     NotesStore.instance.removeListener(_storeChanged);
+    _binders.dispose();
     super.dispose();
   }
 
-  Future<void> _noteActions(OwnNote note) async {
+  /// A long press on an own note; [from] is the binder page it came from
+  /// (the sheets and the undo card open there).
+  Future<void> _noteActions(OwnNote note, {BuildContext? from}) async {
     if (_offlineStop()) return;
+    final ctx = from ?? context;
     HapticFeedback.mediumImpact();
-    final action = await showOwnNoteActionsSheet(context, note);
-    if (action == null || !mounted) return;
+    final action = await showOwnNoteActionsSheet(ctx, note, canMove: !_index.isEmpty);
+    if (action == null || !mounted || !ctx.mounted) return;
     switch (action) {
       case OwnNoteAction.edit:
         await _openOwn(note, editing: true);
       case OwnNoteAction.details:
-        final saved = await showEditOwnNoteSheet(context, note);
-        if (saved != null && mounted) await load(quiet: true);
+        final saved = await showEditOwnNoteSheet(ctx, note);
+        if (saved != null && mounted) await load(quiet: true, force: true);
+      case OwnNoteAction.move:
+        final moved = await showMoveToBinderSheet(ctx, note, index: _index, filled: filledNodes(_liveOwn, _bought));
+        if (moved == true && mounted) await load(quiet: true, force: true);
       case OwnNoteAction.delete:
         _delete(note);
+        // In a binder there is no empty place to show «برگردون»: a card does.
+        if (from != null) {
+          showUndoBar(
+            from,
+            title: 'جزوه پاک شد',
+            sub: note.cardCount > 0 ? '«${note.title}» با ${faNum(note.cardCount)} کارتش' : '«${note.title}»',
+            action: 'برگردون',
+            onAction: () => _undoDelete(note),
+          );
+        }
     }
   }
 
@@ -390,6 +474,17 @@ class _ShelfViewState extends State<_ShelfView> {
     }
   }
 
+  /// The shelf's binders, or null while nothing is filed under a subject
+  /// (the shelf then shows the notes themselves, as before binders).
+  List<Binder>? _bindersFor(List<StoreNote> items) {
+    final binders = buildBinders(_index, _liveOwn, items);
+    // An open binder page follows; set after this frame, not during it.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _binders.value = binders;
+    });
+    return binders.any((b) => b.subject != null) ? binders : null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final all = _items;
@@ -409,6 +504,12 @@ class _ShelfViewState extends State<_ShelfView> {
         children: [
           const NotesSearchBar(),
           const SizedBox(height: 14),
+          // The store, opening on the tab's kind. The flashcards tab is for the
+          // daily review: there the store is one row at the foot instead.
+          if (_tab != BackpackTab.cards) ...[
+            StoreBanner(onTap: () => _offlineStop() ? null : widget.onStore(_storeKind)),
+            const SizedBox(height: 14),
+          ],
           ListenableBuilder(
             listenable: NotesStore.instance,
             builder: (context, _) => BackpackTabBar(tab: _tab, onChanged: _setTab, due: NotesStore.instance.box.dueToday),
@@ -420,7 +521,7 @@ class _ShelfViewState extends State<_ShelfView> {
             else if (all == null)
               const Padding(padding: EdgeInsets.all(40), child: Center(child: ReDotsLoader(color: AppColors.black1)))
             else
-              ExamsTab(exams: exams, tree: _tree, onOpen: _openItem, onStore: () => _offlineStop() ? null : widget.onStore(StoreKind.exams), help: help)
+              ExamsTab(exams: exams, tree: _tree, onOpen: _openItem, help: help)
           else if (_tab == BackpackTab.cards)
             CardsTab(
               boxCard: const ReviewBoxCard(),
@@ -429,7 +530,6 @@ class _ShelfViewState extends State<_ShelfView> {
               onNewCard: () => _offlineStop() ? null : showFreeCardSheet(context),
               onPick: _pickCards,
               onStore: () => _offlineStop() ? null : widget.onStore(StoreKind.decks),
-              onBox: () => _openBox(context),
               help: help,
             )
           else ...[
@@ -449,12 +549,18 @@ class _ShelfViewState extends State<_ShelfView> {
             else if (items == null)
               const Padding(padding: EdgeInsets.all(40), child: Center(child: ReDotsLoader(color: AppColors.black1)))
             else if (items.isEmpty && own.isEmpty)
-              _EmptyShelf(onWrite: _write, onStore: widget.onStore)
+              _EmptyShelf(onWrite: _write)
+            else if (_bindersFor(items) case final binders?)
+              _ShelfGrid(
+                children: [
+                  _NewBookTile(onTap: _write),
+                  for (final b in binders) BinderBook(key: ValueKey('binder-${b.subject?.id}'), binder: b, index: _index, onTap: () => _openBinder(b)),
+                ],
+              )
             else
               _ShelfGrid(
                 children: [
                   _NewBookTile(onTap: _write),
-                  _StoreTile(onTap: () => _offlineStop() ? null : widget.onStore()),
                   for (final n in own)
                     if (_deleting.containsKey(n.id))
                       _DeletedBook(key: ValueKey('deleted-${n.id}'), note: n, time: _undoTime, onUndo: () => _undoDelete(n))
@@ -583,115 +689,6 @@ class _NewBookTile extends StatelessWidget {
       ),
     );
   }
-}
-
-/// The way to ready notes and exams, as a place on the shelf: an orange
-/// backpack pocket with books sticking out of it.
-class _StoreTile extends StatelessWidget {
-  const _StoreTile({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: 'جزوه و آزمون آماده',
-      child: GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: LayoutBuilder(builder: (context, c) {
-          final w = c.maxWidth;
-          final h = w * 4 / 3;
-          final book = w * 0.36;
-          Widget mini(PastelDesign d, double angle, double start, double top) => PositionedDirectional(
-                start: start,
-                top: top,
-                child: Transform.rotate(
-                  angle: angle,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.white, width: 2),
-                      boxShadow: const [BoxShadow(color: Color(0x2919192D), blurRadius: 10, offset: Offset(0, 4))],
-                    ),
-                    child: BookCover(cover: d.preset, title: '', width: book, showLabel: false),
-                  ),
-                ),
-              );
-          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Container(
-              height: h,
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFE7DA),
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: const [BoxShadow(color: Color(0x0F000000), offset: Offset(0, 5))],
-              ),
-              child: Stack(children: [
-                mini(PastelDesign.dots, 0.17, w * 0.08, h * 0.15),
-                mini(PastelDesign.grid, 0, (w - book) / 2, h * 0.10),
-                mini(PastelDesign.sun, -0.16, w * 0.56, h * 0.16),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  height: h * 0.40,
-                  child: Container(
-                    decoration: const BoxDecoration(
-                      color: AppColors.primary,
-                      borderRadius: BorderRadius.vertical(top: Radius.circular(18), bottom: Radius.circular(16)),
-                    ),
-                    child: Stack(children: [
-                      const Positioned(top: 8, left: 12, right: 12, child: _Stitch()),
-                      Center(
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Column(mainAxisSize: MainAxisSize.min, children: [
-                            NText('جزوه و آزمون', size: w < 110 ? 12 : 13, weight: 1000, color: Colors.white, align: TextAlign.center, maxLines: 1),
-                            const NText('آماده، با تست', size: 10, weight: 700, color: Color(0xE6FFFFFF), align: TextAlign.center, maxLines: 1),
-                          ]),
-                        ),
-                      ),
-                    ]),
-                  ),
-                ),
-              ]),
-            ),
-            const SizedBox(height: 8),
-            const NText('جزوه‌های آماده', size: 12.5, weight: 800, align: TextAlign.center, maxLines: 1),
-            const NText('تو فقط بخون', size: 11, weight: 600, color: AppColors.gray, align: TextAlign.center, maxLines: 1),
-          ]);
-        }),
-      ),
-    );
-  }
-}
-
-/// The pocket's dashed seam.
-class _Stitch extends StatelessWidget {
-  const _Stitch();
-
-  @override
-  Widget build(BuildContext context) => const SizedBox(height: 2, child: CustomPaint(painter: _StitchPainter()));
-}
-
-class _StitchPainter extends CustomPainter {
-  const _StitchPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = const Color(0x8CFFFFFF)
-      ..strokeWidth = 2
-      ..strokeCap = StrokeCap.round;
-    for (var x = 0.0; x < size.width; x += 9) {
-      canvas.drawLine(Offset(x, 1), Offset((x + 4).clamp(0, size.width), 1), p);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _OwnBook extends StatelessWidget {
@@ -843,10 +840,9 @@ class _RingPainter extends CustomPainter {
 /// An empty shelf in the app's empty-state style: a grey strip with a tinted
 /// button, over ghost books.
 class _EmptyShelf extends StatelessWidget {
-  const _EmptyShelf({required this.onWrite, required this.onStore});
+  const _EmptyShelf({required this.onWrite});
 
   final VoidCallback onWrite;
-  final VoidCallback onStore;
 
   @override
   Widget build(BuildContext context) {
@@ -858,7 +854,7 @@ class _EmptyShelf extends StatelessWidget {
           const Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               NText('قفسه‌ت هنوز خالیه', size: 13, weight: 800, maxLines: 1),
-              NText('اولی رو خودت بنویس یا از «جزوه و آزمون» بردار.', size: 10.5, weight: 600, color: AppColors.gray, maxLines: 1),
+              NText('اولی رو خودت بنویس یا از فروشگاه بردار.', size: 10.5, weight: 600, color: AppColors.gray, maxLines: 1),
             ]),
           ),
           GestureDetector(
@@ -880,8 +876,7 @@ class _EmptyShelf extends StatelessWidget {
       const SizedBox(height: 16),
       _ShelfGrid(children: [
         _NewBookTile(onTap: onWrite),
-        _StoreTile(onTap: onStore),
-        for (var i = 0; i < 4; i++)
+        for (var i = 0; i < 5; i++)
           LayoutBuilder(builder: (context, c) {
             return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Container(
@@ -993,9 +988,10 @@ class _BoxCard extends StatelessWidget {
         sub(box.tomorrow > 0 ? 'چیزی نوبتش نیست؛ فردا ${faNum(box.tomorrow)} تا' : 'چیزی نوبتش نیست'),
       ];
     }
-    if (box.streakDays > 1 && state != BoxArtState.empty) {
-      text.addAll([const SizedBox(height: 8), _Streak(days: box.streakDays)]);
+    if (due > 0) {
+      text.addAll([const SizedBox(height: 10), _StartButton(text: started ? 'ادامه مرور' : 'شروع مرور')]);
     }
+    final streak = box.streakDays > 1 && state != BoxArtState.empty;
 
     return Semantics(
       button: true,
@@ -1036,6 +1032,8 @@ class _BoxCard extends StatelessWidget {
                   ]),
                 ),
               ),
+              // Beside the box's door (or in its place), the days in a row.
+              if (streak) PositionedDirectional(top: 17, end: due > 0 ? 52 : 14, child: _Streak(days: box.streakDays)),
               // The whole card starts the review, so the box itself gets a small door.
               if (due > 0)
                 PositionedDirectional(
@@ -1095,6 +1093,41 @@ class _Bar extends StatelessWidget {
   }
 }
 
+/// «شروع مرور»: the card's main action, so it is the orange one.
+class _StartButton extends StatelessWidget {
+  const _StartButton({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Container(
+        key: const ValueKey('box-start'),
+        height: 42,
+        padding: const EdgeInsetsDirectional.fromSTEB(18, 0, 7, 0),
+        decoration: BoxDecoration(
+          color: AppColors.primary,
+          borderRadius: BorderRadius.circular(100),
+          boxShadow: const [BoxShadow(color: Color(0xFFC43815), offset: Offset(0, 4))],
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          NText(text, size: 14.5, weight: 1000, color: Colors.white, maxLines: 1),
+          const SizedBox(width: 10),
+          Container(
+            width: 28,
+            height: 28,
+            decoration: const BoxDecoration(color: Color(0x33FFFFFF), shape: BoxShape.circle),
+            // Play points right (▶), as on every player.
+            child: const Directionality(textDirection: TextDirection.ltr, child: Icon(Icons.play_arrow_rounded, size: 18, color: Colors.white)),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
 class _Streak extends StatelessWidget {
   const _Streak({required this.days});
 
@@ -1102,18 +1135,15 @@ class _Streak extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: Container(
-        height: 24,
-        padding: const EdgeInsets.symmetric(horizontal: 9),
-        decoration: BoxDecoration(color: const Color(0xFFFFE6DC), borderRadius: BorderRadius.circular(99)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(SolarIconsBold.fire, size: 13, color: Color(0xFFE2552B)),
-          const SizedBox(width: 4),
-          NText('${faNum(days)} روز پشت سر هم', size: 11, weight: 900, color: const Color(0xFFE2552B), maxLines: 1),
-        ]),
-      ),
+    return Container(
+      height: 26,
+      padding: const EdgeInsets.symmetric(horizontal: 9),
+      decoration: BoxDecoration(color: const Color(0xFFFFE6DC), borderRadius: BorderRadius.circular(99)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        const Icon(SolarIconsBold.fire, size: 13, color: Color(0xFFE2552B)),
+        const SizedBox(width: 4),
+        NText('${faNum(days)} روز پشت سر هم', size: 11, weight: 900, color: const Color(0xFFE2552B), maxLines: 1),
+      ]),
     );
   }
 }

@@ -128,6 +128,10 @@ class VoiceRecorderController extends ChangeNotifier {
   List<double> get liveLevels => List.unmodifiable(_levels);
   bool get isActive => stage == VoiceStage.recording || stage == VoiceStage.locked;
 
+  /// Asks for the microphone when it is not allowed yet (the system may
+  /// show a dialog); true once it is allowed.
+  Future<bool> ensurePermission() => (_capture ??= _captureFactory()).hasPermission();
+
   /// Starts recording; false when the microphone is not allowed.
   Future<bool> start() async {
     if (stage != VoiceStage.idle) return false;

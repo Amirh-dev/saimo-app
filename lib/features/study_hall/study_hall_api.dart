@@ -377,6 +377,12 @@ query HallWardrobe {
 ''';
 
   static const _wardrobeKey = 'hall_wardrobe';
+
+  /// Marks a copy saved as the server sent it. Copies without it were saved
+  /// after parsing, so a build that did not know a slot (skins before
+  /// 1.0.53) dropped those items, under the server's own version; such a
+  /// copy is not trusted.
+  static const _wardrobeFormat = 2;
   static bool _wardrobeTried = false;
 
   /// Puts the server's wardrobe in use: the copy kept from last time at once,
@@ -391,15 +397,25 @@ query HallWardrobe {
       final kept = prefs.getString(_wardrobeKey);
       if (kept != null && hallCatalog.version == 'bundled') {
         final j = jsonDecode(kept) as Map<String, dynamic>;
-        hallCatalog = HallCatalog.parse(j['version'] as String, j['items'] as List);
+        if (j['format'] == _wardrobeFormat) {
+          hallCatalog = HallCatalog.parse(j['version'] as String, j['items'] as List);
+        } else {
+          await prefs.remove(_wardrobeKey);
+        }
       }
     } catch (_) {}
     try {
       final w = (await _request(query: _wardrobe))['hallWardrobe'] as Map<String, dynamic>;
-      final fresh = HallCatalog.parse(w['version'] as String, w['items'] as List);
+      final items = w['items'] as List;
+      final fresh = HallCatalog.parse(w['version'] as String, items);
       if (fresh.version == hallCatalog.version) return;
       hallCatalog = fresh;
-      await prefs?.setString(_wardrobeKey, jsonEncode({'version': fresh.version, 'items': fresh.toJson()}));
+      // The server's items as they came: a later build may know slots this
+      // one skips.
+      await prefs?.setString(
+        _wardrobeKey,
+        jsonEncode({'format': _wardrobeFormat, 'version': fresh.version, 'items': items}),
+      );
     } catch (_) {}
   }
 

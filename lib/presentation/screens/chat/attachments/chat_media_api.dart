@@ -8,6 +8,7 @@ import 'package:simo_learn/data/graphql/graphql_endpoints.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 
 import '../chat_models.dart';
+import 'chat_upload_transport.dart';
 
 /// Limits the server enforces; checked here first so the user hears at once.
 const int chatAttachmentMaxBytes = 15 * 1024 * 1024;
@@ -32,6 +33,7 @@ class ChatUpload {
   final _progress = StreamController<double>.broadcast();
   final _done = Completer<String>();
   bool _cancelled = false;
+  void Function()? _abort;
 
   Stream<double> get progress => _progress.stream;
   Future<String> get done => _done.future;
@@ -40,6 +42,7 @@ class ChatUpload {
   void cancel() {
     if (_cancelled || _done.isCompleted) return;
     _cancelled = true;
+    _abort?.call();
     _client.close();
     _done.completeError(const ChatUploadException('لغو شد'));
     _progress.close();
@@ -51,10 +54,12 @@ class ChatUpload {
 /// fields.
 class ChatMediaApi {
   ChatMediaApi(this._graphql, {http.Client Function()? clientFactory})
-      : _clientFactory = clientFactory ?? http.Client.new;
+      : _clientFactory = clientFactory ?? uploadClient,
+        _browser = browserUploads && clientFactory == null;
 
   final GraphQLRepository _graphql;
   final http.Client Function() _clientFactory;
+  final bool _browser;
 
   static Uri _endpoint(String path) => Uri.parse(GraphQLEndpoints.http).replace(path: path, query: null);
 
@@ -104,33 +109,34 @@ class ChatMediaApi {
         if (duration != null) form.fields['durationMs'] = '${duration.inMilliseconds}';
         if (waveform.isNotEmpty) form.fields['waveform'] = waveform.join(',');
 
-        // Re-send the encoded form in small pieces so progress moves.
         // finalize() first: it creates the multipart boundary and puts it in
         // the content-type header; without it the server cannot read the file.
-        final total = form.contentLength;
-        final body = form.finalize();
-        final request = http.StreamedRequest('POST', form.url)
-          ..headers.addAll(form.headers)
-          ..headers['Authorization'] = 'Bearer $token'
-          ..contentLength = total;
-        var sent = 0;
-        unawaited(() async {
-          await for (final chunk in body) {
-            for (var i = 0; i < chunk.length; i += 64 * 1024) {
-              if (upload.isCancelled) return;
-              final piece = chunk.sublist(i, math.min(i + 64 * 1024, chunk.length));
-              request.sink.add(piece);
-              sent += piece.length;
-              if (!upload._progress.isClosed) upload._progress.add(sent / total);
-              await Future<void>.delayed(Duration.zero);
-            }
-          }
-          await request.sink.close();
-        }());
+        final body = await form.finalize().toBytes();
+        final headers = {...form.headers, 'Authorization': 'Bearer $token'};
+        void sentSoFar(int sent) {
+          if (upload.isCancelled || upload._progress.isClosed || body.isEmpty) return;
+          // The last part waits for the server's answer that it kept the file.
+          upload._progress.add(math.min(.95, sent / body.length));
+        }
 
-        final response = await http.Response.fromStream(
-          await client.send(request).timeout(const Duration(minutes: 3)),
-        );
+        // Progress counts the bytes the connection has taken, not the ones
+        // handed to it: otherwise the ring is full long before the file is.
+        final http.Response response;
+        if (_browser) {
+          response = await browserUpload(
+            url: form.url,
+            headers: headers,
+            body: body,
+            onSent: sentSoFar,
+            onAbortable: (abort) => upload._abort = abort,
+          ).timeout(const Duration(minutes: 10));
+        } else {
+          final request = _PulledUpload(form.url, body, sentSoFar)..headers.addAll(headers);
+          response = await http.Response.fromStream(
+            await client.send(request).timeout(const Duration(minutes: 10)),
+          );
+        }
+        if (upload.isCancelled) return;
         if (response.statusCode == 401 && attempt == 0) continue;
         final id = _uploadedID(response);
         if (!upload._done.isCompleted) upload._done.complete(id);
@@ -168,6 +174,28 @@ class ChatMediaApi {
       403 => 'تو این گفتگو نمی‌تونی فایل بفرستی.',
       _ => 'فرستادن فایل ناموفق بود. دوباره امتحان کن.',
     });
+  }
+
+  /// One page of a chat's messages, newest first, each with its attachment:
+  /// one request, so a message never shows without its photo or voice.
+  Future<List<ChatMessage>> messages({
+    required String chatID,
+    int limit = 30,
+    int offset = 0,
+  }) async {
+    final data = await _graphql.rawRequest(
+      query: '''
+query ChatMessages(\$chatID: UUID!, \$limit: Int, \$offset: Int) {
+  getChatMessages(chatID: \$chatID, limit: \$limit, offset: \$offset) { $_messageFields }
+}''',
+      variables: {'chatID': chatID, 'limit': limit, 'offset': offset},
+    );
+    final list = data['getChatMessages'];
+    return [
+      if (list is List)
+        for (final raw in list)
+          if (raw is Map) ChatMessage.fromJson(raw.cast<String, dynamic>()),
+    ];
   }
 
   /// The attachments of one page of messages, by message ID.
@@ -261,4 +289,32 @@ query SearchChat(\$chatID: UUID!, \$query: String!) {
   static const String _messageFields =
       'id content type chatID senderID replyToID isDeleted deletedAt createdAt updatedAt '
       'replyTo { id content senderID createdAt } sender { id } $chatAttachmentFields';
+}
+
+/// A request body handed over in pieces only as fast as the connection takes
+/// them, so [onSent] follows the bytes that have really left.
+class _PulledUpload extends http.BaseRequest {
+  _PulledUpload(Uri url, this._body, this._onSent) : super('POST', url) {
+    contentLength = _body.length;
+  }
+
+  static const int _piece = 32 * 1024;
+
+  final Uint8List _body;
+  final void Function(int sent) _onSent;
+
+  @override
+  http.ByteStream finalize() {
+    super.finalize();
+    return http.ByteStream(_pieces());
+  }
+
+  Stream<List<int>> _pieces() async* {
+    for (var from = 0; from < _body.length; from += _piece) {
+      final to = math.min(from + _piece, _body.length);
+      // Resumes once the reader wants more, so the piece before has gone.
+      yield Uint8List.sublistView(_body, from, to);
+      _onSent(to);
+    }
+  }
 }

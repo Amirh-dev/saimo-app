@@ -108,7 +108,8 @@ class OwnCard {
   OwnCard withAsk(String question) {
     final q = question.trim();
     if (!canReword) return this;
-    return OwnCard(id: id, format: format, kind: kind, param: param, front: q.isEmpty ? front : q, back: back, cloze: cloze, masks: masks, image: image, ask: q);
+    return OwnCard(
+        id: id, format: format, kind: kind, param: param, front: q.isEmpty ? front : q, back: back, cloze: cloze, masks: masks, image: image, ask: q);
   }
 
   Map<String, dynamic> toJson() => {
@@ -269,6 +270,7 @@ class OwnNote {
     this.blockCount = 0,
     this.cardCount = 0,
     this.updatedAt = '',
+    this.nodeId,
     List<OwnBlock>? blocks,
   }) : blocks = blocks ?? [];
 
@@ -285,12 +287,19 @@ class OwnNote {
   int cardCount;
   List<OwnBlock> blocks;
 
+  /// Where the student filed it in the curriculum tree; null = not filed.
+  String? nodeId;
+
   /// The cover to draw: the uploaded picture's address, or the preset key.
   String? get coverForView => coverUrl ?? (cover.isEmpty ? null : cover);
 
   int get cards => blocks.fold(0, (n, b) => n + b.cards.length);
 
   static const fields = 'id title subject cover coverURL blockCount cardCount updatedAt';
+
+  /// With the tree place (servers since binders, Dec 2026).
+  /// With the tree place (servers since binders, Dec 2026).
+  static const fieldsV2 = '$fields nodeID';
 
   factory OwnNote.fromJson(Map<String, dynamic> j) {
     final raw = j['blocksJSON'] as String? ?? '';
@@ -312,6 +321,7 @@ class OwnNote {
       blockCount: (j['blockCount'] as num? ?? 0).toInt(),
       cardCount: (j['cardCount'] as num? ?? 0).toInt(),
       updatedAt: j['updatedAt'] as String? ?? '',
+      nodeId: switch (j['nodeID']) { final String s when s.isNotEmpty => s, _ => null },
       blocks: blocks,
     );
   }
@@ -328,6 +338,7 @@ class OwnNote {
         'blockCount': blocks.length,
         'cardCount': cards,
         'updatedAt': updatedAt,
+        'nodeID': nodeId,
         'blocksJSON': blocksJson(),
       };
 }
@@ -406,7 +417,14 @@ class OwnNotesRepository {
   }
 
   Future<List<OwnNote>> list() async {
-    final data = await _q('query OwnNotes { ownNotes { ${OwnNote.fields} } }');
+    Map<String, dynamic> data;
+    try {
+      data = await _q('query OwnNotes { ownNotes { ${OwnNote.fieldsV2} } }');
+    } on Object catch (e) {
+      if (!_oldField(e)) rethrow;
+      // A server from before binders (Dec 2026).
+      data = await _q('query OwnNotes { ownNotes { ${OwnNote.fields} } }');
+    }
     _cache.put(_listKey, data);
     return [
       for (final n in (data['ownNotes'] as List? ?? const []))
@@ -415,7 +433,13 @@ class OwnNotesRepository {
   }
 
   Future<OwnNote> open(String id) async {
-    final data = await _q(r'query OwnNote($id: ID!) { ownNote(id: $id) { ' + OwnNote.fields + r' blocksJSON } }', {'id': id});
+    Map<String, dynamic> data;
+    try {
+      data = await _q(r'query OwnNote($id: ID!) { ownNote(id: $id) { ' + OwnNote.fieldsV2 + r' blocksJSON } }', {'id': id});
+    } on Object catch (e) {
+      if (!_oldField(e)) rethrow;
+      data = await _q(r'query OwnNote($id: ID!) { ownNote(id: $id) { ' + OwnNote.fields + r' blocksJSON } }', {'id': id});
+    }
     final note = OwnNote.fromJson(data['ownNote'] as Map<String, dynamic>);
     _keep(note);
     return note;
@@ -431,18 +455,32 @@ class OwnNotesRepository {
     };
   }
 
-  Future<OwnNote> create({required String title, String subject = '', String cover = '', List<OwnBlock> blocks = const []}) async {
-    final data = await _q(
-      r'mutation CreateOwnNote($title: String!, $subject: String, $cover: String, $blocks: String) { createOwnNote(title: $title, subject: $subject, cover: $cover, blocksJSON: $blocks) { ' +
-          OwnNote.fields +
-          r' blocksJSON } }',
-      {
-        'title': title,
-        'subject': subject,
-        'cover': cover,
-        'blocks': jsonEncode([for (final b in blocks) b.toJson()])
-      },
-    );
+  /// Starts a note; [nodeId] files it in the curriculum tree (servers since
+  /// binders; an older one makes it unfiled).
+  Future<OwnNote> create({required String title, String subject = '', String cover = '', List<OwnBlock> blocks = const [], String? nodeId}) async {
+    final vars = {
+      'title': title,
+      'subject': subject,
+      'cover': cover,
+      'blocks': jsonEncode([for (final b in blocks) b.toJson()])
+    };
+    Map<String, dynamic> data;
+    try {
+      data = await _q(
+        r'mutation CreateOwnNote($title: String!, $subject: String, $cover: String, $blocks: String, $node: ID) { createOwnNote(title: $title, subject: $subject, cover: $cover, blocksJSON: $blocks, nodeID: $node) { ' +
+            OwnNote.fieldsV2 +
+            r' blocksJSON } }',
+        {...vars, 'node': nodeId},
+      );
+    } on Object catch (e) {
+      if (!_oldField(e)) rethrow;
+      data = await _q(
+        r'mutation CreateOwnNote($title: String!, $subject: String, $cover: String, $blocks: String) { createOwnNote(title: $title, subject: $subject, cover: $cover, blocksJSON: $blocks) { ' +
+            OwnNote.fields +
+            r' blocksJSON } }',
+        vars,
+      );
+    }
     final note = OwnNote.fromJson(data['createOwnNote'] as Map<String, dynamic>);
     _keep(note);
     _cache.stale(_listKey);
@@ -451,6 +489,31 @@ class OwnNotesRepository {
 
   /// The server doesn't know an argument yet (an older deploy).
   static bool _unknownArg(Object e) => e.toString().contains('Unknown argument');
+
+  /// The server doesn't know a field or argument yet (an older deploy).
+  static bool _oldField(Object e) => _unknownArg(e) || e.toString().contains('Cannot query field');
+
+  /// Files note [id] under tree node [nodeId] (null: out of the tree);
+  /// [subject] becomes its subject label. Throws [OwnNoteException] when the
+  /// server is older than binders.
+  Future<void> setNode(String id, String? nodeId, {String? subject}) async {
+    try {
+      await _q(
+        r'mutation SetOwnNoteNode($id: ID!, $node: ID, $subject: String) { setOwnNoteNode(id: $id, nodeID: $node, subject: $subject) { id } }',
+        {'id': id, 'node': nodeId, 'subject': subject},
+      );
+    } on Object catch (e) {
+      if (_oldField(e)) throw const OwnNoteException('old server');
+      rethrow;
+    }
+    final kept = cached(id);
+    if (kept != null) {
+      kept.nodeId = nodeId;
+      if (subject != null) kept.subject = subject;
+      _cache.put('own:$id', kept.toJson());
+    }
+    _cache.stale(_listKey);
+  }
 
   static String _sentState(OwnNote note) => jsonEncode([note.title, note.blocksJson()]);
 

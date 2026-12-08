@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:simo_learn/data/graphql/graphql_repository.dart' show GraphQLRawException;
 import 'package:simo_learn/features/premium/premium_repository.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar_store.dart';
@@ -130,6 +132,7 @@ void main() {
     final store = HallAvatarStore.instance..reset();
     final mine = HallAvatar.fallback.copyWith(mochi: const HallMochi().wear(HallSlot.skin, 'wizard'));
     await store.save(mine);
+    await store.markSent(); // Worn while premium lasted.
     await store.syncWith(HallAvatar.fallback.copyWith(mochi: const HallMochi()), (_) async {});
     expect(store.avatar.look.skin, 'none');
 
@@ -137,10 +140,70 @@ void main() {
     await store.syncWith(HallAvatar.fallback.copyWith(mochi: const HallMochi().wear(HallSlot.skin, 'wizard')), (_) async {});
     expect(store.avatar.look.skin, 'wizard');
 
-    // A free look that differs is the phone's own business, not the server's.
-    await store.save(HallAvatar.fallback.copyWith(mochi: const HallMochi(hair: 'quiff')));
-    await store.syncWith(HallAvatar.fallback.copyWith(mochi: const HallMochi()), (_) async {});
-    expect(store.avatar.look.hair, 'quiff');
     store.reset();
+  });
+
+  group('one character on every phone', () {
+    final server = HallAvatar.fallback.copyWith(mochi: const HallMochi(hair: 'curly', color: 3));
+    final mine = HallAvatar.fallback.copyWith(mochi: const HallMochi(hair: 'bun', color: 5));
+
+    test('a copy kept on this phone gives way to the server, which another phone changed', () async {
+      // Saved by a build before the unsent mark existed.
+      SharedPreferences.setMockInitialValues({'hall_avatar_v1': jsonEncode(mine.toJson())});
+      final store = HallAvatarStore.instance..reset();
+      var uploads = 0;
+      await store.syncWith(server, (_) async => uploads++);
+      expect(store.avatar.look.hair, 'curly');
+      expect(uploads, 0);
+      store.reset();
+    });
+
+    test('a change not yet sent goes up instead of being overwritten', () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = HallAvatarStore.instance..reset();
+      await store.save(mine);
+      final sent = <HallAvatar>[];
+      await store.syncWith(server, (a) async => sent.add(a));
+      expect(sent.single.look.hair, 'bun');
+      expect(store.avatar.look.hair, 'bun');
+      expect(store.hasUnsent, isFalse);
+      store.reset();
+    });
+
+    test('offline, the unsent change waits; refused, the server wins', () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = HallAvatarStore.instance..reset();
+      await store.save(mine);
+      await store.syncWith(server, (_) async => throw const SocketException('offline'));
+      expect(store.avatar.look.hair, 'bun');
+      expect(store.hasUnsent, isTrue);
+      await store.syncWith(server, (_) async => throw const GraphQLRawException('locked'));
+      expect(store.avatar.look.hair, 'curly');
+      expect(store.hasUnsent, isFalse);
+      store.reset();
+    });
+
+    test('the home asks the server once; signing out forgets the character', () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = HallAvatarStore.instance..reset();
+      var asked = 0;
+      Future<HallAvatar?> fetch() async {
+        asked++;
+        return server;
+      }
+
+      await store.syncOnce(fetch, (_) async {});
+      await store.syncOnce(fetch, (_) async {});
+      expect(asked, 1);
+      expect(store.avatar.look.hair, 'curly');
+      expect(store.isCustom, isTrue);
+
+      await store.signedOut();
+      expect(store.isCustom, isFalse);
+      expect((await SharedPreferences.getInstance()).getString('hall_avatar_v1'), isNull);
+      await store.syncOnce(fetch, (_) async {});
+      expect(asked, 2);
+      store.reset();
+    });
   });
 }

@@ -406,9 +406,21 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
 
   void _handleInboxEvent(InboxEvent event) {
     if (event is! NewMessageInboxEvent) return;
-    // The header's unread count and «پیام‌ها».
-    unawaited(MessagesStore.instance.refresh(force: true));
     final message = event.message;
+    // The header's unread count and «پیام‌ها»: updated here from the event;
+    // the whole list is fetched only for a chat it does not have yet.
+    final tracker = ActiveChatTracker.instance;
+    final me = tracker.currentUserID;
+    final applied = me != null &&
+        MessagesStore.instance.applyNewMessage(
+          chatID: message.chatID,
+          senderID: message.senderID,
+          text: message.content,
+          at: DateTime.tryParse(message.createdAt)?.toLocal() ?? DateTime.now(),
+          fromMe: message.senderID == me,
+          viewing: tracker.openConversationUserID == message.senderID,
+        );
+    if (!applied) unawaited(MessagesStore.instance.refresh(force: true));
     if (message.content.trim().isEmpty) return;
     if (!ActiveChatTracker.instance.shouldNotifyForMessageFrom(
       message.senderID,

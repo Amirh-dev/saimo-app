@@ -245,19 +245,6 @@ ChatRoomEventResult applyInboxEventToRoom({
   );
 }
 
-ChatRoomInitialLoadResult applyInitialMessagesToRoom({
-  required List<ChatMessage> messages,
-  required Iterable<ChatMessage> fetchedMessages,
-  required int pageSize,
-}) {
-  final fetched = fetchedMessages.toList();
-  return ChatRoomInitialLoadResult(
-    messages: upsertMessages(messages, fetched),
-    offset: fetched.length,
-    hasMore: fetched.length == pageSize,
-  );
-}
-
 ChatMessage _mergeMessageForUpsert(
   ChatMessage? existing,
   ChatMessage incoming,
@@ -381,14 +368,3 @@ class ChatRoomEventResult {
   final Map<String, UserActivity> activityByUserID;
 }
 
-class ChatRoomInitialLoadResult {
-  const ChatRoomInitialLoadResult({
-    required this.messages,
-    required this.offset,
-    required this.hasMore,
-  });
-
-  final List<ChatMessage> messages;
-  final int offset;
-  final bool hasMore;
-}

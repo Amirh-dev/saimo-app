@@ -185,11 +185,12 @@ extension AnalyticsEvents on AppAnalytics {
   // --------------------------------------------------------------- premium
 
   /// The premium page opened. [source]: `profile`, `dashboard`, `wardrobe`,
-  /// `report`, `push`; [active] whether the student already has premium.
+  /// `report`, `push`, `cards`; [active] whether the student already has premium.
   void premiumViewed({required String source, required bool active}) =>
       log('premium_viewed', {'source': source, 'active': active});
 
-  /// A premium-only feature showed its lock: `skin` or `report`.
+  /// A premium-only feature showed its lock: `skin`, `report` or `cards`
+  /// (the free flashcards of a kind are used up).
   void premiumGateShown(String feature) =>
       log('premium_gate', {'feature': feature});
 

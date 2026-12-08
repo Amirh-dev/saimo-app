@@ -358,9 +358,6 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
   /// False while the student only looks at the desk, before picking a task.
   bool get _hasTask => _task['id'] is String;
 
-  /// Free study the student gave a length at the desk: it counts down.
-  bool get _timedFree => _free && TimedFreeStudy.instance.contains(_task['id']);
-
   /// Free study from the empty desk: only a length (at most 120 minutes);
   /// what it was is asked at the end. Then the timer starts.
   Future<void> _startFree() async {
@@ -372,8 +369,6 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
     Map<String, dynamic>? created;
     try {
       created = await api.create(minutes: minutes);
-      // A free session that ends at the chosen time instead of growing.
-      await TimedFreeStudy.instance.add(created['id'] as String);
     } catch (error) {
       debugPrint('Desk free study failed: $error');
     } finally {
@@ -392,7 +387,8 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
     await _toggle();
   }
 
-  /// A free study session still going: it has no plan, it ends when you say.
+  /// A free study session still going: it counts down to the length set,
+  /// and «تموم کردم» ends it early.
   bool get _free => isFreeStudyTask(_task) && !_timer.isCompleted;
 
   /// Ends a free study session; the app then asks what it was.
@@ -510,8 +506,13 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
       if (!_timer.isRunning && !_timer.isCompleted) await _toggle();
       return;
     }
-    await _saveAvatar(_avatar.copyWith(mochi: res.look));
-    if (mounted) showReToast(context, 'ظاهرت ذخیره شد.', ReToastType.success);
+    final saved = await _saveAvatar(_avatar.copyWith(mochi: res.look));
+    if (!mounted) return;
+    if (saved) {
+      showReToast(context, 'ظاهرت ذخیره شد.', ReToastType.success);
+    } else {
+      showReToast(context, 'این ظاهر ذخیره نشد. دوباره امتحان کن.', ReToastType.failed);
+    }
   }
 
   /// An item unlocks while you study: a card on the desk, once per step.
@@ -548,13 +549,23 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
     if (wear == true && mounted) await _saveAvatar(_avatar.copyWith(mochi: _avatar.look.wear(top.slot, top.item.id)));
   }
 
-  Future<void> _saveAvatar(HallAvatar next) async {
+  /// Saves the look here and on the server; false when the server refused
+  /// it (then its own character comes back).
+  Future<bool> _saveAvatar(HallAvatar next) async {
+    final before = _avatar;
     await _store.save(next);
+    final repo = _hallRepo;
+    if (repo == null) return true;
     try {
-      await _hallRepo?.saveAvatar(next);
+      await repo.saveAvatar(next);
+      await _store.markSent();
+    } on GraphQLRawException {
+      await _store.syncWith(_hall?.myAvatar ?? before, (_) async => throw const GraphQLRawException('refused'));
+      return false;
     } catch (_) {
-      // Kept on the phone; sent up again next time the hall loads.
+      // Offline: kept on the phone, marked unsent, sent with the next sync.
     }
+    return true;
   }
 
   Future<void> _openBuilding() async {
@@ -1035,10 +1046,9 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
     } else {
       big = _clock(_timer.elapsedSeconds);
       // The bar is the task's own time; the سالن goes on the line under it.
-      final open = _free && !_timedFree;
-      progress = open ? 0 : _timer.progress;
+      progress = _timer.progress;
       final planned = _timer.totalSeconds ~/ 60;
-      lineStart = ReText(open ? 'هر وقت خواستی تمومش کن' : (planned > 0 ? 'از $planned دقیقه' : ''),
+      lineStart = ReText(planned > 0 ? 'از $planned دقیقه' : '',
           key: const ValueKey('desk-planned'), fontSize: 11.5, fontWeight: 800, color: muted);
       if (hall != null) {
         final today = _today, f = hall.floorFor(today), floor = hall.floors[f];
@@ -1129,7 +1139,7 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
               child: ReText('این تسک تموم شد', key: ValueKey('desk-stage'), fontSize: 12.5, fontWeight: 900, color: AppColors.success),
             ),
           const SizedBox(height: 6),
-          if (!_free || _timedFree || breakLeft != null) ClipRRect(
+          ClipRRect(
             borderRadius: BorderRadius.circular(100),
             child: TweenAnimationBuilder<double>(
               tween: Tween(end: progress),

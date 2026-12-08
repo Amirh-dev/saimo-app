@@ -380,6 +380,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
               selected: _m.of(slot) == i.id,
               hours: i.hours * 3600 > _total && !_needsPremium(i) ? i.hours : null,
               premium: _needsPremium(i),
+              legend: i.premium && i.hours > 0,
               progress: i.hours == 0 ? 1 : (_total / (i.hours * 3600)).clamp(0, 1).toDouble(),
               onTap: () => _wear(slot, i),
             ),
@@ -593,7 +594,15 @@ class _Bar extends StatelessWidget {
 
 class _Tile extends StatelessWidget {
   const _Tile(
-      {super.key, required this.svg, required this.name, required this.selected, required this.onTap, this.hours, this.progress = 1, this.premium = false});
+      {super.key,
+      required this.svg,
+      required this.name,
+      required this.selected,
+      required this.onTap,
+      this.hours,
+      this.progress = 1,
+      this.premium = false,
+      this.legend = false});
 
   final String svg;
   final String name;
@@ -606,6 +615,9 @@ class _Tile extends StatelessWidget {
 
   /// Needs اشتراک ویژه: a gold «ویژه» badge (tried on, not dimmed).
   final bool premium;
+
+  /// A legendary skin: its name sits on a gold plate.
+  final bool legend;
 
   @override
   Widget build(BuildContext context) {
@@ -624,8 +636,9 @@ class _Tile extends StatelessWidget {
               children: [
                 const SizedBox(height: 6),
                 Expanded(child: Opacity(opacity: locked ? .55 : 1, child: SvgPicture.string(svg))),
-                ReText(name, fontSize: 11.5, fontWeight: 900, color: locked ? const Color(0xFF8A8A92) : AppColors.black1, maxLines: 1),
-                SizedBox(height: locked ? 16 : 10),
+                const SizedBox(height: 4),
+                _NamePlate(name, dim: locked, legend: legend, selected: selected),
+                SizedBox(height: locked ? 15 : 8),
               ],
             ),
             if (premium)
@@ -665,3 +678,50 @@ class _Tile extends StatelessWidget {
   }
 }
 
+/// The name under a tile: a small white plate; a pair's «۱»/«۲» sits in its
+/// own round badge instead of trailing the name. Legendary ones get gold.
+class _NamePlate extends StatelessWidget {
+  const _NamePlate(this.name, {this.dim = false, this.legend = false, this.selected = false});
+  final String name;
+  final bool dim;
+  final bool legend;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final m = RegExp(r'^(.+?)\s+([۱۲])$').firstMatch(name);
+    final title = m?.group(1) ?? name;
+    final ink = legend ? const Color(0xFF5A3A0A) : (dim ? const Color(0xFF8A8A92) : AppColors.black1);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: Container(
+        height: 24,
+        padding: EdgeInsetsDirectional.only(start: 8, end: m == null ? 8 : 3),
+        decoration: BoxDecoration(
+          color: legend ? null : Colors.white,
+          gradient: legend ? const LinearGradient(colors: [Color(0xFFF0C040), Color(0xFFFFE58A)]) : null,
+          borderRadius: BorderRadius.circular(100),
+          boxShadow: [BoxShadow(color: selected ? const Color(0x22F04E23) : const Color(0x12000000), blurRadius: 6, offset: const Offset(0, 2))],
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: ReText(title, fontSize: 11.5, fontWeight: 1000, color: ink, maxLines: 1),
+            ),
+          ),
+          if (m != null) ...[
+            const SizedBox(width: 4),
+            Container(
+              width: 18,
+              height: 18,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: dim ? const Color(0xFFE6E6EA) : (selected ? AppColors.primary : AppColors.black1), shape: BoxShape.circle),
+              child: ReText(m.group(2)!, fontSize: 10.5, fontWeight: 1000, color: Colors.white, lineHeight: 1.2),
+            ),
+          ],
+        ]),
+      ),
+    );
+  }
+}

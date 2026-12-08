@@ -29,9 +29,18 @@ class ActiveChatTracker {
   final Map<String, String> _displayNames = <String, String>{};
 
   String? get currentUserID => _currentUserID;
+
+  /// The other user of the conversation on screen, if any.
+  String? get openConversationUserID => appInForeground ? _openConversationUserID : null;
   set currentUserID(String? value) {
     if (value == null || value.isEmpty) return;
     _currentUserID = value;
+  }
+
+  /// Signed out: the next account sets its own id.
+  void signedOut() {
+    _currentUserID = null;
+    _openConversationUserID = null;
   }
 
   /// Marks a conversation (identified by the other user's id) as open.

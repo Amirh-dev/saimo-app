@@ -518,7 +518,7 @@ class _NoteResultScreenState extends State<NoteResultScreen> {
                 Icon(SolarIconsOutline.lightbulb, color: Color(0xFF8A5A00)),
                 SizedBox(width: 10),
                 Expanded(child: NText('یادآوری کوتاه پیش‌نیازها رو بخون', size: 14, weight: 800, color: Color(0xFF8A5A00))),
-                Icon(Icons.chevron_left_rounded, color: Color(0xFF8A5A00)),
+                Icon(Icons.chevron_right_rounded, color: Color(0xFF8A5A00)),
               ]),
             ),
           ],

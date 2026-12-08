@@ -6,12 +6,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:simo_learn/features/notes/card_limits.dart';
 import 'package:simo_learn/features/notes/notes_cache.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/features/notes/own_card_formats.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
 import 'package:simo_learn/features/notes/own_quiz.dart';
 import 'package:simo_learn/presentation/screens/goals/goal_widgets.dart' show Pressable;
+import 'package:simo_learn/presentation/screens/notes/card_limit_sheet.dart';
+import 'package:simo_learn/presentation/screens/notes/free_card_sheet.dart' show FreeCardKind;
 import 'package:simo_learn/presentation/screens/notes/notes_tab.dart' show openReview;
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/own/formula_sheet.dart';
@@ -108,6 +111,12 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
   Map<String, OwnCardState>? _states;
   int _filter = 0;
 
+  /// Self-made cards allowed without premium, by kind (empty: no limits),
+  /// and the note's cards the server had at the last save, which those
+  /// counts include (null until the first answer).
+  Map<String, FreeCardLimit> _limits = const {};
+  Set<String>? _savedCards;
+
   /// «خودت رو بسنج»: the covered parts while it's on (null when off), and
   /// where each one is.
   List<QuizItem>? _quiz;
@@ -128,6 +137,78 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
       _load();
     }
     _loadHint();
+    _loadLimits();
+  }
+
+  // ---------------------------------------------------------------- card limits
+
+  Set<String> _cardIds() => {for (final b in _note?.blocks ?? const <OwnBlock>[]) ...b.cards.map((c) => c.id)};
+
+  Future<void> _loadLimits() async {
+    try {
+      final limits = await NotesStore.instance.repository?.freeCardLimits();
+      if (!mounted || limits == null) return;
+      _limits = limits;
+      _savedCards ??= _cardIds();
+    } catch (_) {
+      // The server checks anyway.
+    }
+  }
+
+  /// The limits with the note's cards not saved yet counted as made.
+  Map<String, FreeCardLimit> _limitsNow() {
+    final saved = _savedCards ?? _cardIds();
+    final pending = <String, int>{};
+    for (final b in _note?.blocks ?? const <OwnBlock>[]) {
+      for (final c in b.cards) {
+        if (!saved.contains(c.id)) pending[c.kind.name] = (pending[c.kind.name] ?? 0) + 1;
+      }
+    }
+    return {for (final e in _limits.entries) e.key: e.value.plus(pending[e.key] ?? 0)};
+  }
+
+  /// Whether [cards] (some may be in the note already) fit what the student
+  /// may still make; if not the lock shows and nothing should be added.
+  bool _roomFor(Iterable<OwnCard> cards) {
+    if (_limits.isEmpty) return true;
+    final have = _cardIds();
+    final wanted = <String, int>{};
+    for (final c in cards) {
+      if (!have.contains(c.id)) wanted[c.kind.name] = (wanted[c.kind.name] ?? 0) + 1;
+    }
+    final now = _limitsNow();
+    for (final k in FreeCardKind.values) {
+      final n = wanted[k.serverKind] ?? 0;
+      final left = now[k.serverKind]?.left;
+      if (n > 0 && left != null && n > left) {
+        showCardLimitSheet(context, kind: k, limits: now, wanted: n, together: false);
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// The server refused the save over the limit (this phone's count was
+  /// behind): the cards added since the last save come out, the rest saves.
+  Future<void> _overLimit() async {
+    final saved = _savedCards ?? const <String>{};
+    FreeCardKind? kind;
+    var taken = 0;
+    setState(() {
+      for (final b in _blocks) {
+        for (final c in b.cards.where((c) => !saved.contains(c.id))) {
+          kind ??= FreeCardKind.values.where((k) => k.serverKind == c.kind.name).firstOrNull;
+          taken++;
+        }
+        b.cards = [for (final c in b.cards) if (saved.contains(c.id)) c];
+      }
+    });
+    await _loadLimits();
+    if (!mounted) return;
+    _changed();
+    if (taken > 0) {
+      await showCardLimitSheet(context, kind: kind ?? FreeCardKind.question, limits: _limitsNow(), wanted: taken, together: false);
+    }
   }
 
   Future<void> _loadHint() async {
@@ -247,13 +328,23 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     final title = _title.text.trim();
     if (title.isNotEmpty) note.title = title;
     final resets = _resets.toList();
+    final sentCards = _cardIds();
     try {
       await repo.save(note, reset: resets);
       _resets.removeAll(resets);
+      // New cards went in: the server's counts moved.
+      final before = _savedCards;
+      _savedCards = sentCards;
+      if (before != null && sentCards.difference(before).isNotEmpty) unawaited(_loadLimits());
       _retries = 0;
       NotesStore.instance.reportResult(null);
       if (mounted && !_saveAgain && !(_saveTimer?.isActive ?? false)) setState(() => _save = _Save.saved);
     } catch (error) {
+      if (isFreeCardLimitError(error) && mounted) {
+        _saving = false;
+        await _overLimit();
+        return;
+      }
       NotesStore.instance.reportResult(error);
       if (mounted) {
         setState(() => _save = _Save.failed);
@@ -541,6 +632,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
   }
 
   void _setCards(OwnBlock b, CardFormat f, List<OwnCard> cards, {bool replace = true}) {
+    if (!_roomFor(cards)) return;
     setState(() {
       b.cards = [...b.cards.where((c) => c.format != f.key), ...cards];
       if (!replace) b.cards = {for (final c in b.cards) c.id: c}.values.toList();
@@ -774,13 +866,19 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     _leaveQuiz();
     if (picked.isEmpty) return;
     var made = 0;
+    final next = <OwnBlock, List<OwnCard>>{};
+    for (final q in forgot.where((q) => picked.contains(q.id))) {
+      final b = blockOf(q);
+      if (b == null) continue;
+      // Several items of one block add up.
+      final fresh = quizCards(q, b, heading: _heading(b));
+      next[b] = {for (final c in [...?next[b], ...withQuizCards(b, fresh)]) c.id: c}.values.toList();
+    }
+    if (!_roomFor(next.values.expand((c) => c))) return;
     setState(() {
-      for (final q in forgot.where((q) => picked.contains(q.id))) {
-        final b = blockOf(q);
-        if (b == null) continue;
-        final before = b.cards.length;
-        b.cards = withQuizCards(b, quizCards(q, b, heading: _heading(b)));
-        made += b.cards.length - before;
+      for (final MapEntry(key: b, value: cards) in next.entries) {
+        made += cards.length - b.cards.length;
+        b.cards = cards;
       }
     });
     HapticFeedback.mediumImpact();

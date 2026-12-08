@@ -68,9 +68,15 @@ class ChatPhotoView extends StatelessWidget {
     this.localBytes,
     this.uploadProgress,
     this.onCancelUpload,
+    this.width = 240,
+    this.radius = 16,
   });
 
   final ChatAttachment? attachment;
+
+  /// How wide it is shown, and its corners (0 when the bubble rounds it).
+  final double width;
+  final double radius;
 
   /// The picture being sent, before it has a link.
   final Uint8List? localBytes;
@@ -80,7 +86,7 @@ class ChatPhotoView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = attachment;
-    final size = chatPhotoSize(width: a?.width, height: a?.height);
+    final size = chatPhotoSize(width: a?.width, height: a?.height, maxWidth: width);
     final ImageProvider? image =
         localBytes != null ? MemoryImage(localBytes!) : (a?.url != null ? chatImageProvider(a!) : null);
 
@@ -94,7 +100,7 @@ class ChatPhotoView extends StatelessWidget {
                 transitionsBuilder: (_, animation, __, child) => FadeTransition(opacity: animation, child: child),
               )),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(radius),
         child: SizedBox(
           width: size.width,
           height: size.height,
@@ -390,10 +396,14 @@ class ChatAttachmentContent extends StatelessWidget {
     this.localBytes,
     this.uploadProgress,
     this.onCancelUpload,
+    this.photoWidth = 240,
+    this.photoRadius = 16,
   });
 
   final ChatAttachment attachment;
   final bool isMine;
+  final double photoWidth;
+  final double photoRadius;
   final Uint8List? localBytes;
   final double? uploadProgress;
   final VoidCallback? onCancelUpload;
@@ -412,6 +422,8 @@ class ChatAttachmentContent extends StatelessWidget {
           localBytes: localBytes,
           uploadProgress: uploadProgress,
           onCancelUpload: onCancelUpload,
+          width: photoWidth,
+          radius: photoRadius,
         ),
       ChatAttachmentKind.voice => VoiceNoteView(attachment: a, isMine: isMine, uploadProgress: uploadProgress),
       ChatAttachmentKind.file => ChatFileView(

@@ -57,11 +57,16 @@ class ChatComposer extends StatefulWidget {
   State<ChatComposer> createState() => _ChatComposerState();
 }
 
-class _ChatComposerState extends State<ChatComposer> {
+class _ChatComposerState extends State<ChatComposer> with WidgetsBindingObserver {
   late VoiceRecorderController _recorder;
   bool _ownsRecorder = false;
   bool _hasText = false;
   bool _pointerDown = false;
+  bool _opening = false;
+
+  /// Counts the times the app left the foreground: a permission dialog
+  /// does that, and takes the finger off the mic with it.
+  int _interruptions = 0;
   Offset? _downPosition;
   DateTime? _downAt;
   DateTime? _lastTyping;
@@ -75,6 +80,7 @@ class _ChatComposerState extends State<ChatComposer> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _recorder = widget.recorder ?? VoiceRecorderController();
     _ownsRecorder = widget.recorder == null;
     _recorder.addListener(_onRecorder);
@@ -98,6 +104,7 @@ class _ChatComposerState extends State<ChatComposer> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.controller.removeListener(_onText);
     _recorder.removeListener(_onRecorder);
     if (_ownsRecorder) _recorder.dispose();
@@ -125,23 +132,66 @@ class _ChatComposerState extends State<ChatComposer> {
 
   // Holding the mic.
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) return;
+    _interruptions += 1;
+    // The app went to the background mid-hold (a call, the notification
+    // shade): the finger is gone, so keep the recording for listening
+    // instead of leaving it running or sending it.
+    if (_recorder.stage == VoiceStage.recording) {
+      _pointerDown = false;
+      unawaited(_recorder.toPreview());
+    }
+  }
+
   Future<void> _onPointerDown(PointerDownEvent event) async {
-    if (_hasText || _recorder.stage != VoiceStage.idle) return;
+    if (_hasText || _opening || _recorder.stage != VoiceStage.idle) return;
     _pointerDown = true;
     _downPosition = event.position;
     _downAt = DateTime.now();
-    unawaited(HapticFeedback.lightImpact());
-    await ChatVoicePlayer.instance.stop();
-    final started = await _recorder.start();
-    if (!started) {
-      _pointerDown = false;
-      if (mounted) {
-        showReToast(context, 'برای فرستادن ویس، اجازهٔ میکروفون رو بده.', ReToastType.info);
+    _opening = true;
+    try {
+      unawaited(HapticFeedback.lightImpact());
+      await ChatVoicePlayer.instance.stop();
+      final interruptions = _interruptions;
+      final asking = Stopwatch()..start();
+      final allowed = await _recorder.ensurePermission();
+      if (!allowed) {
+        _pointerDown = false;
+        if (mounted) {
+          showReToast(context, 'برای فرستادن ویس، اجازهٔ میکروفون رو بده.', ReToastType.info);
+        }
+        return;
       }
-      return;
+      // The first time, a permission dialog opens and the finger is lifted
+      // on it; the screen may never hear that it let go. Start only with the
+      // next hold instead of recording with nobody holding the button.
+      final asked = _interruptions != interruptions || asking.elapsed > const Duration(milliseconds: 900);
+      if (asked) {
+        _pointerDown = false;
+        if (mounted) {
+          showReToast(context, 'حالا دکمهٔ میکروفون رو نگه دار و حرف بزن.', ReToastType.info);
+        }
+        return;
+      }
+      if (!_pointerDown) {
+        if (mounted) showReToast(context, 'برای ضبط ویس، دکمه رو نگه دار.', ReToastType.info);
+        return;
+      }
+      final started = await _recorder.start();
+      if (!started) {
+        _pointerDown = false;
+        if (mounted) {
+          showReToast(context, 'برای فرستادن ویس، اجازهٔ میکروفون رو بده.', ReToastType.info);
+        }
+        return;
+      }
+      // Let go while the microphone was still opening.
+      if (!_pointerDown) await _release();
+    } finally {
+      _opening = false;
     }
-    // Let go while the microphone was still opening.
-    if (!_pointerDown) await _release();
   }
 
   void _onPointerMove(PointerMoveEvent event) {

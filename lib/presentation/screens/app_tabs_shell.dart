@@ -318,7 +318,7 @@ class _InTabsShell extends InheritedWidget {
 /// its first page when the user leaves it with [onTabLeft].
 mixin AppTabRevisit<T extends StatefulWidget> on State<T> {
   @visibleForTesting
-  static Duration revisitGap = const Duration(seconds: 15);
+  static Duration revisitGap = const Duration(minutes: 1);
 
   /// The live tab states, by their place in the bottom navigation.
   static final Map<int, AppTabRevisit> _byTab = {};

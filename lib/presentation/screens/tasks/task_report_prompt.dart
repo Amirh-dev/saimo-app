@@ -20,8 +20,7 @@ import 'package:simo_learn/presentation/widgets/re_toast.dart';
 
 /// Asks for a report whenever a timed task runs out, on whatever screen the
 /// user is. Lives beside the timer banner, above every route; draws nothing.
-/// A free study session that ends asks first what it was. While the app
-/// runs, a free session's plan also grows here ([FreeStudyExtender]).
+/// A free study session that ends asks first what it was.
 class TaskReportPrompt extends StatefulWidget {
   const TaskReportPrompt({super.key, required this.navigatorKey});
 
@@ -34,21 +33,16 @@ class TaskReportPrompt extends StatefulWidget {
 class _TaskReportPromptState extends State<TaskReportPrompt> {
   StreamSubscription<Map<String, dynamic>>? _subscription;
   bool _open = false;
-  late final FreeStudyExtender _extender = FreeStudyExtender(
-    api: () => FreeStudyApi(context.read<GraphQLRepository>()),
-  );
 
   @override
   void initState() {
     super.initState();
     _subscription = TaskTimerService.instance.completions.listen(_ask);
-    _extender.attach();
   }
 
   @override
   void dispose() {
     _subscription?.cancel();
-    _extender.detach();
     super.dispose();
   }
 

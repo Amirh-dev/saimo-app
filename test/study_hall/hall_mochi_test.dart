@@ -65,12 +65,12 @@ void main() {
     for (final n in names) {
       expect(n, isNot(matches(RegExp(r'دختر|پسر|\(زن\)|\(مرد\)|بانو|ملکه'))));
     }
-    expect(names, containsAll(['جادوآموز ۱', 'جادوآموز ۲', 'خردمند ۱', 'خردمند ۲', 'پادشاه ۱', 'پادشاه ۲']));
+    expect(names, containsAll(['جادوگر ۱', 'جادوگر ۲', 'ریش‌سفید ۱', 'ریش‌سفید ۲', 'پادشاه ۱', 'پادشاه ۲', 'گارد جاویدان ۱', 'گارد جاویدان ۲', 'استاد اعظم', 'امپراتور']));
   });
 
   test('the first batch is the backend copy and keeps the 70-hour jobs', () {
     expect(hallCatalog.version, 'bundled');
-    expect([for (final s in HallSlot.values) hallWardrobe[s]!.length], [18, 21, 17, 15, 13, 16, 51]);
+    expect([for (final s in HallSlot.values) hallWardrobe[s]!.length], [18, 21, 17, 15, 13, 16, 53]);
     expect(hallItem(HallSlot.acc, 'goldphones')!.phones, isTrue);
   });
 
@@ -106,6 +106,31 @@ void main() {
       await StudyHallRepository.withRequest(({required query, variables = const {}, requiresAuth = true}) async => throw Exception('Cannot query field "hallWardrobe"')).refreshWardrobe();
       expect(hallCatalog.version, 'v2');
       expect(hallItem(HallSlot.outfit, 'cape'), isNotNull);
+    });
+
+    test('a copy saved by a build that did not know a slot is not kept after the update', () async {
+      // An old build fetched the list when the server already had skins: it
+      // skipped the slot it did not know and saved the list without them,
+      // under the server's own version.
+      final withoutSkins = [
+        for (final i in hallCatalog.toJson())
+          if (i['slot'] != 'skin') i,
+      ];
+      SharedPreferences.setMockInitialValues({
+        'hall_wardrobe': jsonEncode({'version': 'v9', 'items': withoutSkins}),
+      });
+      await StudyHallRepository.withRequest(({required query, variables = const {}, requiresAuth = true}) async => server('v9', [])).refreshWardrobe();
+      expect(hallCatalog.version, 'v9');
+      expect(hallWardrobe[HallSlot.skin]!.length, 53);
+
+      // And what it saves now keeps items of slots it does not know yet.
+      StudyHallRepository.resetWardrobe();
+      SharedPreferences.setMockInitialValues({});
+      await StudyHallRepository.withRequest(({required query, variables = const {}, requiresAuth = true}) async => server('v10', [
+            {'slot': 'shoes', 'id': 'boots', 'name': 'چکمه', 'hours': 0},
+          ])).refreshWardrobe();
+      final kept = jsonDecode((await SharedPreferences.getInstance()).getString('hall_wardrobe')!) as Map<String, dynamic>;
+      expect([for (final i in kept['items'] as List) i['id']], contains('boots'));
     });
 
     test('a broken list leaves the first batch', () async {

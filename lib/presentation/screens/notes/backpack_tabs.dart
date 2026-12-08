@@ -5,6 +5,7 @@ import 'package:simo_learn/presentation/screens/notes/free_card_sheet.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_kit.dart';
 import 'package:simo_learn/presentation/screens/notes/package_screens.dart';
+import 'package:simo_learn/presentation/screens/notes/pastel_cover.dart';
 import 'package:simo_learn/utils/_utils.dart';
 import 'package:solar_icons/solar_icons.dart';
 
@@ -71,6 +72,198 @@ class BackpackTabBar extends StatelessWidget {
   }
 }
 
+/// The store, once for the whole backpack: a dark banner above the tabs with
+/// an orange glow, ready books that bounce up from its edge, a sweep of light
+/// and a few sparkles. The entrance plays once, then it rests.
+class StoreBanner extends StatefulWidget {
+  const StoreBanner({super.key, required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  State<StoreBanner> createState() => _StoreBannerState();
+}
+
+class _StoreBannerState extends State<StoreBanner> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1900));
+  bool _down = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_c.status == AnimationStatus.dismissed) {
+      if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+        _c.value = 1;
+      } else {
+        _c.forward();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  double _at(double from, double to, [Curve curve = Curves.linear]) => curve.transform(((_c.value - from) / (to - from)).clamp(0.0, 1.0));
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'فروشگاه سایمو',
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        onTapDown: (_) => setState(() => _down = true),
+        onTapUp: (_) => setState(() => _down = false),
+        onTapCancel: () => setState(() => _down = false),
+        child: AnimatedScale(
+          scale: _down ? 0.97 : 1,
+          duration: const Duration(milliseconds: 120),
+          child: Container(
+            height: 144,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(28),
+              gradient: const LinearGradient(
+                begin: AlignmentDirectional.topStart,
+                end: AlignmentDirectional.bottomEnd,
+                colors: [Color(0xFF1E1E2A), Color(0xFF2E2433), Color(0xFF3A2228)],
+              ),
+              boxShadow: const [BoxShadow(color: Color(0x40F14922), blurRadius: 24, offset: Offset(0, 10))],
+            ),
+            child: AnimatedBuilder(animation: _c, builder: (context, _) => _art(context)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _art(BuildContext context) {
+    Widget book(int i, PastelDesign d, double angle, double end, double bottom, double w) {
+      final v = _at(0.08 + i * 0.12, 0.58 + i * 0.12, Curves.easeOutBack);
+      return PositionedDirectional(
+        end: end,
+        bottom: bottom - (1 - v) * 110,
+        child: Transform.rotate(
+          angle: angle * v,
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(color: Colors.white, width: 2.5),
+              boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 14, offset: Offset(0, 6))],
+            ),
+            child: BookCover(cover: d.preset, title: '', width: w, showLabel: false),
+          ),
+        ),
+      );
+    }
+
+    Widget spark(double end, double top, double size, Color color, double from) => PositionedDirectional(
+          end: end,
+          top: top,
+          child: Opacity(
+            opacity: _at(from, from + 0.2),
+            child: Transform.scale(scale: _at(from, from + 0.25, Curves.easeOutBack), child: Icon(Icons.auto_awesome, size: size, color: color)),
+          ),
+        );
+
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final shine = _at(0.55, 1.0, Curves.easeInOut);
+    return Stack(children: [
+      // The glow behind the books.
+      PositionedDirectional(
+        end: -40,
+        top: -50,
+        child: Container(
+          width: 230,
+          height: 230,
+          decoration: const BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: RadialGradient(colors: [Color(0x99F14922), Color(0x00F14922)]),
+          ),
+        ),
+      ),
+      // Faint rings, like a stage.
+      PositionedDirectional(
+        end: 30,
+        top: 14,
+        child: Container(
+          width: 110,
+          height: 110,
+          decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: const Color(0x1FFFFFFF), width: 1.5)),
+        ),
+      ),
+      book(0, PastelDesign.sun, 0.30, 4, -30, 58),
+      book(1, PastelDesign.dots, -0.24, 96, -26, 58),
+      book(2, PastelDesign.grid, 0.04, 44, -8, 68),
+      spark(134, 18, 14, const Color(0xFFFFC9A8), 0.62),
+      spark(24, 12, 18, Colors.white, 0.70),
+      spark(156, 70, 10, Colors.white70, 0.78),
+      Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(22, 0, 156, 0),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              height: 24,
+              padding: const EdgeInsetsDirectional.fromSTEB(9, 0, 10, 0),
+              decoration: BoxDecoration(color: const Color(0x2EF14922), borderRadius: BorderRadius.circular(100)),
+              child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(SolarIconsBold.bag3, size: 13, color: Color(0xFFFFB48F)),
+                SizedBox(width: 5),
+                NText('فروشگاه سایمو', size: 11, weight: 800, color: Color(0xFFFFB48F), maxLines: 1),
+              ]),
+            ),
+            const SizedBox(height: 8),
+            const NText('همه‌چی آماده‌ست', size: 21, weight: 1000, color: Colors.white, maxLines: 1, height: 1.35),
+            const NText('جزوه، آزمون و فلش‌کارت', size: 12.5, weight: 500, color: Color(0x99FFFFFF), maxLines: 1),
+            const SizedBox(height: 12),
+            Container(
+              height: 34,
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 10, 0),
+              decoration: BoxDecoration(
+                color: AppColors.primary,
+                borderRadius: BorderRadius.circular(100),
+                boxShadow: const [BoxShadow(color: Color(0x80F14922), blurRadius: 12, offset: Offset(0, 4))],
+              ),
+              child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                NText('بریم ببینیم', size: 13.5, weight: 900, color: Colors.white, maxLines: 1),
+                SizedBox(width: 2),
+                Icon(Icons.chevron_right_rounded, size: 20, color: Colors.white),
+              ]),
+            ),
+          ],
+        ),
+      ),
+      // One sweep of light across the banner.
+      if (shine > 0 && shine < 1)
+        Positioned.fill(
+          child: IgnorePointer(
+            child: FractionalTranslation(
+              translation: Offset((rtl ? 1 - 2.2 * shine : -1 + 2.2 * shine) * 1.0, 0),
+              child: Transform(
+                transform: Matrix4.skewX(-0.4),
+                child: Align(
+                  child: Container(
+                    width: 70,
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(colors: [Color(0x00FFFFFF), Color(0x2EFFFFFF), Color(0x00FFFFFF)]),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+    ]);
+  }
+}
+
 Widget _icon(Color fill, Color ink, IconData icon, {double size = 40}) => Container(
       width: size,
       height: size,
@@ -128,7 +321,7 @@ List<ExamGroup> groupExams(List<StoreNote> exams, List<CurriculumNode> tree) {
 
 /// «آزمون‌ها»: the student's exam sets, one card per chapter.
 class ExamsTab extends StatelessWidget {
-  const ExamsTab({super.key, required this.exams, required this.tree, required this.onOpen, required this.onStore, this.help});
+  const ExamsTab({super.key, required this.exams, required this.tree, required this.onOpen, this.help});
 
   /// The «؟» beside the heading.
   final Widget? help;
@@ -136,7 +329,6 @@ class ExamsTab extends StatelessWidget {
   final List<StoreNote> exams;
   final List<CurriculumNode> tree;
   final ValueChanged<StoreNote> onOpen;
-  final VoidCallback onStore;
 
   @override
   Widget build(BuildContext context) {
@@ -147,26 +339,12 @@ class ExamsTab extends StatelessWidget {
         child: Row(children: [
           const NText('آزمون‌های من', size: 18, weight: 1000, maxLines: 1),
           if (help != null) ...[const SizedBox(width: 4), help!],
-          const Spacer(),
-          GestureDetector(
-            onTap: onStore,
-            child: Container(
-              height: 40,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(100), boxShadow: notesSoftShadow),
-              child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(SolarIconsBold.bag3, size: 17, color: AppColors.black1),
-                SizedBox(width: 6),
-                NText('آزمون‌های آماده', size: 13, weight: 900, maxLines: 1),
-              ]),
-            ),
-          ),
         ]),
       ),
       if (exams.isEmpty)
         const NMessage(
           title: 'هنوز آزمونی نداری',
-          body: 'آزمون‌ها رو از «آزمون‌های آماده» بردار، یا با یه بسته بگیر.',
+          body: 'آزمون‌ها رو از «فروشگاه سایمو» بردار، یا با یه بسته بگیر.',
           icon: SolarIconsOutline.clipboardCheck,
         )
       else
@@ -253,29 +431,30 @@ class _ExamGroupCardState extends State<_ExamGroupCard> {
 
 // ------------------------------------------------------------ flashcards
 
-/// «فلش‌کارت‌ها»: today's review on top (the box card), then every deck with
-/// its cards, today's count and, for a bought note, the cards not yet picked.
+/// «فلش‌کارت‌ها»: today's review on top (the box card), then the decks: the
+/// ones with cards due today first, then bought notes with cards still to
+/// pick, then, under «برای امروز تموم شده», the rest. The store is one row at
+/// the foot (the banner stays on the other tabs).
 class CardsTab extends StatelessWidget {
   const CardsTab(
-      {super.key, required this.boxCard, required this.notes, required this.onReview, required this.onPick, required this.onBox, this.help, this.onStore, this.onNewCard});
+      {super.key, required this.boxCard, required this.notes, required this.onReview, required this.onPick, this.onStore, this.help, this.onNewCard});
 
-  /// «+ کارت»: a card of the student's own, without a note.
+  /// «کارت تازه»: a card of the student's own, without a note.
   final VoidCallback? onNewCard;
-
-  /// Opens the store's card decks.
-  final VoidCallback? onStore;
 
   /// The «؟» beside the heading.
   final Widget? help;
 
-  /// The Leitner box card (start today's review).
+  /// The Leitner box card (start today's review; its icon opens the box).
   final Widget boxCard;
 
   /// The student's bought notes and card decks, for cards still to pick.
   final List<StoreNote> notes;
   final void Function(ReviewBoxNote deck) onReview;
   final ValueChanged<StoreNote> onPick;
-  final VoidCallback onBox;
+
+  /// «فلش‌کارت‌های آماده»: the store on its card decks.
+  final VoidCallback? onStore;
 
   @override
   Widget build(BuildContext context) {
@@ -283,10 +462,32 @@ class CardsTab extends StatelessWidget {
       listenable: NotesStore.instance,
       builder: (context, _) {
         final box = NotesStore.instance.box;
+        // Note decks before free ones; the order never depends on the counts,
+        // so each deck keeps its colour.
         final decks = [...box.notes]..sort((a, b) => (a.free ? 1 : 0).compareTo(b.free ? 1 : 0));
         final byId = {for (final n in notes) n.id: n};
         // Bought notes with cards not yet in the box and no deck yet.
         final waiting = notes.where((n) => n.cardsLeft > 0 && !decks.any((d) => d.noteId == n.id)).toList();
+
+        Widget deck(int i) {
+          final d = decks[i], note = byId[d.noteId];
+          return _Deck(
+            key: ValueKey('deck-${d.noteId}-${d.subject}'),
+            title: d.displayTitle,
+            subject: d.free ? (d.subject.isEmpty ? 'آزاد' : d.subject) : d.subject,
+            colour: d.free ? (AppColors.gray1, Kit.ink) : packagePalette[i % packagePalette.length],
+            total: d.total,
+            levels: d.levels,
+            today: d.due,
+            left: note?.cardsLeft ?? 0,
+            deck: note?.isDeck ?? false,
+            onReview: () => onReview(d),
+            onPick: note == null ? null : () => onPick(note),
+          );
+        }
+
+        final due = [for (var i = 0; i < decks.length; i++) if (decks[i].due > 0) i];
+        final done = [for (var i = 0; i < decks.length; i++) if (decks[i].due == 0) i];
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           boxCard,
           if (decks.isNotEmpty || waiting.isNotEmpty || onNewCard != null) ...[
@@ -297,59 +498,35 @@ class CardsTab extends StatelessWidget {
                 const NText('دسته‌ها', size: 18, weight: 1000, maxLines: 1),
                 if (help != null) ...[const SizedBox(width: 4), help!],
                 const Spacer(),
-                if (onNewCard != null) NewCardButton(onTap: onNewCard!),
-                if (box.total > 0)
-                  GestureDetector(
-                    onTap: onBox,
-                    child: const Padding(
-                      padding: EdgeInsets.all(6),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        NText('همهٔ جعبه', size: 12.5, weight: 800, color: AppColors.gray, maxLines: 1),
-                        Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.gray),
-                      ]),
-                    ),
-                  ),
+                if (onNewCard != null) NewCardButton(onTap: onNewCard!, light: true),
               ]),
             ),
           ],
-          for (var i = 0; i < decks.length; i++)
-            _Deck(
-              title: decks[i].displayTitle,
-              subject: decks[i].free ? (decks[i].subject.isEmpty ? 'آزاد' : decks[i].subject) : decks[i].subject,
-              colour: decks[i].free ? (AppColors.gray1, Kit.ink) : packagePalette[i % packagePalette.length],
-              total: decks[i].total,
-              learned: decks[i].learnedShare,
-              today: decks[i].due,
-              left: byId[decks[i].noteId]?.cardsLeft ?? 0,
-              deck: byId[decks[i].noteId]?.isDeck ?? false,
-              onReview: () => onReview(decks[i]),
-              onPick: byId[decks[i].noteId] == null ? null : () => onPick(byId[decks[i].noteId]!),
-            ),
+          for (final i in due) deck(i),
           for (var i = 0; i < waiting.length; i++)
             _Deck(
+              key: ValueKey('deck-${waiting[i].id}'),
               title: waiting[i].title,
               subject: waiting[i].subject,
               colour: packagePalette[(decks.length + i) % packagePalette.length],
               total: 0,
-              learned: 0,
+              levels: const [],
               today: 0,
               left: waiting[i].cardsLeft,
               deck: waiting[i].isDeck,
               onPick: () => onPick(waiting[i]),
             ),
+          if (done.isNotEmpty) ...[
+            if (due.isNotEmpty || waiting.isNotEmpty)
+              const Padding(
+                padding: EdgeInsets.fromLTRB(4, 14, 4, 4),
+                child: NText('برای امروز تموم شده', size: 12.5, weight: 900, color: AppColors.gray, maxLines: 1),
+              ),
+            for (final i in done) deck(i),
+          ],
           if (onStore != null) ...[
-            const SizedBox(height: 6),
-            NCard(
-              onTap: onStore,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              child: const Row(children: [
-                Icon(SolarIconsBold.bag3, size: 20, color: AppColors.black1),
-                SizedBox(width: 10),
-                Expanded(child: NText('فلش‌کارت‌های آماده', size: 13.5, weight: 900, maxLines: 1)),
-                NText('فروشگاه', size: 12.5, weight: 700, color: AppColors.gray, maxLines: 1),
-                Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.gray),
-              ]),
-            ),
+            const SizedBox(height: 14),
+            _StoreRow(onTap: onStore!),
           ],
         ]);
       },
@@ -357,13 +534,39 @@ class CardsTab extends StatelessWidget {
   }
 }
 
+/// «فلش‌کارت‌های آماده»: one quiet row to the store.
+class _StoreRow extends StatelessWidget {
+  const _StoreRow({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        key: const ValueKey('cards-store'),
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          height: 54,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), boxShadow: notesSoftShadow),
+          child: const Row(children: [
+            Icon(SolarIconsOutline.bag3, size: 20, color: AppColors.black1),
+            SizedBox(width: 10),
+            Expanded(child: NText('فلش‌کارت‌های آماده', size: 14, weight: 900, maxLines: 1)),
+            NText('فروشگاه', size: 12.5, weight: 800, color: AppColors.gray, maxLines: 1),
+            Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.gray),
+          ]),
+        ),
+      );
+}
+
 class _Deck extends StatelessWidget {
   const _Deck({
+    super.key,
     required this.title,
     required this.subject,
     required this.colour,
     required this.total,
-    required this.learned,
+    required this.levels,
     required this.today,
     required this.left,
     this.onReview,
@@ -375,7 +578,9 @@ class _Deck extends StatelessWidget {
   final String subject;
   final (Color, Color) colour;
   final int total;
-  final double learned;
+
+  /// Cards in each of the box's five compartments.
+  final List<int> levels;
   final int today;
   final int left;
 
@@ -387,11 +592,46 @@ class _Deck extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (fill, ink) = colour;
+    final Widget end;
+    if (today > 0) {
+      end = Semantics(
+        button: true,
+        label: 'مرور ${faNum(today)} کارت امروز',
+        excludeSemantics: true,
+        child: Container(
+          height: 40,
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 6, 0),
+          decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(100)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            NText('${faNum(today)} تا امروز', size: 12.5, weight: 900, maxLines: 1),
+            const SizedBox(width: 6),
+            Container(
+              width: 28,
+              height: 28,
+              decoration: const BoxDecoration(color: AppColors.black1, shape: BoxShape.circle),
+              // Play points right (▶), as on every player.
+              child: const Directionality(textDirection: TextDirection.ltr, child: Icon(Icons.play_arrow_rounded, size: 18, color: Colors.white)),
+            ),
+          ]),
+        ),
+      );
+    } else if (total > 0) {
+      end = const Padding(
+        padding: EdgeInsetsDirectional.only(end: 6),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.check_rounded, size: 17, color: kRightInk),
+          SizedBox(width: 3),
+          NText('تموم', size: 12.5, weight: 900, color: kRightInk, maxLines: 1),
+        ]),
+      );
+    } else {
+      end = const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.gray);
+    }
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 5),
-      padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+      padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), boxShadow: notesSoftShadow),
-      child: Column(children: [
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: total > 0 ? onReview : onPick,
@@ -401,80 +641,69 @@ class _Deck extends StatelessWidget {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 NText(title, size: 14.5, weight: 900, maxLines: 1),
-                const SizedBox(height: 2),
+                const SizedBox(height: 3),
                 Row(children: [
-                  NText(total > 0 ? '${faNum(total)} کارت' : 'هنوز تو جعبه نیست', size: 12, weight: 600, color: AppColors.gray, maxLines: 1),
-                  if (total > 0) ...[
-                    const SizedBox(width: 10),
-                    SizedBox(
-                      width: 54,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(100),
-                        child: LinearProgressIndicator(value: learned, minHeight: 5, backgroundColor: AppColors.gray1, color: kRightInk),
-                      ),
-                    ),
+                  NText(total > 0 ? '${faNum(total)} کارت' : '${faNum(left)} کارت، هنوز تو جعبه نیست', size: 12, weight: 600, color: AppColors.gray, maxLines: 1),
+                  if (total > 0 && levels.length == 5) ...[
+                    const SizedBox(width: 8),
+                    LevelBars(levels: levels),
                   ],
                 ]),
               ]),
             ),
-            if (today > 0)
-              Semantics(
-                button: true,
-                label: 'مرور ${faNum(today)} کارت',
-                excludeSemantics: true,
-                child: Container(
-                  height: 40,
-                  padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 8, 0),
-                  decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(100)),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    NText(faNum(today), size: 13, weight: 900, maxLines: 1),
-                    const SizedBox(width: 4),
-                    Container(
-                      width: 26,
-                      height: 26,
-                      decoration: const BoxDecoration(color: AppColors.black1, shape: BoxShape.circle),
-                      // RTL: the play triangle points left, the way reading goes.
-                      child: Transform.flip(flipX: true, child: const Icon(Icons.play_arrow_rounded, size: 17, color: Colors.white)),
-                    ),
-                  ]),
-                ),
-              )
-            else
-              const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.gray),
+            const SizedBox(width: 8),
+            end,
           ]),
         ),
-        if (left > 0 && onPick != null) ...[
-          const SizedBox(height: 10),
-          GestureDetector(
-            onTap: onPick,
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
-              decoration: BoxDecoration(color: Kit.yellow.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(16)),
-              child: Row(children: [
-                SizedBox(
-                  width: 58,
-                  height: 34,
-                  child: Stack(children: [
-                    for (var i = 0; i < 3; i++)
-                      PositionedDirectional(
-                        start: i * 12.0,
-                        child: Container(
-                          width: 26,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: packagePalette[i].$2, width: 2.5),
-                          ),
-                        ),
-                      ),
-                  ]),
-                ),
-                const SizedBox(width: 8),
-                Expanded(child: NText('${faNum(left)} کارت این ${deck ? 'دسته' : 'جزوه'} هنوز تو جعبه نیست', size: 12.5, weight: 800, maxLines: 1)),
-                const NText('ببین', size: 12.5, weight: 900, maxLines: 1),
-                const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.gray),
-              ]),
+        if (left > 0 && onPick != null && total > 0)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 62, top: 8),
+            child: GestureDetector(
+              key: const ValueKey('deck-more'),
+              onTap: onPick,
+              child: Container(
+                height: 30,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(100)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  NText('+ ${faNum(left)} کارت دیگه', size: 12, weight: 900, maxLines: 1),
+                  const SizedBox(width: 6),
+                  NText('تو جعبه نیست، ببین', size: 12, weight: 700, color: AppColors.gray, maxLines: 1),
+                ]),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+/// The deck's cards over the box's five compartments: a compartment is full
+/// green when it holds its share of the deck, pale when it holds a little,
+/// gray when empty. The first compartment comes first in reading order.
+class LevelBars extends StatelessWidget {
+  const LevelBars({super.key, required this.levels});
+  final List<int> levels;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = levels.fold<int>(0, (a, b) => a + b);
+    return Semantics(
+      label: 'خانه‌های جعبه: ${[for (final n in levels) faNum(n)].join('، ')}',
+      excludeSemantics: true,
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        for (var i = 0; i < levels.length; i++) ...[
+          if (i > 0) const SizedBox(width: 3),
+          Container(
+            width: 13,
+            height: 6,
+            decoration: BoxDecoration(
+              color: levels[i] == 0
+                  ? const Color(0xFFECECF1)
+                  : levels[i] * 5 >= total
+                      ? kRightInk
+                      : const Color(0xFF9FD3B6),
+              borderRadius: BorderRadius.circular(3),
             ),
           ),
         ],

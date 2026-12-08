@@ -7,6 +7,7 @@ import 'package:shamsi_date/shamsi_date.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/features/announcements/announcements_repository.dart';
 import 'package:simo_learn/features/announcements/announcements_store.dart';
+import 'package:simo_learn/data/notifications/active_chat_tracker.dart';
 import 'package:simo_learn/features/team_chat/messages_store.dart';
 import 'package:simo_learn/presentation/screens/announcements/announcements_screen.dart';
 import 'package:simo_learn/presentation/screens/chat/advisor_widgets.dart';
@@ -49,7 +50,7 @@ class TeamAvatar extends StatelessWidget {
                 BoxShadow(color: const Color(0xFF181C30).withValues(alpha: 0.14), blurRadius: size * 0.28, offset: Offset(0, size * 0.07)),
               ],
             ),
-            child: Center(child: SaimoMark(size: size * 0.66)),
+            child: Center(child: SaimoMark(size: size * 0.5)),
           ),
           if (verified)
             Positioned(
@@ -220,9 +221,11 @@ class _MessagesScreenState extends State<MessagesScreen> {
 
   Future<void> _refresh() async {
     final repository = AnnouncementsStore.instance.repository;
+    // Live events keep the list current; it is fetched again only when the
+    // last copy is old.
     await Future.wait([
-      MessagesStore.instance.refresh(force: true),
-      AnnouncementsStore.instance.refresh(force: true),
+      MessagesStore.instance.refresh(),
+      AnnouncementsStore.instance.refresh(),
       if (repository != null)
         repository.inbox(limit: 1).then((inbox) {
           if (mounted) setState(() => _latestAnnouncement = inbox.items.firstOrNull);
@@ -231,8 +234,8 @@ class _MessagesScreenState extends State<MessagesScreen> {
   }
 
   Future<void> _open(Widget page) async {
+    // Coming back changes nothing the live events have not already shown.
     await context.to<void>(page);
-    if (mounted) unawaited(_refresh());
   }
 
   @override
@@ -523,6 +526,9 @@ class TeamChatScreen extends StatefulWidget {
   State<TeamChatScreen> createState() => _TeamChatScreenState();
 }
 
+/// The team's announcements as last shown, so the chat opens with them.
+({String? me, List<Announcement> items})? _lastTeamAnnouncements;
+
 class _TeamChatScreenState extends State<TeamChatScreen> {
   late final MessagesRepository _repository =
       widget.repository ?? MessagesStore.instance.repository ?? MessagesRepository(context.read<GraphQLRepository>());
@@ -535,12 +541,17 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
   void initState() {
     super.initState();
     MessagesStore.instance.attach(_repository);
+    // Known team and last announcements: the chat shows at once and the
+    // announcements refresh behind it.
+    _team = MessagesStore.instance.team;
+    final last = _lastTeamAnnouncements;
+    if (last != null && last.me == ActiveChatTracker.instance.currentUserID) _announcements = last.items;
     unawaited(_load());
   }
 
   @override
   void dispose() {
-    unawaited(MessagesStore.instance.refresh(force: true));
+    MessagesStore.instance.markTeamRead();
     super.dispose();
   }
 
@@ -553,15 +564,18 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
       final team = await MessagesStore.instance.ensureTeam();
       final inbox = await announcements;
       if (!mounted) return;
+      final items = inbox?.items ?? const <Announcement>[];
+      _lastTeamAnnouncements = (me: ActiveChatTracker.instance.currentUserID, items: items);
       setState(() {
         _team = team;
-        _announcements = inbox?.items ?? const [];
+        _announcements = items;
       });
       // Opening the team chat is reading the team's announcements.
       if ((inbox?.unreadCount ?? 0) > 0) AnnouncementsStore.instance.markAllSeen();
       MessagesStore.instance.markTeamRead();
     } catch (_) {
-      if (mounted) setState(() => _failed = true);
+      // With the chat already showing, a failed refresh stays quiet.
+      if (mounted && _team == null) setState(() => _failed = true);
     }
   }
 
