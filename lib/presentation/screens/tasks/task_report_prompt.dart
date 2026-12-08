@@ -8,7 +8,7 @@ import 'package:simo_learn/features/free_study/free_study.dart';
 import 'package:simo_learn/features/tags/tag_suggestion_repository.dart';
 import 'package:simo_learn/features/onboarding/onboarding_store.dart';
 import 'package:simo_learn/presentation/screens/consultants/active_counselor_store.dart';
-import 'package:simo_learn/presentation/screens/consultants/list_screen.dart';
+import 'package:simo_learn/presentation/screens/consultants/counseling_screen.dart';
 import 'package:simo_learn/presentation/screens/onboarding/onboarding_widgets.dart';
 import 'package:simo_learn/presentation/screens/tasks/weekly/week_plan.dart'
     show taskPlannedMinutes;
@@ -149,7 +149,7 @@ class _TaskReportPromptState extends State<TaskReportPrompt> {
     );
     if (seeCounselors) {
       unawaited(widget.navigatorKey.currentState?.push(
-        MaterialPageRoute<void>(builder: (_) => const ConsultantListScreen()),
+        MaterialPageRoute<void>(builder: (_) => const CounselingScreen()),
       ));
     }
   }

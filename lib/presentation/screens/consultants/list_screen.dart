@@ -32,11 +32,24 @@ import 'package:solar_icons/solar_icons.dart';
 /// (accordion) cards. Loads counselors from the API; when that fails it says
 /// why (no access for this account, or a connection problem) instead.
 class ConsultantListScreen extends StatefulWidget {
-  const ConsultantListScreen({super.key, this.onSelect});
+  const ConsultantListScreen({
+    super.key,
+    this.onSelect,
+    this.choice,
+    this.startWith,
+  });
 
   /// Fires when the user taps "انتخاب مشاور" on an expanded card. When null,
   /// the screen drives the full request flow itself.
   final ValueChanged<Consultant>? onSelect;
+
+  /// The plan and length already picked on the counseling page: choosing a
+  /// counselor then goes straight to the invoice, without the plans sheet.
+  final ConsultationChoice? choice;
+
+  /// Starts the purchase with this counselor as soon as the screen opens
+  /// (picked from the counseling page's counselor row).
+  final Consultant? startWith;
 
   @override
   State<ConsultantListScreen> createState() => _ConsultantListScreenState();
@@ -70,6 +83,12 @@ class _ConsultantListScreenState extends State<ConsultantListScreen> {
       ..screen('counselor_list')
       ..counselorListViewed();
     _loadConsultants();
+    final first = widget.startWith;
+    if (first != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _select(first);
+      });
+    }
   }
 
   Future<void> _loadConsultants() async {
@@ -139,11 +158,18 @@ class _ConsultantListScreenState extends State<ConsultantListScreen> {
     final offers = await _loadOffers(consultant);
     if (!context.mounted) return;
 
+    final preset = widget.choice;
+    if (preset != null) {
+      await _payFromInvoice(
+          context, consultant, repriceChoice(preset, plansFromOffers(offers)));
+      return;
+    }
+
     AppAnalytics.instance.plansViewed(consultant.id);
     final choice = await showPlansSheet(
       context,
       counselorName: consultant.name,
-      plans: _plansFromOffers(offers),
+      plans: plansFromOffers(offers),
     );
     if (choice == null || !context.mounted) return;
 
@@ -158,28 +184,6 @@ class _ConsultantListScreenState extends State<ConsultantListScreen> {
     } catch (_) {
       return const [];
     }
-  }
-
-  /// Replaces the static price list with the server's offers, so the sheet
-  /// shows exactly the plans and durations that can be bought. Plans without
-  /// any offer are left out.
-  List<ConsultationPlan> _plansFromOffers(List<CounselingOffer> offers) {
-    if (offers.isEmpty) return kPlans;
-    final plans = <ConsultationPlan>[];
-    for (final plan in kPlans) {
-      final prices = {
-        for (final offer in offers)
-          if (offer.planType == plan.planType && offer.durationMonths > 0)
-            offer.durationMonths: PlanPrice(
-              months: offer.durationMonths,
-              total: offer.totalPrice,
-              baseTotal: offer.baseTotalPrice,
-              discountPercent: offer.discountPercent,
-            ),
-      };
-      if (prices.isNotEmpty) plans.add(plan.withPrices(prices));
-    }
-    return plans.isEmpty ? kPlans : plans;
   }
 
   /// Shows the invoice, and on "تأیید و پرداخت" reserves the request and opens
@@ -757,7 +761,7 @@ class _ConsultantCard extends StatelessWidget {
         padding: const EdgeInsets.all(4),
         child: Row(
           children: [
-            _Avatar(path: consultant.avatar),
+            CounselorAvatar(path: consultant.avatar),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -1083,16 +1087,18 @@ class _ChevronButton extends StatelessWidget {
   }
 }
 
-class _Avatar extends StatelessWidget {
-  const _Avatar({required this.path});
+/// A counselor's round photo, or a person icon when there is none.
+class CounselorAvatar extends StatelessWidget {
+  const CounselorAvatar({super.key, required this.path, this.size = 60});
 
   final String path;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 60,
-      height: 60,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         color: AppColors.gray2,
         shape: BoxShape.circle,

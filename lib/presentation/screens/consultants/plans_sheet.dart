@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
+import 'package:simo_learn/presentation/screens/consultants/consultant_repository.dart';
 import 'package:simo_learn/presentation/widgets/_widgets.dart';
 import 'package:simo_learn/utils/_utils.dart';
 import 'package:solar_icons/solar_icons.dart';
@@ -196,6 +197,40 @@ final List<ConsultationPlan> kPlans = [
     },
   ),
 ];
+
+/// Replaces the static price list with the server's offers, so only plans
+/// and durations that can be bought are shown, at the price that will be
+/// charged. Plans without any offer are left out; no offers keeps [kPlans].
+List<ConsultationPlan> plansFromOffers(List<CounselingOffer> offers) {
+  if (offers.isEmpty) return kPlans;
+  final plans = <ConsultationPlan>[];
+  for (final plan in kPlans) {
+    final prices = {
+      for (final offer in offers)
+        if (offer.planType == plan.planType && offer.durationMonths > 0)
+          offer.durationMonths: PlanPrice(
+            months: offer.durationMonths,
+            total: offer.totalPrice,
+            baseTotal: offer.baseTotalPrice,
+            discountPercent: offer.discountPercent,
+          ),
+    };
+    if (prices.isNotEmpty) plans.add(plan.withPrices(prices));
+  }
+  return plans.isEmpty ? kPlans : plans;
+}
+
+/// [choice] at the price [plans] give for the same plan and length; unchanged
+/// when that pair is not offered there.
+ConsultationChoice repriceChoice(
+    ConsultationChoice choice, List<ConsultationPlan> plans) {
+  for (final plan in plans) {
+    if (plan.planType != choice.plan.planType) continue;
+    final price = plan.prices[choice.months];
+    if (price != null) return ConsultationChoice(plan: plan, price: price);
+  }
+  return choice;
+}
 
 /// Opens the plans sheet. Returns the chosen plan and duration, or null on
 /// cancel/dismiss. [plans] defaults to [kPlans]; callers pass offer-priced

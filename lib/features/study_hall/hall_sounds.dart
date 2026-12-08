@@ -40,6 +40,9 @@ const hallSounds = <HallSound>[
   // The user found the night forest a bit loud, so it starts quieter.
   HallSound('forest_night', 'جنگل شب', HallSoundGroup.nature, defaultVolume: .4),
   HallSound('wind', 'باد ملایم', HallSoundGroup.nature),
+  HallSound('cat', 'خرخر گربه', HallSoundGroup.nature, defaultVolume: .5),
+  // A few soft meows spread over the loop, quiet in between.
+  HallSound('meow', 'میو گربه', HallSoundGroup.nature, defaultVolume: .45),
   HallSound('fireplace', 'شومینه', HallSoundGroup.places),
   HallSound('library', 'کتابخونه', HallSoundGroup.places),
   HallSound('cafe', 'کافه', HallSoundGroup.places),

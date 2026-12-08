@@ -7,7 +7,7 @@ import 'package:simo_learn/presentation/screens/consultants/active_counselor_sto
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/presentation/screens/consultants/consultant_repository.dart';
 import 'package:simo_learn/presentation/screens/consultants/intro_screen.dart';
-import 'package:simo_learn/presentation/screens/consultants/list_screen.dart';
+import 'package:simo_learn/presentation/screens/consultants/counseling_screen.dart';
 import 'package:simo_learn/utils/_utils.dart';
 
 /// Promotes consultants to students who don't have an active one: a while
@@ -112,7 +112,7 @@ class ConsultantIntroPopup {
                 onStart: () {
                   Navigator.of(dialogContext).pop();
                   if (context.mounted) {
-                    unawaited(context.to(const ConsultantListScreen()));
+                    unawaited(context.to(const CounselingScreen()));
                   }
                 },
               ),

@@ -48,6 +48,42 @@ class ConsultantRepository {
     }
   ''';
 
+  static const String _alertCounselorFields =
+      'profileID userID name title avatarURL major ratingAverage ratingCount highlight available';
+
+  static const String _myStudentAlertQuery = '''
+    query MyStudentAlert {
+      myStudentAlert {
+        id
+        status
+        sentAt
+        items { kind problem action }
+        counselor { $_alertCounselorFields }
+        counselorReason
+      }
+    }
+  ''';
+
+  static const String _markStudentAlertSeenMutation = r'''
+    mutation MarkStudentAlertSeen($id: ID!) {
+      markStudentAlertSeen(id: $id)
+    }
+  ''';
+
+  static const String _publicReviewsQuery = r'''
+    query PublicReviews($limit: Int) {
+      publicReviews(limit: $limit) {
+        id
+        authorName
+        authorAvatarURL
+        createdAt
+        score
+        comment
+        counselorName
+      }
+    }
+  ''';
+
   static const String _reviewsQuery = r'''
     query CounselorReviews($counselorProfileID: ID!, $limit: Int, $offset: Int, $minScore: Int, $maxScore: Int) {
       counselorReviews(counselorProfileID: $counselorProfileID, limit: $limit, offset: $offset, minScore: $minScore, maxScore: $maxScore) {
@@ -251,6 +287,39 @@ class ConsultantRepository {
     return raw
         .whereType<Map<String, dynamic>>()
         .map(CounselorReview.fromJson)
+        .toList();
+  }
+
+  /// The review the Saimo team sent this student, or null. Older servers
+  /// without alerts answer with an error, which the caller treats as none.
+  Future<StudentAlert?> fetchMyStudentAlert() async {
+    final data = await _rawRequest(query: _myStudentAlertQuery, variables: const {});
+    final raw = data['myStudentAlert'];
+    return raw is Map<String, dynamic> ? StudentAlert.fromJson(raw) : null;
+  }
+
+  /// Records that the student opened the alert; false when nothing changed.
+  Future<bool> markStudentAlertSeen(String id) async {
+    final data = await _rawRequest(
+      query: _markStudentAlertSeenMutation,
+      variables: {'id': id},
+    );
+    return data['markStudentAlertSeen'] == true;
+  }
+
+  /// The newest written 4 and 5 star reviews of any published counselor.
+  Future<List<PublicCounselingReview>> fetchPublicReviews(
+      {int limit = 2}) async {
+    final data = await _rawRequest(
+      query: _publicReviewsQuery,
+      variables: {'limit': limit},
+    );
+    final raw = data['publicReviews'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(PublicCounselingReview.fromJson)
+        .where((r) => r.review.comment != null)
         .toList();
   }
 

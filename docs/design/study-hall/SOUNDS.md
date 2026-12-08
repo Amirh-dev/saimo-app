@@ -19,6 +19,16 @@ loudness-matched, mono AAC 64 kbps.
 | forest_night.m4a | https://freesound.org/s/532301/ | widgetstudios |
 | forest_day.m4a | https://freesound.org/s/753418/ | ZHRØ |
 | wind.m4a | https://freesound.org/s/380379/ | cribbler |
+| cat.m4a | https://freesound.org/s/260881/ | Trautwein |
+
+## meow.m4a (a mix)
+
+Six single meows (all CC0 1.0), each levelled to the same loudness and placed
+across 55 s of silence (at 3, 11.5, 20.5, 29, 38.5 and 47 s):
+https://freesound.org/s/866536/ (sokworks), https://freesound.org/s/333916/
+(lextrack), https://freesound.org/s/512625/ (foxboyprower),
+https://freesound.org/s/825631/ (TBMcQueen), https://freesound.org/s/362652/
+(TRNGLE), https://freesound.org/s/412016/ (skymary).
 
 forest_night starts at 40 % volume in the app (the user found it a bit loud).
 

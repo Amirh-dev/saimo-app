@@ -8,7 +8,8 @@ import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/presentation/screens/chat/index.dart';
 import 'package:simo_learn/presentation/screens/consultants/active_counselor_store.dart';
 import 'package:simo_learn/presentation/screens/consultants/consultant_repository.dart';
-import 'package:simo_learn/presentation/screens/consultants/list_screen.dart';
+import 'package:simo_learn/presentation/screens/consultants/counseling_screen.dart';
+import 'package:simo_learn/presentation/screens/consultants/student_alert_store.dart';
 import 'package:simo_learn/presentation/widgets/app_page_transitions.dart';
 import 'package:simo_learn/presentation/widgets/re_text.dart';
 import 'package:simo_learn/utils/_utils.dart';
@@ -28,6 +29,7 @@ class ConsultantHeaderButton extends StatefulWidget {
 
 class _ConsultantHeaderButtonState extends State<ConsultantHeaderButton> {
   final ActiveCounselorStore _store = ActiveCounselorStore.instance;
+  final StudentAlertStore _alerts = StudentAlertStore.instance;
   bool _pressed = false;
 
   @override
@@ -37,17 +39,17 @@ class _ConsultantHeaderButtonState extends State<ConsultantHeaderButton> {
   }
 
   void _refresh({bool force = false}) {
-    _store.refresh(
-      ConsultantRepository(context.read<GraphQLRepository>()),
-      force: force,
-    );
+    final repository = ConsultantRepository(context.read<GraphQLRepository>());
+    _store.refresh(repository, force: force);
+    // The team's review marks the button until the student opens it.
+    _alerts.refresh(repository, force: force);
   }
 
   Future<void> _open() async {
     HapticFeedback.selectionClick();
     final hasCounselor = _store.counselor != null;
     await context.to(
-      hasCounselor ? const ChatScreen() : const ConsultantListScreen(),
+      hasCounselor ? const ChatScreen() : const CounselingScreen(),
     );
     // A counselor may have been bought, or changed, on the way.
     if (mounted) _refresh(force: true);
@@ -60,7 +62,7 @@ class _ConsultantHeaderButtonState extends State<ConsultantHeaderButton> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: _store,
+      listenable: Listenable.merge([_store, _alerts]),
       builder: (context, _) {
         final counselor = _store.counselor;
         final Widget child;
@@ -75,6 +77,12 @@ class _ConsultantHeaderButtonState extends State<ConsultantHeaderButton> {
           );
           final name = counselor.name ?? counselor.username;
           label = name == null ? 'گفتگو با مشاور' : 'گفتگو با مشاور، $name';
+        } else if (_alerts.unseen) {
+          child = const _AlertMark(
+            key: ValueKey('consultant-choose-alert'),
+            child: _ChooseCounselorPill(),
+          );
+          label = 'انتخاب مشاور، تیم سایمو هفتهٔ شما را بررسی کرده است';
         } else {
           child =
               const _ChooseCounselorPill(key: ValueKey('consultant-choose'));
@@ -125,6 +133,45 @@ class _ConsultantHeaderButtonState extends State<ConsultantHeaderButton> {
 }
 
 const double _avatarSize = 38;
+
+/// A small red «!» on the button's top corner: the team sent a review the
+/// student has not opened yet.
+class _AlertMark extends StatelessWidget {
+  const _AlertMark({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        child,
+        PositionedDirectional(
+          top: -3,
+          end: -3,
+          child: Container(
+            key: const ValueKey('consultant-alert-mark'),
+            width: 17,
+            height: 17,
+            decoration: BoxDecoration(
+              color: const Color(0xFFE5484D),
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 2),
+            ),
+            alignment: Alignment.center,
+            child: const ReText('!',
+                fontSize: 10,
+                fontWeight: 1000,
+                color: Colors.white,
+                textAlign: TextAlign.center,
+                isPersian: false),
+          ),
+        ),
+      ],
+    );
+  }
+}
 
 /// Holds the place, quietly, until the first answer.
 class _Placeholder extends StatelessWidget {

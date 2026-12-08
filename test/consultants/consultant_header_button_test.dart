@@ -11,7 +11,9 @@ import 'package:simo_learn/data/graphql/graphql_console_logger.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/presentation/screens/consultants/active_counselor_store.dart';
 import 'package:simo_learn/presentation/screens/consultants/consultant_header_button.dart';
+import 'package:simo_learn/presentation/screens/consultants/consultant_models.dart';
 import 'package:simo_learn/presentation/screens/consultants/consultant_repository.dart';
+import 'package:simo_learn/presentation/screens/consultants/student_alert_store.dart';
 
 Future<void> _pumpButton(WidgetTester tester) async {
   SharedPreferences.setMockInitialValues({});
@@ -35,8 +37,46 @@ Future<void> _pumpButton(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+const _review = StudentAlert(
+  id: 'a1',
+  seen: false,
+  items: [StudentAlertItem(problem: '۳ روز برنامه نداشتید.', action: '')],
+);
+
 void main() {
   setUp(ActiveCounselorStore.instance.debugReset);
+  setUp(StudentAlertStore.instance.debugReset);
+
+  testWidgets('an unopened team review puts a red mark on the gold button',
+      (tester) async {
+    ActiveCounselorStore.instance.set(null);
+    StudentAlertStore.instance.debugSet(_review);
+    await _pumpButton(tester);
+
+    expect(find.byKey(const ValueKey('consultant-alert-mark')), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('انتخاب مشاور، تیم سایمو هفتهٔ شما را بررسی کرده است'),
+      findsOneWidget,
+    );
+
+    // Opened on the counseling page: the mark goes.
+    StudentAlertStore.instance.debugSet(_review.asSeen());
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('consultant-alert-mark')), findsNothing);
+    expect(find.byKey(const ValueKey('consultant-choose')), findsOneWidget);
+  });
+
+  testWidgets('a student with a counselor never sees the mark',
+      (tester) async {
+    ActiveCounselorStore.instance.set(const ActiveCounselor(
+      userID: 'counselor-1',
+      avatar: '',
+      name: 'رضا',
+    ));
+    StudentAlertStore.instance.debugSet(_review);
+    await _pumpButton(tester);
+    expect(find.byKey(const ValueKey('consultant-alert-mark')), findsNothing);
+  });
 
   testWidgets('without a counselor it invites the student to choose one',
       (tester) async {

@@ -1,4 +1,5 @@
 import 'package:simo_learn/features/profile/user_major.dart';
+import 'package:simo_learn/utils/helpers.dart';
 
 /// Data model for the consultants flow (screens 1-7).
 class ConsultantResumeItem {
@@ -123,6 +124,24 @@ class CounselorReview {
   final String? comment;
 }
 
+/// A recent good review from any counselor's student, with that counselor's
+/// name (the counseling page's «دانش‌آموزان چه می‌گویند؟»).
+class PublicCounselingReview {
+  const PublicCounselingReview({
+    required this.review,
+    required this.counselorName,
+  });
+
+  factory PublicCounselingReview.fromJson(Map<String, dynamic> json) =>
+      PublicCounselingReview(
+        review: CounselorReview.fromJson(json),
+        counselorName: ((json['counselorName'] as String?) ?? '').trim(),
+      );
+
+  final CounselorReview review;
+  final String counselorName;
+}
+
 /// The score filters above the review list.
 enum ReviewScoreFilter {
   all('همه'),
@@ -135,4 +154,91 @@ enum ReviewScoreFilter {
   final String label;
   final int? minScore;
   final int? maxScore;
+}
+
+/// One line of a team review: the problem and what a counselor does about it.
+class StudentAlertItem {
+  const StudentAlertItem({required this.problem, required this.action});
+
+  final String problem;
+
+  /// May be empty.
+  final String action;
+}
+
+/// The review the Saimo team sent a student without a counselor («تیم سایمو
+/// هفتهٔ شما را بررسی کرد»): what they noticed and the counselor they suggest.
+class StudentAlert {
+  const StudentAlert({
+    required this.id,
+    required this.seen,
+    required this.items,
+    this.counselor,
+    this.counselorReason,
+  });
+
+  factory StudentAlert.fromJson(Map<String, dynamic> json) {
+    final rawItems = json['items'];
+    final counselor = json['counselor'];
+    final reason = (json['counselorReason'] as String?)?.trim();
+    return StudentAlert(
+      id: (json['id'] as String?) ?? '',
+      seen: json['status'] == 'SEEN',
+      items: [
+        if (rawItems is List)
+          for (final item in rawItems.whereType<Map<String, dynamic>>())
+            if (((item['problem'] as String?) ?? '').trim().isNotEmpty)
+              StudentAlertItem(
+                problem: (item['problem'] as String).trim(),
+                action: ((item['action'] as String?) ?? '').trim(),
+              ),
+      ],
+      counselor: counselor is Map<String, dynamic>
+          ? _alertCounselor(counselor)
+          : null,
+      counselorReason: (reason == null || reason.isEmpty) ? null : reason,
+    );
+  }
+
+  final String id;
+
+  /// The student opened it before; the header no longer marks it.
+  final bool seen;
+  final List<StudentAlertItem> items;
+
+  /// The suggested counselor, as far as the alert knows them.
+  final Consultant? counselor;
+  final String? counselorReason;
+
+  StudentAlert asSeen() => StudentAlert(
+        id: id,
+        seen: true,
+        items: items,
+        counselor: counselor,
+        counselorReason: counselorReason,
+      );
+
+  static Consultant _alertCounselor(Map<String, dynamic> json) {
+    final rating = json['ratingAverage'];
+    final highlight = (json['highlight'] as String?)?.trim();
+    final avatar = (json['avatarURL'] as String?)?.trim();
+    return Consultant(
+      id: (json['profileID'] as String?) ?? '',
+      name: ((json['name'] as String?) ?? 'مشاور سایمو').trim(),
+      specialty: ((json['title'] as String?) ?? '').trim(),
+      rating: rating is num
+          ? convertToPersianNumbers(rating == rating.roundToDouble()
+              ? rating.toStringAsFixed(0)
+              : rating.toStringAsFixed(1))
+          : '۰',
+      maxRating: '۵',
+      avatar: (avatar != null && avatar.isNotEmpty) ? avatar : '',
+      ratingCount: (json['ratingCount'] as num?)?.toInt() ?? 0,
+      major: UserMajor.fromApi(json['major']),
+      resume: [
+        if (highlight != null && highlight.isNotEmpty)
+          ConsultantResumeItem(title: highlight),
+      ],
+    );
+  }
 }

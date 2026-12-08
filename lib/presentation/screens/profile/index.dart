@@ -28,7 +28,7 @@ import 'package:simo_learn/presentation/screens/chat/chat_repository.dart';
 import 'package:simo_learn/presentation/screens/chat/inbox_subscription_client.dart';
 import 'package:simo_learn/presentation/screens/chat/index.dart';
 import 'package:simo_learn/presentation/screens/authentication/register/widgets/birth_date_picker_bottom_sheet.dart';
-import 'package:simo_learn/presentation/screens/consultants/list_screen.dart';
+import 'package:simo_learn/presentation/screens/consultants/counseling_screen.dart';
 import 'package:simo_learn/presentation/screens/dashboard/study_metrics.dart';
 import 'package:simo_learn/presentation/screens/premium/index.dart';
 import 'package:simo_learn/presentation/widgets/_widgets.dart';
@@ -2983,7 +2983,7 @@ class _FriendsContentState extends State<_FriendsContent> with WidgetsBindingObs
   }
 
   Future<void> _openConsultants() async {
-    await context.to(const ConsultantListScreen());
+    await context.to(const CounselingScreen());
   }
 
   Future<String?> _sendFriendRequest(UsernameSearchUser user) async {

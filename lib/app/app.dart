@@ -47,7 +47,8 @@ import 'package:simo_learn/presentation/screens/chat/inbox_subscription_client.d
 import 'package:simo_learn/presentation/screens/chat/index.dart';
 import 'package:simo_learn/presentation/screens/consultants/consultant_repository.dart';
 import 'package:simo_learn/presentation/screens/consultants/counseling_checkout.dart';
-import 'package:simo_learn/presentation/screens/consultants/list_screen.dart';
+import 'package:simo_learn/presentation/screens/consultants/counseling_screen.dart';
+import 'package:simo_learn/presentation/screens/consultants/student_alert_store.dart';
 import 'package:simo_learn/presentation/screens/consultants/payment_return.dart';
 import 'package:simo_learn/presentation/screens/dashboard/index.dart';
 import 'package:simo_learn/presentation/screens/dashboard/live_tasks.dart';
@@ -83,6 +84,7 @@ class MyApp extends StatelessWidget {
             context.read<DashboardCubit>().reset();
             unawaited(HomeWidgets.instance.clear());
             ActiveCounselorStore.instance.clear();
+            StudentAlertStore.instance.clear();
             AnnouncementsStore.instance.clear();
             MessagesStore.instance.clear();
             NotesStore.instance.clear();
@@ -504,7 +506,7 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
           AppTabsShell.select(navigator.context, AppTabsShell.home);
           navigator.push<void>(
             MaterialPageRoute<void>(
-                builder: (_) => const ConsultantListScreen()),
+                builder: (_) => const CounselingScreen()),
           );
         case PushDestination.chat:
           // A chat message. Push the inbox with an auto-open target. The
