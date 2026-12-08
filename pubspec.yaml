@@ -137,7 +137,10 @@ flutter:
         - asset: assets/fonts/IRANSansXVF.ttf
 
 dependency_overrides:
-  # record 5.2.0 allows record_linux 0.7.2, which does not compile against the
-  # record_platform_interface 1.6.0 that record_windows needs; 1.3.1 does.
-  # (Linux is not a target; it only has to compile.)
-  record_linux: 1.3.1
+  # The voice recorder's parts must agree on one platform interface. 1.5+
+  # added hasPermission({request}), which record_web 1.1.4 (the last on the
+  # web 0.5.x line we keep for firebase) does not have, so the web build
+  # fails; record_windows 1.0.7 needs at least 1.4.0. So: 1.4.0, with the
+  # record_linux made for it (Linux is not a target; it only has to compile).
+  record_platform_interface: 1.4.0
+  record_linux: 1.2.1
