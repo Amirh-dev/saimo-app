@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simo_learn/features/notes/binders.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/notes_cache.dart';
@@ -11,6 +12,7 @@ import 'package:simo_learn/features/notes/own_notes.dart';
 import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
 import 'package:simo_learn/presentation/screens/notes/backpack_tabs.dart';
 import 'package:simo_learn/presentation/screens/notes/binder_screen.dart';
+import 'package:simo_learn/presentation/screens/notes/binder_sheets.dart';
 import 'package:simo_learn/presentation/screens/notes/box_art.dart';
 import 'package:simo_learn/presentation/screens/notes/box_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/note_detail_screen.dart';
@@ -204,7 +206,6 @@ class _ShelfViewState extends State<_ShelfView> {
   List<OwnNote> _own = const [];
   bool _failed = false;
   List<CurriculumNode> _tree = NotesRepository.cachedTree();
-  late CurriculumIndex _index = CurriculumIndex(_tree);
 
   /// The binders as last built, for an open binder page to follow.
   final _binders = ValueNotifier<List<Binder>>(const []);
@@ -218,6 +219,7 @@ class _ShelfViewState extends State<_ShelfView> {
     NotesStore.instance.addListener(_storeChanged);
     load();
     _loadTree();
+    _loadCoach();
     unawaited(NotesStore.instance.refresh());
   }
 
@@ -225,14 +227,29 @@ class _ShelfViewState extends State<_ShelfView> {
     try {
       final tree = await _repo()?.tree();
       if (tree != null && mounted) {
-        setState(() {
-          _tree = tree;
-          _index = CurriculumIndex(tree);
-        });
+        setState(() => _tree = tree);
       }
     } catch (_) {
-      // Without the tree, exams group by subject and notes stay loose.
+      // Without the tree, exams group by subject.
     }
+  }
+
+  /// The binder map card on the shelf, until closed once.
+  static const _coachKey = 'notes.binder_coach_closed';
+  bool _coachClosed = true;
+
+  Future<void> _loadCoach() async {
+    try {
+      final closed = (await SharedPreferences.getInstance()).getBool(_coachKey) ?? false;
+      if (mounted && !closed) setState(() => _coachClosed = false);
+    } catch (_) {}
+  }
+
+  Future<void> _closeCoach() async {
+    setState(() => _coachClosed = true);
+    try {
+      await (await SharedPreferences.getInstance()).setBool(_coachKey, true);
+    } catch (_) {}
   }
 
   /// Own notes not waiting to be deleted.
@@ -249,14 +266,21 @@ class _ShelfViewState extends State<_ShelfView> {
   late final _binderActions = BinderActions(
     openOwn: (n) => _openOwn(n),
     openBought: _openItem,
-    write: ({String? nodeId, String? title}) => _write(nodeId: nodeId, title: title),
+    write: ({String? subject, String? chapter}) => _write(subject: subject, chapter: chapter),
     ownActions: (n, from) => _noteActions(n, from: from),
+    addTopics: (subject, chapter, from) => _addTopics(subject, chapter, from),
   );
 
   Future<void> _openBinder(Binder b) async {
     await Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => BinderScreen(subjectId: b.subject?.id, index: _index, binders: _binders, actions: _binderActions),
+      builder: (_) => BinderScreen(binderKey: b.key, binders: _binders, actions: _binderActions),
     ));
+  }
+
+  /// The «درس» and «فصل» chips, from the student's own binders.
+  PlaceSuggestions get _suggest {
+    final own = _liveOwn, bought = _bought;
+    return PlaceSuggestions(subjects: subjectSuggestions(own, bought), chaptersOf: (s) => chapterSuggestions(s, own));
   }
 
   StoreKind get _storeKind => switch (_tab) {
@@ -356,31 +380,21 @@ class _ShelfViewState extends State<_ShelfView> {
     }
   }
 
-  /// A new note. [nodeId] starts it at a place (a binder's «+» or an empty
-  /// topic's «بنویس», which also names it [title]); otherwise it starts in
-  /// the subject of the last note filed.
-  Future<void> _write({String? nodeId, String? title}) async {
+  /// «جزوه جدید»: binder, chapter and topic, one at a time ([subject] and
+  /// [chapter] skip what they answer). A topic already named opens instead.
+  Future<void> _write({String? subject, String? chapter}) async {
     if (_offlineStop()) return;
-    var start = nodeId;
-    if (start == null) {
-      for (final n in _own) {
-        final p = _index.place(n.nodeId);
-        if (p != null) {
-          start = p.subject.id;
-          break;
-        }
-      }
-    }
-    final note = await showNewOwnNoteSheet(
-      context,
-      starter: starterBlocks,
-      index: _index,
-      filled: filledNodes(_liveOwn, _bought),
-      startAt: start,
-      title: title,
-    );
-    if (note == null || !mounted) return;
-    await _openOwn(note, editing: true, fresh: true);
+    final pick = await showWriteSheet(context, starter: starterBlocks, binders: buildBinders(_liveOwn, _bought), subject: subject, chapter: chapter);
+    if (pick == null || !mounted) return;
+    await _openOwn(pick.note, editing: pick.fresh || isPending(pick.note), fresh: pick.fresh);
+  }
+
+  /// Names topics to write later, in [chapter] of [subject] or in a new
+  /// chapter; they show faded in the binder.
+  Future<void> _addTopics(String subject, String? chapter, BuildContext from) async {
+    if (_offlineStop()) return;
+    final made = await showTopicsSheet(from, subject: subject, chapter: chapter);
+    if (made != null && made > 0 && mounted) await load(quiet: true, force: true);
   }
 
   /// [fresh] is a note just made, which already holds its blocks; shelf
@@ -395,6 +409,10 @@ class _ShelfViewState extends State<_ShelfView> {
   /// Notes deleted but still undoable: their place on the shelf shows
   /// «برگردون» until the timer runs out and the server deletes them.
   final Map<String, Timer> _deleting = {};
+
+  /// Deleted with an undo bar instead (a whole binder, or from a binder's
+  /// page): the shelf shows no «برگردون» tile for them.
+  final Set<String> _barred = {};
   static const _undoTime = Duration(seconds: 5);
 
   @override
@@ -417,7 +435,7 @@ class _ShelfViewState extends State<_ShelfView> {
     if (_offlineStop()) return;
     final ctx = from ?? context;
     HapticFeedback.mediumImpact();
-    final action = await showOwnNoteActionsSheet(ctx, note, canMove: !_index.isEmpty);
+    final action = await showOwnNoteActionsSheet(ctx, note);
     if (action == null || !mounted || !ctx.mounted) return;
     switch (action) {
       case OwnNoteAction.edit:
@@ -426,10 +444,10 @@ class _ShelfViewState extends State<_ShelfView> {
         final saved = await showEditOwnNoteSheet(ctx, note);
         if (saved != null && mounted) await load(quiet: true, force: true);
       case OwnNoteAction.move:
-        final moved = await showMoveToBinderSheet(ctx, note, index: _index, filled: filledNodes(_liveOwn, _bought));
+        final moved = await showPlaceSheet(ctx, note, suggest: _suggest);
         if (moved == true && mounted) await load(quiet: true, force: true);
       case OwnNoteAction.delete:
-        _delete(note);
+        _delete(note, barred: from != null);
         // In a binder there is no empty place to show «برگردون»: a card does.
         if (from != null) {
           showUndoBar(
@@ -443,13 +461,63 @@ class _ShelfViewState extends State<_ShelfView> {
     }
   }
 
-  void _delete(OwnNote note) {
-    setState(() => _deleting[note.id] = Timer(_undoTime, () => _commitDelete(note)));
+  void _delete(OwnNote note, {bool barred = false}) {
+    setState(() {
+      _deleting[note.id] = Timer(_undoTime, () => _commitDelete(note));
+      if (barred) _barred.add(note.id);
+    });
+  }
+
+  /// A long press on a binder: rename it or delete the notes written in it.
+  /// Bought notes can't be renamed or deleted, so they stay.
+  Future<void> _binderLongPress(Binder b) async {
+    if (b.loose || _offlineStop()) return;
+    HapticFeedback.mediumImpact();
+    final own = b.own;
+    final action = await showBinderActionsSheet(context, label: b.label, own: own.length, bought: b.bought.length);
+    if (action == null || !mounted) return;
+    switch (action) {
+      case BinderAction.rename:
+        final name = await showRenameBinderSheet(context, label: b.label, suggest: _suggest);
+        if (name == null || !mounted) return;
+        final repo = NotesStore.instance.own;
+        try {
+          if (repo == null) throw const OwnNoteException('');
+          for (final n in own) {
+            await repo.setPlace(n.id, subject: name, chapter: n.chapter);
+          }
+        } catch (e) {
+          if (mounted) {
+            showReToast(context, e is OwnNoteException && e.message.isNotEmpty ? 'برای این کار اپ رو به‌روز کن.' : 'تغییر اسم ناموفق بود. دوباره امتحان کن.',
+                ReToastType.error);
+          }
+        }
+        if (mounted) await load(quiet: true, force: true);
+      case BinderAction.delete:
+        for (final n in own) {
+          _delete(n, barred: true);
+        }
+        final cards = own.fold(0, (s, n) => s + n.cardCount);
+        showUndoBar(
+          context,
+          title: b.bought.isEmpty ? 'دفتر ${b.label} پاک شد' : '${faNum(own.length)} جزوه‌ت از ${b.label} پاک شد',
+          sub: cards > 0 ? '${faNum(own.length)} جزوه با ${faNum(cards)} کارت' : '${faNum(own.length)} جزوه',
+          action: 'برگردون',
+          onAction: () {
+            for (final n in own) {
+              _undoDelete(n);
+            }
+          },
+        );
+    }
   }
 
   void _undoDelete(OwnNote note) {
     HapticFeedback.selectionClick();
-    setState(() => _deleting.remove(note.id)?.cancel());
+    setState(() {
+      _deleting.remove(note.id)?.cancel();
+      _barred.remove(note.id);
+    });
   }
 
   Future<void> _commitDelete(OwnNote note) async {
@@ -461,6 +529,7 @@ class _ShelfViewState extends State<_ShelfView> {
       if (mounted) {
         setState(() {
           _deleting.remove(note.id);
+          _barred.remove(note.id);
           _own = [
             for (final n in _own)
               if (n.id != note.id) n
@@ -469,20 +538,23 @@ class _ShelfViewState extends State<_ShelfView> {
       }
     } catch (_) {
       if (!mounted) return;
-      setState(() => _deleting.remove(note.id));
+      setState(() {
+        _deleting.remove(note.id);
+        _barred.remove(note.id);
+      });
       showReToast(context, 'پاک کردن جزوه ناموفق بود. دوباره امتحان کن.', ReToastType.error);
     }
   }
 
-  /// The shelf's binders, or null while nothing is filed under a subject
-  /// (the shelf then shows the notes themselves, as before binders).
+  /// The shelf's binders, or null while no note has a subject (the shelf
+  /// then shows the notes themselves).
   List<Binder>? _bindersFor(List<StoreNote> items) {
-    final binders = buildBinders(_index, _liveOwn, items);
+    final binders = buildBinders(_liveOwn, items);
     // An open binder page follows; set after this frame, not during it.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _binders.value = binders;
     });
-    return binders.any((b) => b.subject != null) ? binders : null;
+    return binders.any((b) => !b.loose) ? binders : null;
   }
 
   @override
@@ -550,25 +622,31 @@ class _ShelfViewState extends State<_ShelfView> {
               const Padding(padding: EdgeInsets.all(40), child: Center(child: ReDotsLoader(color: AppColors.black1)))
             else if (items.isEmpty && own.isEmpty)
               _EmptyShelf(onWrite: _write)
-            else if (_bindersFor(items) case final binders?)
-              _ShelfGrid(
-                children: [
-                  _NewBookTile(onTap: _write),
-                  for (final b in binders) BinderBook(key: ValueKey('binder-${b.subject?.id}'), binder: b, index: _index, onTap: () => _openBinder(b)),
-                ],
-              )
-            else
-              _ShelfGrid(
-                children: [
-                  _NewBookTile(onTap: _write),
-                  for (final n in own)
-                    if (_deleting.containsKey(n.id))
-                      _DeletedBook(key: ValueKey('deleted-${n.id}'), note: n, time: _undoTime, onUndo: () => _undoDelete(n))
-                    else
-                      _OwnBook(key: ValueKey(n.id), note: n, onTap: () => _openOwn(n), onLongPress: () => _noteActions(n)),
-                  for (final n in items) _ShelfBook(note: n, onTap: () => _openItem(n)),
-                ],
-              ),
+            else ...[
+              if (!_coachClosed) ...[BinderCoach(onClose: _closeCoach), const SizedBox(height: 16)],
+              if (_bindersFor(items) case final binders?)
+                _ShelfGrid(
+                  children: [
+                    _NewBookTile(onTap: _write),
+                    for (final b in binders)
+                      BinderBook(
+                          key: ValueKey('binder-${b.key}'), binder: b, onTap: () => _openBinder(b), onLongPress: b.loose ? null : () => _binderLongPress(b)),
+                  ],
+                )
+              else
+                _ShelfGrid(
+                  children: [
+                    _NewBookTile(onTap: _write),
+                    for (final n in own)
+                      if (!_barred.contains(n.id))
+                        if (_deleting.containsKey(n.id))
+                          _DeletedBook(key: ValueKey('deleted-${n.id}'), note: n, time: _undoTime, onUndo: () => _undoDelete(n))
+                        else
+                          _OwnBook(key: ValueKey(n.id), note: n, onTap: () => _openOwn(n), onLongPress: () => _noteActions(n)),
+                    for (final n in items) _ShelfBook(note: n, onTap: () => _openItem(n)),
+                  ],
+                ),
+            ],
           ],
         ],
       ),

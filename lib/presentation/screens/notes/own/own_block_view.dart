@@ -3,10 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
 import 'package:simo_learn/features/notes/own_quiz.dart';
+import 'package:simo_learn/presentation/screens/chat/attachments/chat_format.dart';
+import 'package:simo_learn/presentation/screens/chat/attachments/voice_player.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/own/formula_sheet.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_kit.dart';
 import 'package:simo_learn/presentation/widgets/math_text.dart';
+import 'package:simo_learn/presentation/widgets/re_toast.dart';
 import 'package:simo_learn/utils/_utils.dart';
 
 /// The hint an empty block shows: one or two words, nothing more.
@@ -50,6 +53,7 @@ class OwnBlockView extends StatefulWidget {
     this.onShortcut,
     this.onSlash,
     this.onPickImage,
+    this.onRecordVoice,
     this.autofocus = false,
     this.quiz,
     this.onQuizTap,
@@ -90,6 +94,9 @@ class OwnBlockView extends StatefulWidget {
   final void Function(String? query)? onSlash;
   final VoidCallback? onPickImage;
 
+  /// A voice block without its recording yet: open the recorder.
+  final VoidCallback? onRecordVoice;
+
   /// A block just added: its first field opens with the keyboard.
   final bool autofocus;
 
@@ -111,6 +118,9 @@ class _OwnBlockViewState extends State<OwnBlockView> {
   final Map<String, FocusNode> _nodes = {};
 
   OwnBlock get b => widget.block;
+
+  /// The option tapped in a test block while reading.
+  int? _chosen;
 
   bool _autofocusUsed = false;
 
@@ -472,11 +482,254 @@ class _OwnBlockViewState extends State<OwnBlockView> {
         return _table();
       case OwnBlockType.compare:
         return _compare();
+      case OwnBlockType.voice:
+        return _voice();
+      case OwnBlockType.test:
+        return _test();
     }
   }
 
+  Widget _voice() {
+    final player = ChatVoicePlayer.instance;
+    final id = 'own-${b.id}';
+    final Widget sound = b.audio.isEmpty
+        ? GestureDetector(
+            onTap: widget.editing ? widget.onRecordVoice : null,
+            child: Container(
+              height: 64,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: Kit.peach.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(14)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.mic_none_rounded, size: 24, color: Kit.ink),
+                const SizedBox(width: 6),
+                Text('بزن تا ضبط کنی', style: Kit.style(size: 13.5, weight: 800, height: 1.5)),
+              ]),
+            ),
+          )
+        : ListenableBuilder(
+            listenable: player,
+            builder: (context, _) {
+              final current = player.isCurrent(id);
+              final total = (current ? player.duration : null) ?? Duration(seconds: b.secs);
+              final played = current && total.inMilliseconds > 0 ? (player.position.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0) : 0.0;
+              final started = current && (player.playing || player.position > Duration.zero);
+              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(children: [
+                  Semantics(
+                    button: true,
+                    label: current && player.playing ? 'مکث' : 'پخش ویس',
+                    child: GestureDetector(
+                      key: const ValueKey('own-voice-play'),
+                      onTap: () => player.toggleUrl(id, ownMediaUrl(b.audio), durationMs: b.secs * 1000, markHeard: false).catchError((Object _) {
+                        if (context.mounted) showReToast(context, 'ویس پخش نشد. اینترنتت رو چک کن.', ReToastType.error);
+                      }),
+                      child: Container(
+                        width: 46,
+                        height: 46,
+                        decoration: const BoxDecoration(color: Kit.ink, shape: BoxShape.circle),
+                        child: current && player.loading
+                            ? const Padding(padding: EdgeInsets.all(13), child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white))
+                            : Icon(current && player.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.white, size: 26),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: SizedBox(
+                      height: 34,
+                      child: CustomPaint(painter: VoiceWavePainter(values: b.wave, played: played, playedColor: Kit.ink, restColor: Kit.ghost)),
+                    ),
+                  ),
+                ]),
+                const SizedBox(height: 6),
+                Row(children: [
+                  Text(started ? '${voiceTimeLabel(player.position)} از ${voiceTimeLabel(total)}' : voiceTimeLabel(total),
+                      style: Kit.style(size: 12.5, weight: 700, color: Kit.muted, height: 1.5)),
+                  const Spacer(),
+                  if (started)
+                    GestureDetector(
+                      onTap: player.cycleSpeed,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                        decoration: BoxDecoration(color: const Color(0xFFF1F0F5), borderRadius: BorderRadius.circular(100)),
+                        child: Text('×${faDigits(player.speed.toString().replaceAll('.0', '').replaceAll('.', '٫'))}',
+                            style: Kit.style(size: 12, weight: 900, height: 1.5)),
+                      ),
+                    ),
+                ]),
+              ]);
+            },
+          );
+    return KitBox(
+      label: 'ویس',
+      labelFill: Kit.peach,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        sound,
+        if (widget.editing || b.text.trim().isNotEmpty) ...[
+          const SizedBox(height: 8),
+          _text('text', b.text, (v) => b.text = v, style: Kit.style(size: 14, weight: 700), hint: 'یه خط بنویس این ویس درباره‌ی چیه'),
+        ],
+      ]),
+    );
+  }
+
+  Widget _test() {
+    final edit = widget.editing;
+    if (b.items.isEmpty) b.items = ['', '', '', ''];
+    final right = b.answer;
+    final chosen = _chosen;
+    final small = Kit.style(size: 12.5, weight: 700, color: Kit.muted, height: 1.6);
+    Widget optionRow(int i) {
+      final text = b.items[i];
+      if (edit) {
+        final isRight = right == i;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(children: [
+            Semantics(
+              button: true,
+              selected: isRight,
+              label: 'گزینه‌ی ${faDigits('${i + 1}')} جواب درسته',
+              child: GestureDetector(
+                key: ValueKey('own-test-right-$i'),
+                onTap: () {
+                  setState(() => b.answer = i);
+                  widget.onChanged?.call();
+                },
+                child: Container(
+                  width: 26,
+                  height: 26,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isRight ? Kit.mintInk : Colors.white,
+                    border: Border.all(color: isRight ? Kit.mintInk : Kit.ghost, width: 2),
+                  ),
+                  child: isRight ? const Icon(Icons.check_rounded, size: 16, color: Colors.white) : null,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                decoration: BoxDecoration(color: isRight ? Kit.mint : const Color(0xFFF3F2F7), borderRadius: BorderRadius.circular(14)),
+                child: _field('item$i', text, (v) => b.items[i] = v,
+                    style: Kit.style(weight: 800), hint: 'گزینه‌ی ${faDigits('${i + 1}')}', multi: false, action: TextInputAction.next),
+              ),
+            ),
+            if (widget.selected && b.items.length > 2)
+              Semantics(
+                button: true,
+                label: 'حذف گزینه',
+                child: GestureDetector(
+                  onTap: () {
+                    setState(() {
+                      b.items.removeAt(i);
+                      if (right != null) b.answer = right == i ? null : (right > i ? right - 1 : right);
+                    });
+                    widget.onChanged?.call();
+                  },
+                  child: const Padding(padding: EdgeInsetsDirectional.only(start: 6), child: Icon(Icons.close_rounded, size: 18, color: Kit.ghost)),
+                ),
+              ),
+          ]),
+        );
+      }
+      // Reading: tap an option to answer; then the right one turns green
+      // and a wrong pick red.
+      final answered = chosen != null && right != null;
+      final isRight = answered && i == right;
+      final isWrong = answered && i == chosen && i != right;
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: GestureDetector(
+          key: ValueKey('own-test-option-$i'),
+          onTap: right == null || answered ? null : () => setState(() => _chosen = i),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: isRight ? Kit.mint : (isWrong ? Kit.pink : const Color(0xFFF3F2F7)),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(children: [
+              Container(
+                width: 26,
+                height: 26,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: isRight ? Kit.mintInk : (isWrong ? Kit.pinkInk : Colors.white),
+                ),
+                child: Text(faDigits('${i + 1}'),
+                    style: Kit.style(size: 12.5, weight: 900, height: 1.4, color: isRight || isWrong ? Colors.white : Kit.ink)),
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: _rich(text, Kit.style(weight: isRight ? 900 : 700))),
+              if (isRight) const Icon(Icons.check_rounded, size: 18, color: Kit.mintInk),
+              if (isWrong) Text('جواب تو', style: Kit.style(size: 12.5, weight: 900, color: Kit.pinkInk, height: 1.5)),
+            ]),
+          ),
+        ),
+      );
+    }
+
+    final shown = [for (var i = 0; i < b.items.length; i++) if (edit || b.items[i].trim().isNotEmpty) i];
+    final showWorked = !edit && b.sub.trim().isNotEmpty && (chosen != null || right == null);
+    return Container(
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: Kit.shadow),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          const KitLabel('تست', fill: Kit.blue),
+          const SizedBox(width: 8),
+          if (edit)
+            Expanded(child: _field('label', b.label, (v) => b.label = v, style: small, hint: 'منبع، مثلاً کنکور ۱۴۰۲', multi: false))
+          else if (b.label.trim().isNotEmpty)
+            Expanded(child: Text(b.label.trim(), style: small, maxLines: 1, overflow: TextOverflow.ellipsis)),
+        ]),
+        const SizedBox(height: 10),
+        _text('text', b.text, (v) => b.text = v, style: Kit.style(size: 15.5, weight: 900, height: 1.8), hint: 'صورت سوال'),
+        const SizedBox(height: 10),
+        if (edit) ...[
+          Text(right == null ? 'دایره‌ی کنار جواب درست رو بزن' : 'گزینه‌ها', style: small),
+          const SizedBox(height: 6),
+        ],
+        for (final i in shown) optionRow(i),
+        if (edit && widget.selected && b.items.length < 6)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: () {
+                setState(() => b.items.add(''));
+                widget.onChanged?.call();
+                _focus('item${b.items.length - 1}');
+              },
+              icon: const Icon(Icons.add_rounded, size: 18, color: Kit.muted),
+              label: Text('گزینه', style: Kit.style(size: 13, weight: 800, color: Kit.muted)),
+            ),
+          ),
+        if (edit) ...[
+          const SizedBox(height: 4),
+          Text('پاسخ تشریحی، اگه خواستی', style: small),
+          const SizedBox(height: 4),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            decoration: BoxDecoration(color: const Color(0xFFF3F2F7), borderRadius: BorderRadius.circular(14)),
+            child: _text('sub', b.sub, (v) => b.sub = v, style: Kit.style(size: 14), hint: 'راه حل'),
+          ),
+        ] else if (showWorked) ...[
+          const Padding(padding: EdgeInsets.symmetric(vertical: 6), child: _Dashed()),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('پاسخ: ', style: Kit.style(size: 14, weight: 900)),
+            Expanded(child: _rich(b.sub, Kit.style(size: 14, color: Kit.muted))),
+          ]),
+        ],
+      ]),
+    );
+  }
+
   Widget _figure() {
-    final url = b.imageUrl;
+    final url = b.image.isEmpty ? null : b.pictureUrl;
     final Widget picture = b.image.isEmpty
         ? GestureDetector(
             onTap: widget.editing ? widget.onPickImage : null,

@@ -5,6 +5,7 @@ import 'package:simo_learn/features/notes/binders.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
+import 'package:simo_learn/presentation/screens/notes/own/own_kit.dart';
 import 'package:simo_learn/presentation/screens/notes/pastel_cover.dart';
 import 'package:simo_learn/utils/_utils.dart';
 import 'package:solar_icons/solar_icons.dart';
@@ -12,45 +13,59 @@ import 'package:solar_icons/solar_icons.dart';
 /// What the binder page asks the shelf to do; the shelf reloads afterwards
 /// and pushes the new binders through [BinderScreen.binders].
 class BinderActions {
-  const BinderActions({required this.openOwn, required this.openBought, required this.write, required this.ownActions});
+  const BinderActions({required this.openOwn, required this.openBought, required this.write, required this.ownActions, required this.addTopics});
 
   final Future<void> Function(OwnNote note) openOwn;
   final Future<void> Function(StoreNote note) openBought;
 
-  /// A new note; [nodeId] and [title] start it at an empty topic.
-  final Future<void> Function({String? nodeId, String? title}) write;
+  /// A new note, starting in [subject] and [chapter].
+  final Future<void> Function({String? subject, String? chapter}) write;
 
-  /// A long press on an own note (edit, name, move, delete).
+  /// A long press on an own note (edit, name, subject and chapter, delete).
   final Future<void> Function(OwnNote note, BuildContext from) ownActions;
+
+  /// Names topics to write later: in [chapter], or in a new chapter when
+  /// null.
+  final Future<void> Function(String subject, String? chapter, BuildContext from) addTopics;
 }
 
 // ---------------------------------------------------------------------------
 // The binder on the shelf
 
 /// A subject's binder: a cover in the subject's pastel with a tab on its
-/// edge for each chapter that has notes. A null [binder.subject] is «بقیه».
+/// edge for each chapter. A loose binder is «بقیه».
 class BinderBook extends StatelessWidget {
-  const BinderBook({super.key, required this.binder, required this.index, required this.onTap});
+  const BinderBook({super.key, required this.binder, required this.onTap, this.onLongPress});
 
   final Binder binder;
-  final CurriculumIndex index;
   final VoidCallback onTap;
+
+  /// Rename or delete; null for «بقیه».
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
-    final chapters = binder.subject == null ? 0 : binder.chapters(index);
-    final sub = chapters > 0 ? '${faNum(binder.count)} جزوه، ${faNum(chapters)} فصل' : '${faNum(binder.count)} جزوه';
+    final chapters = binder.namedChapters;
+    final pending = binder.pendingCount, written = binder.count - pending;
+    final sub = switch ((written, pending)) {
+      (_, 0) => '${faNum(written)} جزوه',
+      (0, _) => '${faNum(pending)} مونده',
+      _ => '${faNum(written)} جزوه، ${faNum(pending)} مونده',
+    };
+    final label = binder.loose ? 'بقیه' : binder.label;
     return Semantics(
       button: true,
-      label: binder.subject == null ? 'بقیه جزوه‌ها' : 'دفتر ${binder.label}',
+      label: binder.loose ? 'بقیه جزوه‌ها' : 'دفتر $label',
+      onLongPressHint: onLongPress == null ? null : 'تغییر اسم یا پاک کردن',
       child: GestureDetector(
         onTap: onTap,
+        onLongPress: onLongPress,
         behavior: HitTestBehavior.opaque,
         child: LayoutBuilder(builder: (context, c) {
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            BinderCover(label: binder.label, loose: binder.subject == null, tabs: chapters, width: c.maxWidth),
+            BinderCover(label: label, loose: binder.loose, tabs: chapters, width: c.maxWidth),
             const SizedBox(height: 8),
-            NText(binder.label, size: 12.5, weight: 800, align: TextAlign.center, maxLines: 2, height: 1.5),
+            NText(label, size: 12.5, weight: 800, align: TextAlign.center, maxLines: 2, height: 1.5),
             NText(sub, size: 11, weight: 600, color: AppColors.gray, align: TextAlign.center, maxLines: 1),
           ]);
         }),
@@ -70,7 +85,7 @@ class BinderCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final design = PastelDesign.of(null, seed: label);
+    final design = PastelDesign.of(null, seed: placeKey(label));
     final tabW = width * 0.09, tabH = width * 0.15;
     final cover = loose
         ? Container(
@@ -109,11 +124,10 @@ class BinderCover extends StatelessWidget {
 // Inside a binder
 
 class BinderScreen extends StatefulWidget {
-  const BinderScreen({super.key, required this.subjectId, required this.index, required this.binders, required this.actions});
+  const BinderScreen({super.key, required this.binderKey, required this.binders, required this.actions});
 
-  /// Null: «بقیه».
-  final String? subjectId;
-  final CurriculumIndex index;
+  /// [placeKey] of the subject; empty: «بقیه».
+  final String binderKey;
   final ValueListenable<List<Binder>> binders;
   final BinderActions actions;
 
@@ -122,46 +136,37 @@ class BinderScreen extends StatefulWidget {
 }
 
 class _BinderScreenState extends State<BinderScreen> {
-  /// Chapters opened or closed by hand; the rest start open when they hold
-  /// notes.
-  final _open = <String, bool>{};
-
-  Binder? _find(List<Binder> all) {
-    for (final b in all) {
-      if (b.subject?.id == widget.subjectId) return b;
-    }
-    return null;
-  }
+  /// Chapters closed by hand.
+  final _closed = <String>{};
 
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<List<Binder>>(
       valueListenable: widget.binders,
       builder: (context, all, _) {
-        final subject = widget.index.node(widget.subjectId);
-        final binder = _find(all) ?? Binder(subject: subject, label: subject == null ? 'بقیه' : widget.index.label(subject));
-        final layout = binder.subject == null ? null : BinderLayout(widget.index, binder);
+        Binder? binder;
+        for (final b in all) {
+          if (b.key == widget.binderKey) binder = b;
+        }
+        // Its last note moved away: the page is just empty.
+        final b = binder ?? Binder('');
+        final loose = widget.binderKey.isEmpty;
+        final chapters = b.chapters;
         return NotesPage(
           child: ListView(
             padding: const EdgeInsets.only(bottom: 40),
             children: [
               NotesTopBar(
-                title: binder.subject == null ? 'بقیه جزوه‌ها' : binder.label,
-                trailing: binder.subject == null
-                    ? null
-                    : NRoundButton(icon: Icons.add_rounded, label: 'جزوه جدید', onTap: () => widget.actions.write(nodeId: binder.subject!.id)),
+                title: loose ? 'بقیه جزوه‌ها' : b.label,
+                trailing: loose ? null : NRoundButton(icon: Icons.add_rounded, label: 'جزوه جدید', onTap: () => widget.actions.write(subject: b.label)),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  _Hero(binder: binder, layout: layout),
-                  if (layout == null)
-                    _Card(children: [for (final row in _rows(binder.own, binder.bought)) row])
-                  else ...[
-                    if (layout.own.isNotEmpty || layout.bought.isNotEmpty)
-                      _Card(header: const _CardHeader(title: 'کل کتاب'), children: _rows(layout.own, layout.bought)),
-                    for (final c in layout.chapters) _chapter(c),
-                  ],
+                  _Hero(binder: b, loose: loose),
+                  if (b.next case final next?) _Next(note: next, onTap: () => widget.actions.openOwn(next)),
+                  for (final c in chapters) _chapter(b, c, alone: chapters.length == 1 && c.name.isEmpty),
+                  if (!loose) _NewChapter(onTap: () => widget.actions.addTopics(b.label, null, context)),
                 ]),
               ),
             ],
@@ -171,78 +176,66 @@ class _BinderScreenState extends State<BinderScreen> {
     );
   }
 
-  List<Widget> _rows(List<OwnNote> own, List<StoreNote> bought) => [
-        for (final n in own) _OwnRow(note: n, onTap: () => widget.actions.openOwn(n), onLongPress: () => widget.actions.ownActions(n, context)),
-        for (final n in bought) _BoughtRow(note: n, onTap: () => widget.actions.openBought(n)),
-      ];
-
-  Widget _chapter(ChapterView c) {
-    final open = _open[c.chapter.id] ?? c.count > 0;
-    final total = c.topics.length;
-    final counter = total > 0 ? '${faNum(c.filledTopics)} از ${faNum(total)}' : (c.count > 0 ? '${faNum(c.count)} جزوه' : 'خالی');
+  Widget _chapter(Binder b, BinderChapter c, {required bool alone}) {
+    final key = placeKey(c.name);
+    final open = alone || !_closed.contains(key);
+    final rows = [
+      for (final n in c.own)
+        isPending(n)
+            ? _PendingRow(note: n, onTap: () => widget.actions.openOwn(n), onLongPress: () => widget.actions.ownActions(n, context))
+            : _OwnRow(note: n, onTap: () => widget.actions.openOwn(n), onLongPress: () => widget.actions.ownActions(n, context)),
+      for (final n in c.bought) _BoughtRow(note: n, onTap: () => widget.actions.openBought(n)),
+      if (!b.loose) _AddRow(onTap: () => widget.actions.addTopics(b.label, c.name, context)),
+    ];
+    final pending = c.pending.length;
     return _Card(
-      header: _CardHeader(
-        title: c.chapter.title,
-        counter: counter,
-        open: open,
-        onTap: () {
-          HapticFeedback.selectionClick();
-          setState(() => _open[c.chapter.id] = !open);
-        },
-      ),
-      children: !open
-          ? const []
-          : [
-              ..._rows(c.own, c.bought),
-              for (final t in c.topics)
-                if (t.count == 0)
-                  _EmptyTopicRow(title: t.topic.title, onWrite: () => widget.actions.write(nodeId: t.topic.id, title: t.topic.title))
-                else
-                  ..._rows(t.own, t.bought),
-              // A chapter with no topics: write straight into it.
-              if (c.topics.isEmpty && c.count == 0) _EmptyTopicRow(title: 'هنوز جزوه‌ای نداره', onWrite: () => widget.actions.write(nodeId: c.chapter.id)),
-            ],
+      // Only notes without a chapter: no header needed.
+      header: alone
+          ? null
+          : _CardHeader(
+              title: c.name.isEmpty ? 'بدون فصل' : c.name,
+              counter: pending > 0 ? '${faNum(c.written)} از ${faNum(c.count)} نوشته شده' : '${faNum(c.count)} جزوه',
+              open: open,
+              onTap: () {
+                HapticFeedback.selectionClick();
+                setState(() => open ? _closed.add(key) : _closed.remove(key));
+              },
+            ),
+      children: open ? rows : const [],
     );
   }
 }
 
 class _Hero extends StatelessWidget {
-  const _Hero({required this.binder, required this.layout});
+  const _Hero({required this.binder, required this.loose});
 
   final Binder binder;
-  final BinderLayout? layout;
+  final bool loose;
 
   @override
   Widget build(BuildContext context) {
-    final l = layout;
     final cards = binder.own.fold(0, (s, n) => s + n.cardCount);
-    final sub = cards > 0 ? '${faNum(binder.count)} جزوه، ${faNum(cards)} کارت' : '${faNum(binder.count)} جزوه';
+    final chapters = binder.namedChapters;
+    final pending = binder.pendingCount;
+    final parts = [
+      if (chapters > 0) '${faNum(chapters)} فصل',
+      '${faNum(binder.count - pending)} جزوه',
+      if (pending > 0) '${faNum(pending)} مونده',
+      if (cards > 0) '${faNum(cards)} کارت',
+    ];
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(color: AppColors.white, borderRadius: BorderRadius.circular(24), boxShadow: notesSoftShadow),
       child: Row(children: [
-        BinderCover(label: binder.label, loose: binder.subject == null, tabs: binder.subject == null ? 0 : 2, width: 58, showLabel: false),
+        BinderCover(label: binder.label, loose: loose, tabs: loose ? 0 : chapters, width: 58, showLabel: false),
         const SizedBox(width: 16),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            NText(binder.subject == null ? 'جزوه‌های بدون دفتر' : 'دفتر ${binder.label}', size: 16, weight: 1000, maxLines: 1),
-            NText(sub, size: 12, weight: 700, color: AppColors.gray, maxLines: 1),
-            if (l != null && l.topics > 0) ...[
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(9),
-                child: LinearProgressIndicator(
-                  value: l.filledTopics / l.topics,
-                  minHeight: 7,
-                  backgroundColor: AppColors.gray1,
-                  color: AppColors.black1,
-                ),
-              ),
-              const SizedBox(height: 6),
-              NText('${faNum(l.filledTopics)} مبحث از ${faNum(l.topics)} مبحث کتاب', size: 11.5, weight: 700, color: AppColors.gray, maxLines: 1),
-            ] else if (binder.subject == null) ...[
+            NText(loose ? 'جزوه‌های بدون درس' : 'دفتر ${binder.label}', size: 16, weight: 1000, maxLines: 1),
+            NText(parts.join('، '), size: 12, weight: 700, color: AppColors.gray, maxLines: 1),
+            if (loose) ...[
               const SizedBox(height: 4),
-              const NText('برای مرتب کردن، جزوه رو نگه دار و «بذارش تو دفتر» رو بزن.', size: 11.5, weight: 600, color: AppColors.gray, height: 1.7),
+              const NText('جزوه رو نگه دار و «درس و فصل» رو بزن تا بره تو دفترش.', size: 11.5, weight: 600, color: AppColors.gray, height: 1.7),
             ],
           ]),
         ),
@@ -269,17 +262,17 @@ class _Card extends StatelessWidget {
 }
 
 class _CardHeader extends StatelessWidget {
-  const _CardHeader({required this.title, this.counter, this.open, this.onTap});
+  const _CardHeader({required this.title, required this.counter, required this.open, required this.onTap});
 
   final String title;
-  final String? counter;
-  final bool? open;
-  final VoidCallback? onTap;
+  final String counter;
+  final bool open;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      button: onTap != null,
+      button: true,
       expanded: open,
       child: GestureDetector(
         onTap: onTap,
@@ -288,15 +281,13 @@ class _CardHeader extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 15, 16, 11),
           child: Row(children: [
             Expanded(child: NText(title, size: 14.5, weight: 1000, maxLines: 2, height: 1.5)),
-            if (counter != null) NText(counter!, size: 11.5, weight: 800, color: AppColors.gray, maxLines: 1),
-            if (open != null) ...[
-              const SizedBox(width: 4),
-              AnimatedRotation(
-                turns: open! ? 0.25 : 0,
-                duration: const Duration(milliseconds: 160),
-                child: const Icon(Icons.chevron_left_rounded, size: 22, color: AppColors.gray),
-              ),
-            ],
+            NText(counter, size: 11.5, weight: 800, color: AppColors.gray, maxLines: 1),
+            const SizedBox(width: 4),
+            AnimatedRotation(
+              turns: open ? 0.25 : 0,
+              duration: const Duration(milliseconds: 160),
+              child: const Icon(Icons.chevron_left_rounded, size: 22, color: AppColors.gray),
+            ),
           ]),
         ),
       ),
@@ -325,7 +316,7 @@ class _Row extends StatelessWidget {
         onLongPress: onLongPress,
         behavior: HitTestBehavior.opaque,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 56),
+          constraints: const BoxConstraints(minHeight: 52),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
             child: Row(children: [
@@ -356,7 +347,7 @@ class _OwnRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _Row(
-      lead: BookCover(cover: note.coverForView, title: note.title, width: 34, showLabel: false),
+      lead: const NoteIcon(Icons.description_outlined),
       title: note.title,
       sub: note.cardCount > 0 ? 'نوشته خودت، ${faNum(note.cardCount)} کارت' : 'نوشته خودت',
       trailing: const Icon(SolarIconsOutline.pen2, size: 17, color: AppColors.gray),
@@ -383,98 +374,235 @@ class _BoughtRow extends StatelessWidget {
     } else {
       sub = 'جزوه آماده، ${faNum(p.percent)}٪ خوندی';
     }
+    return _Row(lead: const NoteIcon(Icons.auto_stories_outlined), title: note.title, sub: sub, onTap: onTap);
+  }
+}
+
+/// A note inside a binder: an icon in a small tile. Only the binder itself
+/// wears a cover.
+class NoteIcon extends StatelessWidget {
+  const NoteIcon(this.icon, {super.key, this.outlined = false, this.size = 38});
+
+  final IconData icon;
+  final bool outlined;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: outlined ? null : AppColors.gray1,
+        borderRadius: BorderRadius.circular(size * 0.3),
+        border: outlined ? Border.all(color: AppColors.gray2, width: 1.5) : null,
+      ),
+      child: Icon(icon, size: size * 0.5, color: outlined ? AppColors.gray : AppColors.black1),
+    );
+  }
+}
+
+/// A topic only named so far: faded, with «بنویس».
+class _PendingRow extends StatelessWidget {
+  const _PendingRow({required this.note, required this.onTap, required this.onLongPress});
+
+  final OwnNote note;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
     return _Row(
-      lead: BookCover(cover: note.coverUrl, title: note.title, width: 34, showLabel: false),
+      lead: const NoteIcon(Icons.add_rounded, outlined: true),
       title: note.title,
-      sub: sub,
+      faded: true,
+      trailing: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(100)),
+        child: const NText('بنویس', size: 11.5, weight: 900, color: Colors.white, maxLines: 1),
+      ),
+      onTap: onTap,
+      onLongPress: onLongPress,
+    );
+  }
+}
+
+/// «بعدی»: the first topic still to write.
+class _Next extends StatelessWidget {
+  const _Next({required this.note, required this.onTap});
+
+  final OwnNote note;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'بعدی: ${note.title}',
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          margin: const EdgeInsets.only(top: 14),
+          padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+          decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(20)),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                NText('بعدی: ${note.title}', size: 13.5, weight: 900, color: Colors.white, maxLines: 1),
+                NText(note.chapter.isEmpty ? 'فقط اسمش رو نوشتی' : '${note.chapter}؛ فقط اسمش رو نوشتی',
+                    size: 11, weight: 700, color: const Color(0xFFB9B9C4), maxLines: 1),
+              ]),
+            ),
+            const SizedBox(width: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(100)),
+              child: const NText('بنویس', size: 12, weight: 1000, color: Colors.white, maxLines: 1),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// «فصل جدید» at the foot of a binder.
+class _NewChapter extends StatelessWidget {
+  const _NewChapter({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'فصل جدید',
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: onTap,
+        child: CustomPaint(
+          painter: _DashedBorder(),
+          child: Container(
+            margin: const EdgeInsets.only(top: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: const Row(children: [
+              Icon(Icons.add_rounded, size: 22, color: AppColors.gray),
+              SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  NText('فصل جدید', size: 13.5, weight: 900, color: AppColors.black1, maxLines: 1),
+                  NText('اسمش و موضوع‌هاش رو بنویس', size: 11, weight: 700, color: AppColors.gray, maxLines: 1),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DashedBorder extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = RRect.fromRectAndRadius(Rect.fromLTWH(0.75, 14.75, size.width - 1.5, size.height - 15.5), const Radius.circular(22));
+    final paint = Paint()
+      ..color = AppColors.gray2
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    for (final metric in (Path()..addRRect(rect)).computeMetrics()) {
+      for (var d = 0.0; d < metric.length; d += 10) {
+        canvas.drawPath(metric.extractPath(d, d + 5), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _AddRow extends StatelessWidget {
+  const _AddRow({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return _Row(
+      lead: const NoteIcon(Icons.add_rounded, outlined: true),
+      title: 'موضوع به این فصل',
+      faded: true,
       onTap: onTap,
     );
   }
 }
 
-class _EmptyTopicRow extends StatelessWidget {
-  const _EmptyTopicRow({required this.title, required this.onWrite});
-
-  final String title;
-  final VoidCallback onWrite;
-
-  @override
-  Widget build(BuildContext context) {
-    return _Row(
-      lead: Container(
-        width: 34,
-        height: 34 * 4 / 3,
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), border: Border.all(color: AppColors.gray2, width: 1.5)),
-        child: const Icon(Icons.add_rounded, size: 18, color: AppColors.gray),
-      ),
-      title: title,
-      faded: true,
-      onTap: onWrite,
-      trailing: Container(
-        height: 32,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(100)),
-        child: const NText('بنویس', size: 12, weight: 900, maxLines: 1),
-      ),
-    );
-  }
-}
-
 // ---------------------------------------------------------------------------
-// Picking a place: subject, chapter, topic
+// Subject and chapter: typed freely, suggested like tags
 
-/// The three chip rows of the new-note sheet. Tapping a chosen chip again
-/// lets it go (and everything under it); with nothing chosen the note is
-/// not filed.
-class PlacePicker extends StatelessWidget {
-  const PlacePicker({super.key, required this.index, required this.place, required this.onChanged, this.filled = const {}});
+/// A text field with suggestion chips under it. Tapping a chip fills the
+/// field; tapping the chip that matches it clears the field. Anything typed
+/// is fine.
+class SuggestField extends StatelessWidget {
+  const SuggestField({
+    super.key,
+    required this.label,
+    required this.controller,
+    required this.hint,
+    required this.suggestions,
+    required this.onChanged,
+    this.optional = false,
+    this.maxLength = 40,
+  });
 
-  final CurriculumIndex index;
-  final TreePlace? place;
-  final ValueChanged<TreePlace?> onChanged;
+  final String label;
+  final TextEditingController controller;
+  final String hint;
+  final List<PlaceChip> suggestions;
+  final VoidCallback onChanged;
+  final bool optional;
+  final int maxLength;
 
-  /// Nodes that already have a note: their chips get a tick.
-  final Set<String> filled;
+  static const _maxChips = 10;
 
   @override
   Widget build(BuildContext context) {
-    final p = place;
-    final chapters = p == null ? const <CurriculumNode>[] : index.children(p.subject.id);
-    final topics = p?.chapter == null ? const <CurriculumNode>[] : index.children(p!.chapter!.id);
+    final current = placeKey(controller.text);
+    final chips = suggestions.take(_maxChips).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const _Step(n: 1, label: 'کدوم درس؟'),
-      _Chips(children: [
-        for (final s in index.subjects)
-          _Chip(
-            label: index.label(s),
-            on: p?.subject.id == s.id,
-            onTap: () => onChanged(p?.subject.id == s.id ? null : TreePlace(subject: s)),
-          ),
+      Row(children: [
+        NText(label, size: 14, weight: 900, maxLines: 1),
+        if (optional) ...[const SizedBox(width: 6), const NText('اختیاری', size: 11.5, weight: 700, color: AppColors.gray, maxLines: 1)],
       ]),
-      if (chapters.isNotEmpty) ...[
-        const SizedBox(height: 14),
-        const _Step(n: 2, label: 'کدوم فصل؟'),
-        _Chips(children: [
-          for (final (i, c) in chapters.indexed)
+      const SizedBox(height: 6),
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 2),
+        decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(18)),
+        child: TextField(
+          controller: controller,
+          maxLength: maxLength,
+          textDirection: TextDirection.rtl,
+          style: Kit.style(size: 15, weight: 800, height: 1.6),
+          decoration: InputDecoration(border: InputBorder.none, counterText: '', hintText: hint, hintStyle: Kit.style(size: 14, color: Kit.ghost, height: 1.6)),
+          onChanged: (_) => onChanged(),
+        ),
+      ),
+      if (chips.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        Wrap(spacing: 7, runSpacing: 7, children: [
+          for (final s in chips)
             _Chip(
-              label: '${faNum(i + 1)}. ${c.title}',
-              on: p!.chapter?.id == c.id,
-              done: index.children(c.id).isEmpty && filled.contains(c.id),
-              onTap: () => onChanged(TreePlace(subject: p.subject, chapter: p.chapter?.id == c.id ? null : c)),
-            ),
-        ]),
-      ],
-      if (topics.isNotEmpty) ...[
-        const SizedBox(height: 14),
-        const _Step(n: 3, label: 'کدوم مبحث؟'),
-        _Chips(children: [
-          for (final t in topics)
-            _Chip(
-              label: t.title,
-              on: p!.topic?.id == t.id,
-              done: filled.contains(t.id),
-              onTap: () => onChanged(TreePlace(subject: p.subject, chapter: p.chapter, topic: p.topic?.id == t.id ? null : t)),
+              label: s.name,
+              extra: s.extra,
+              on: placeKey(s.name) == current,
+              onTap: () {
+                final on = placeKey(s.name) == current;
+                controller.text = on ? '' : s.name;
+                controller.selection = TextSelection.collapsed(offset: controller.text.length);
+                onChanged();
+              },
             ),
         ]),
       ],
@@ -482,46 +610,12 @@ class PlacePicker extends StatelessWidget {
   }
 }
 
-class _Step extends StatelessWidget {
-  const _Step({required this.n, required this.label});
-
-  final int n;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(children: [
-        Container(
-          width: 20,
-          height: 20,
-          alignment: Alignment.center,
-          decoration: const BoxDecoration(color: AppColors.black1, shape: BoxShape.circle),
-          child: NText(faNum(n), size: 11, weight: 900, color: Colors.white, maxLines: 1),
-        ),
-        const SizedBox(width: 8),
-        NText(label, size: 14, weight: 900, maxLines: 1),
-      ]),
-    );
-  }
-}
-
-class _Chips extends StatelessWidget {
-  const _Chips({required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => Wrap(spacing: 8, runSpacing: 8, children: children);
-}
-
 class _Chip extends StatelessWidget {
-  const _Chip({required this.label, required this.on, required this.onTap, this.done = false});
+  const _Chip({required this.label, required this.on, required this.onTap, this.extra = false});
 
   final String label;
   final bool on;
-  final bool done;
+  final bool extra;
   final VoidCallback onTap;
 
   @override
@@ -529,7 +623,7 @@ class _Chip extends StatelessWidget {
     return Semantics(
       button: true,
       selected: on,
-      label: done ? '$label، نوشتی' : label,
+      label: label,
       excludeSemantics: true,
       child: GestureDetector(
         onTap: () {
@@ -537,16 +631,15 @@ class _Chip extends StatelessWidget {
           onTap();
         },
         child: Container(
-          height: 40,
-          padding: const EdgeInsets.symmetric(horizontal: 15),
-          decoration: BoxDecoration(color: on ? AppColors.black1 : AppColors.gray1, borderRadius: BorderRadius.circular(100)),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            NText(label, size: 13, weight: 800, color: on ? Colors.white : (done ? AppColors.gray : AppColors.black1), maxLines: 1),
-            if (done) ...[
-              const SizedBox(width: 5),
-              Icon(Icons.check_rounded, size: 16, color: on ? Colors.white : AppColors.success),
-            ],
-          ]),
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(
+            // The admin's names are filled; the student's own are outlined.
+            color: on ? AppColors.black1 : (extra ? AppColors.white : AppColors.gray1),
+            borderRadius: BorderRadius.circular(100),
+            border: Border.all(color: on ? AppColors.black1 : (extra ? AppColors.gray2 : AppColors.gray1), width: 1.2),
+          ),
+          child: Center(widthFactor: 1, child: NText(label, size: 12.5, weight: 800, color: on ? Colors.white : AppColors.black1, maxLines: 1)),
         ),
       ),
     );

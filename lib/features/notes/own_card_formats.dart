@@ -55,6 +55,8 @@ List<CardFormat> formatsFor(OwnBlockType type) => switch (type) {
           CardFormat('boxes', 'روی عکس بپوشون', hint: 'جاهایی که باید یادت بمونه رو بکش', input: FormatInput.boxes, multi: true),
           CardFormat('caption', 'عکس ← زیرنویس'),
         ],
+      OwnBlockType.voice => const [CardFormat('explain', 'بلند توضیحش بده', hint: 'بعد ویس خودت رو گوش بده')],
+      OwnBlockType.test => const [CardFormat('choice', 'همین تست', hint: 'گزینه‌ها جابه‌جا نمی‌شن')],
       OwnBlockType.h2 => const [],
     };
 
@@ -311,6 +313,26 @@ OwnCard? buildCard(OwnBlock b, String format, String param, String id, {String h
       if (b.cols.length < 2) return null;
       return _basic(id, format, '', 'فرق ${b.cols.map((c) => '«${plainText(c.title)}»').join(' و ')} چیه؟',
           b.cols.map((c) => '${plainText(c.title)}: ${plainText(c.text)}').join('\n'));
+    case 'explain':
+      if (b.audio.isEmpty) return null;
+      final topic = plainText(b.label).isNotEmpty ? plainText(b.label) : (heading.isNotEmpty ? heading : 'این قسمت');
+      final back = plainText(b.text).isNotEmpty ? plainText(b.text) : 'ویس خودت رو گوش بده و ببین چقدرش رو گفتی.';
+      final c = _basic(id, format, '', '«$topic» رو بلند توضیح بده.', back);
+      return c == null ? null : OwnCard(id: c.id, format: c.format, param: '', kind: c.kind, front: c.front, back: c.back, audio: b.audio);
+    case 'choice':
+      final q = b.text.trim();
+      final right = b.answer;
+      if (q.isEmpty || right == null || right < 0 || right >= b.items.length || b.items[right].trim().isEmpty) return null;
+      // Empty options drop out; the right one keeps its place among the rest.
+      final options = <String>[];
+      var correct = -1;
+      for (var i = 0; i < b.items.length; i++) {
+        if (b.items[i].trim().isEmpty) continue;
+        if (i == right) correct = options.length;
+        options.add(b.items[i].trim());
+      }
+      if (options.length < 2) return null;
+      return OwnCard(id: id, format: format, param: '', kind: ReviewKind.choice, front: q, options: options, correct: correct, note: b.sub.trim());
     case 'caption':
       if (b.image.isEmpty) return null;
       return _basic(id, format, '', 'این عکس چیه؟', plainText(b.sub), image: b.image);
@@ -320,7 +342,7 @@ OwnCard? buildCard(OwnBlock b, String format, String param, String id, {String h
 }
 
 extension on OwnCard {
-  OwnCard copyWithParam(String p) => OwnCard(id: id, format: format, param: p, kind: kind, front: front, back: back, cloze: cloze, masks: masks, image: image, ask: ask);
+  OwnCard copyWithParam(String p) => copyWith(param: p);
 }
 
 /// The cards [format] makes from [b] now. [picks] are the hidden words (pick),

@@ -235,6 +235,22 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
+  testWidgets('the note and flashcards switch shows only while reading', (tester) async {
+    await show(tester, _note());
+    expect(find.text('فلش‌کارت‌ها'), findsNothing);
+    await tester.tap(find.text('تموم شد'));
+    await tester.pumpAndSettle();
+    expect(find.text('فلش‌کارت‌ها'), findsOneWidget);
+    await tester.tap(find.text('ویرایش'));
+    await tester.pumpAndSettle();
+    expect(find.text('فلش‌کارت‌ها'), findsNothing);
+    // A block's card count opens the cards; the switch is there to come back.
+    await tester.tap(find.bySemanticsLabel('۱ کارت'));
+    await tester.pumpAndSettle();
+    expect(find.text('فلش‌کارت‌ها'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('a new note is just one text block, no layouts', (tester) async {
     final note = OwnNote(id: 'e2', title: 'لغت', blocks: [OwnBlock(type: OwnBlockType.p)]);
     await show(tester, note);

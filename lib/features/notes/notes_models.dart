@@ -659,6 +659,7 @@ class ReviewItem {
     this.kind = ReviewKind.basic,
     this.frontImageUrl,
     this.backImageUrl,
+    this.backAudioUrl,
     this.backNote,
     this.accepted = const [],
     this.options = const [],
@@ -713,6 +714,10 @@ class ReviewItem {
   final String? frontImageUrl;
   final String back;
   final String? backImageUrl;
+
+  /// A voice on the back: the student's own explanation (own-note voice
+  /// blocks).
+  final String? backAudioUrl;
   final String? backNote;
   final int level;
 
@@ -736,6 +741,9 @@ class ReviewItem {
   /// [fields] plus what servers since Dec 2026 send (copies, free cards).
   static const fieldsV2 = '$fields subject edited due hard linked';
 
+  /// With the voice on the back (servers from Dec 2026, voice blocks).
+  static const fieldsV3 = '$fieldsV2 backAudioURL';
+
   factory ReviewItem.fromJson(Map<String, dynamic> j) {
     final iv = j['intervals'] as Map<String, dynamic>? ?? const {};
     double d(Object? v) => (v as num?)?.toDouble() ?? 0;
@@ -749,6 +757,7 @@ class ReviewItem {
       frontImageUrl: _text(j['frontImageURL']),
       back: j['back'] as String? ?? '',
       backImageUrl: _text(j['backImageURL']),
+      backAudioUrl: _text(j['backAudioURL']),
       backNote: _text(j['backNote']),
       accepted: [
         for (final a in (j['accepted'] as List? ?? const []))

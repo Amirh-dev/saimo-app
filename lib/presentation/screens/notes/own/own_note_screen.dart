@@ -21,6 +21,7 @@ import 'package:simo_learn/presentation/screens/notes/own/formula_sheet.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_block_view.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_kit.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_sheets.dart';
+import 'package:simo_learn/presentation/screens/notes/own/own_voice_sheet.dart';
 import 'package:simo_learn/presentation/widgets/re_dots_loader.dart';
 import 'package:simo_learn/presentation/widgets/re_toast.dart';
 import 'package:simo_learn/utils/_utils.dart';
@@ -117,6 +118,14 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
   Map<String, FreeCardLimit> _limits = const {};
   Set<String>? _savedCards;
 
+  /// Voices and pictures: the limits, and how many the student keeps in
+  /// their other notes (the server's count less this note's).
+  Map<String, FreeCardLimit> _mediaLimits = const {};
+  Map<String, int> _mediaElsewhere = const {};
+
+  /// Media blocks as last saved, kept when the server refuses new ones.
+  Set<String>? _savedMedia;
+
   /// «خودت رو بسنج»: the covered parts while it's on (null when off), and
   /// where each one is.
   List<QuizItem>? _quiz;
@@ -153,6 +162,63 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     } catch (_) {
       // The server checks anyway.
     }
+    await _loadMediaLimits();
+  }
+
+  // ---------------------------------------------------------------- voice and picture limits
+
+  static OwnMediaKind? _mediaOf(OwnBlock b) => switch (b.type) {
+        OwnBlockType.voice when b.audio.isNotEmpty => OwnMediaKind.voice,
+        OwnBlockType.figure when b.image.isNotEmpty => OwnMediaKind.image,
+        _ => null,
+      };
+
+  Set<String> _mediaIds() => {for (final b in _blocks) if (_mediaOf(b) != null) b.id};
+
+  Map<String, int> _mediaHere(Iterable<OwnBlock> blocks) {
+    final out = <String, int>{};
+    for (final b in blocks) {
+      final k = _mediaOf(b);
+      if (k != null) out[k.serverKind] = (out[k.serverKind] ?? 0) + 1;
+    }
+    return out;
+  }
+
+  Future<void> _loadMediaLimits() async {
+    try {
+      final limits = await NotesStore.instance.repository?.ownMediaLimits();
+      if (!mounted || limits == null) return;
+      // The server counted this note as last saved.
+      final saved = _savedMedia ?? _mediaIds();
+      final here = _mediaHere(_blocks.where((b) => saved.contains(b.id)));
+      _mediaLimits = limits;
+      _mediaElsewhere = {for (final e in limits.entries) e.key: (e.value.used - (here[e.key] ?? 0)).clamp(0, 1 << 30)};
+      _savedMedia ??= saved;
+    } catch (_) {
+      // The server checks anyway.
+    }
+  }
+
+  /// Whether one more [kind] fits; if not the lock shows.
+  bool _roomForMedia(OwnMediaKind kind) {
+    final limit = _mediaLimits[kind.serverKind]?.limit;
+    if (limit == null) return true;
+    final have = (_mediaElsewhere[kind.serverKind] ?? 0) + (_mediaHere(_blocks)[kind.serverKind] ?? 0);
+    if (have < limit) return true;
+    showMediaLimitSheet(context, kind: kind, limit: limit);
+    return false;
+  }
+
+  /// The server refused voices or pictures this phone thought would fit:
+  /// the ones added since the last save come out, the rest saves.
+  Future<void> _overMediaLimit(Object error) async {
+    final saved = _savedMedia ?? const <String>{};
+    final kind = error.toString().contains('voice') ? OwnMediaKind.voice : OwnMediaKind.image;
+    setState(() => _blocks.removeWhere((b) => _mediaOf(b) == kind && !saved.contains(b.id)));
+    await _loadMediaLimits();
+    if (!mounted) return;
+    _changed();
+    await showMediaLimitSheet(context, kind: kind, limit: _mediaLimits[kind.serverKind]?.limit ?? 10);
   }
 
   /// The limits with the note's cards not saved yet counted as made.
@@ -329,9 +395,11 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     if (title.isNotEmpty) note.title = title;
     final resets = _resets.toList();
     final sentCards = _cardIds();
+    final sentMedia = _mediaIds();
     try {
       await repo.save(note, reset: resets);
       _resets.removeAll(resets);
+      _savedMedia = sentMedia;
       // New cards went in: the server's counts moved.
       final before = _savedCards;
       _savedCards = sentCards;
@@ -343,6 +411,11 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
       if (isFreeCardLimitError(error) && mounted) {
         _saving = false;
         await _overLimit();
+        return;
+      }
+      if (isFreeMediaLimitError(error) && mounted) {
+        _saving = false;
+        await _overMediaLimit(error);
         return;
       }
       NotesStore.instance.reportResult(error);
@@ -492,16 +565,22 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
   Future<void> _insertBlock(OwnBlockType type, {int? at}) async {
     setState(() => _insertAt = null);
     var block = OwnBlock.empty(type);
+    if (type == OwnBlockType.figure && !_roomForMedia(OwnMediaKind.image)) return;
+    if (type == OwnBlockType.voice && !_roomForMedia(OwnMediaKind.voice)) return;
     if (type == OwnBlockType.figure) {
       final picked = await _pickImage();
       if (picked == null) return;
       block = OwnBlock(type: type, image: picked.key, imageUrl: picked.url);
+    } else if (type == OwnBlockType.voice) {
+      final v = await showOwnVoiceSheet(context);
+      if (v == null || !mounted) return;
+      block = OwnBlock(type: type, audio: v.key, secs: v.secs, wave: v.wave);
     }
     final index = at ?? (_selected == null ? _blocks.length : _blocks.indexWhere((b) => b.id == _selected) + 1);
     setState(() {
       _blocks.insert(index.clamp(0, _blocks.length), block);
       _selected = block.id;
-      if (type != OwnBlockType.figure) _autofocusId = block.id;
+      if (type != OwnBlockType.figure && type != OwnBlockType.voice) _autofocusId = block.id;
     });
     // Only the first build of the new block takes the keyboard.
     _autofocusTimer?.cancel();
@@ -748,7 +827,8 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     final i = _blocks.indexOf(b);
     if (i < 0) return;
     setState(() => _slashFor = null);
-    if (to == OwnBlockType.figure) {
+    if (to == OwnBlockType.figure || to == OwnBlockType.voice) {
+      if (!_roomForMedia(to == OwnBlockType.voice ? OwnMediaKind.voice : OwnMediaKind.image)) return;
       setState(() => _blocks.removeAt(i));
       await _insertBlock(to, at: i);
       return;
@@ -944,7 +1024,9 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
                         Positioned.fill(
                           child: Column(children: [
                             _top(note),
-                            if (_quiz != null) _quizProgress() else _segment(note),
+                            // Writing is one page: the switch to the cards shows only when reading
+                            // (or after a block's card count opened the cards, to get back).
+                            if (_quiz != null) _quizProgress() else if (!_editing || _tab != 0) _segment(note),
                             Expanded(child: _tab == 0 ? _noteTab(note) : _cardsTab(note)),
                           ]),
                         ),
@@ -1266,11 +1348,22 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
       onShortcut: (t) => _replaceWith(b, t),
       onSlash: b.type == OwnBlockType.p ? (q) => _slash(b, q) : null,
       onPickImage: () async {
+        if (!_roomForMedia(OwnMediaKind.image)) return;
         final p = await _pickImage();
         if (p == null) return;
         setState(() => (b
           ..image = p.key
           ..imageUrl = p.url));
+        _changed();
+      },
+      onRecordVoice: () async {
+        if (!_roomForMedia(OwnMediaKind.voice)) return;
+        final v = await showOwnVoiceSheet(context);
+        if (v == null || !mounted) return;
+        setState(() => (b
+          ..audio = v.key
+          ..secs = v.secs
+          ..wave = v.wave));
         _changed();
       },
     );
@@ -1737,6 +1830,8 @@ const _typeHints = {
   OwnBlockType.figure: 'عکس جزوه یا کتاب',
   OwnBlockType.table: 'سطر و ستون',
   OwnBlockType.compare: 'این در برابر اون',
+  OwnBlockType.voice: 'بلند توضیح بده و ضبط کن',
+  OwnBlockType.test: 'سوال چهارگزینه‌ای',
 };
 
 /// The «/» menu under an empty block: the block types, narrowed by what's
@@ -1867,6 +1962,8 @@ Color _typeSwatch(OwnBlockType t) => switch (t) {
       OwnBlockType.warn => Kit.pink,
       OwnBlockType.steps => Kit.peach,
       OwnBlockType.summary => Kit.mint,
+      OwnBlockType.voice => Kit.peach,
+      OwnBlockType.test => Kit.blue,
       _ => const Color(0xFFECECF2),
     };
 

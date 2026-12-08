@@ -18,3 +18,17 @@ class FreeCardLimit {
 
 /// The server's error when a card would pass the limit.
 bool isFreeCardLimitError(Object error) => error.toString().contains('free card limit reached');
+
+/// The server's error when a note would keep more voices or pictures than
+/// the student may (10 each without premium, across all own notes).
+bool isFreeMediaLimitError(Object error) => error.toString().contains('free media limit reached');
+
+/// Voices and pictures in own notes, as the server counts them.
+enum OwnMediaKind {
+  voice('voice', 'ویس'),
+  image('image', 'عکس');
+
+  const OwnMediaKind(this.serverKind, this.label);
+  final String serverKind;
+  final String label;
+}

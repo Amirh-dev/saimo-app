@@ -43,7 +43,7 @@ class _Server extends GraphQLRepository {
   Map<String, dynamic> get _note => {
         'id': 'o1',
         'title': title,
-        'subject': 'زیست',
+        'subject': '', // no subject: the shelf shows the note itself, not a binder
         'cover': 'preset:stars',
         'coverURL': null,
         'blockCount': 1,

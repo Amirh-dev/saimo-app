@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/notes_repository.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
@@ -14,47 +15,21 @@ import 'package:simo_learn/presentation/screens/notes/notes_tab.dart';
 
 import '../tasks/support/app_fonts.dart';
 
-/// Binders: own and bought notes filed in the curriculum tree sit in one
-/// binder per subject; a binder lists chapters and topics; new notes pick
-/// their place.
+/// Binders: notes grouped by the subject and chapter the student typed. The
+/// student builds each binder's table of contents: topics only named show
+/// faded, with «بنویس».
 
-CurriculumNode n(String id, String title, [String? parent]) => CurriculumNode(id: id, title: title, parentId: parent);
-
-final kTree = [
-  n('t', 'تجربی'),
-  n('t12', 'دوازدهم', 't'),
-  n('phy', 'فیزیک ۳', 't12'),
-  n('ch1', 'حرکت بر خط راست', 'phy'),
-  n('tp1', 'جابه‌جایی و مسافت', 'ch1'),
-  n('tp2', 'سرعت متوسط', 'ch1'),
-  n('tp3', 'شتاب ثابت', 'ch1'),
-  n('tp4', 'سقوط آزاد', 'ch1'),
-  n('tp5', 'نمودارهای حرکت', 'ch1'),
-  n('ch2', 'دینامیک', 'phy'),
-  n('tp6', 'قانون‌های نیوتون', 'ch2'),
-  n('tp7', 'تکانه', 'ch2'),
-  n('ch3', 'نوسان و موج', 'phy'),
-  n('tp8', 'حرکت هماهنگ ساده', 'ch3'),
-  n('chem', 'شیمی ۳', 't12'),
-  n('c1', 'مولکول‌ها در خدمت تندرستی', 'chem'),
-  n('c1a', 'اسیدها و بازها', 'c1'),
-  n('bio', 'زیست ۳', 't12'),
-  n('b1', 'مولکول‌های اطلاعاتی', 'bio'),
-  n('b1a', 'DNA', 'b1'),
-];
-
-StoreNote bought(String id, String title, String? node) => StoreNote(
+StoreNote bought(String id, String title, String subject) => StoreNote(
       id: id,
       code: id,
       title: title,
-      subject: 'فیزیک',
+      subject: subject,
       grade: 12,
       priceToman: 0,
       sectionCount: 4,
       questionCount: 10,
       cardCount: 8,
       owned: true,
-      nodeId: node,
       progress: const NoteProgress(pretestDone: true, sectionsRead: 2, sectionCount: 4, percent: 50, boxCount: 0),
     );
 
@@ -69,7 +44,7 @@ class _FakeRepo implements NotesRepository {
   Future<List<StoreNote>> myDecks() async => [];
 
   @override
-  Future<List<CurriculumNode>> tree() async => kTree;
+  Future<List<CurriculumNode>> tree() async => const [];
 
   @override
   Future<ReviewBox> box() async => NotesStore.instance.box;
@@ -82,37 +57,66 @@ class _FakeOwn implements OwnNotesRepository {
   _FakeOwn(this.notes);
   final List<OwnNote> notes;
   final created = <OwnNote>[];
-  final moved = <(String, String?, String?)>[];
+  final placed = <(String, String, String)>[];
 
   @override
   Future<List<OwnNote>> list() async => [
-        for (final n in notes) OwnNote(id: n.id, title: n.title, subject: n.subject, cover: n.cover, cardCount: n.cardCount, nodeId: n.nodeId),
+        for (final n in notes)
+          OwnNote(
+            id: n.id,
+            title: n.title,
+            subject: n.subject,
+            chapter: n.chapter,
+            cover: n.cover,
+            cardCount: n.cardCount,
+            blockCount: n.blockCount,
+            createdAt: n.createdAt,
+          ),
       ];
 
   @override
-  Future<OwnNote> create({required String title, String subject = '', String cover = '', List<OwnBlock> blocks = const [], String? nodeId}) async {
-    final note = OwnNote(id: 'new${created.length}', title: title, subject: subject, cover: cover, nodeId: nodeId, blocks: [...blocks]);
+  Future<OwnNote> create({required String title, String subject = '', String chapter = '', String cover = '', List<OwnBlock> blocks = const []}) async {
+    final note = OwnNote(
+        id: 'new${created.length}', title: title, subject: subject, chapter: chapter, cover: cover, blocks: [...blocks], blockCount: blocks.length);
     created.add(note);
+    notes.add(note);
     return note;
   }
 
   @override
-  Future<void> setNode(String id, String? nodeId, {String? subject}) async {
-    moved.add((id, nodeId, subject));
-    notes.firstWhere((n) => n.id == id).nodeId = nodeId;
+  Future<void> setPlace(String id, {required String subject, required String chapter}) async {
+    placed.add((id, subject, chapter));
+    notes.firstWhere((n) => n.id == id)
+      ..subject = subject
+      ..chapter = chapter;
+  }
+
+  @override
+  Future<void> syncDrafts({Set<String> skip = const {}}) async {}
+
+  final deleted = <String>[];
+
+  @override
+  Future<void> delete(String id) async {
+    deleted.add(id);
+    notes.removeWhere((n) => n.id == id);
   }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-List<OwnNote> filedNotes() => [
-      OwnNote(id: 'o1', title: 'جابه‌جایی و مسافت', subject: 'فیزیک ۳', cover: 'preset:grid', cardCount: 8, nodeId: 'tp1'),
-      OwnNote(id: 'o2', title: 'حرکت با شتاب ثابت', subject: 'فیزیک ۳', cover: 'preset:sun', cardCount: 3, nodeId: 'tp3'),
-      OwnNote(id: 'o3', title: 'قانون دوم نیوتون', subject: 'فیزیک ۳', cover: 'preset:waves', nodeId: 'tp6'),
-      OwnNote(id: 'o4', title: 'اسید و باز', subject: 'شیمی ۳', cover: 'preset:dots', cardCount: 5, nodeId: 'c1a'),
-      OwnNote(id: 'o5', title: 'رونویسی', subject: 'زیست', cover: 'preset:stars', nodeId: 'b1a'),
-      OwnNote(id: 'o6', title: 'لغت‌های درس ۳', subject: 'عربی', cover: 'preset:moon'),
+/// Like a real student's shelf: old notes have a subject but no chapter;
+/// «سقوط آزاد» is a topic only named so far.
+List<OwnNote> notes() => [
+      OwnNote(id: 'o1', title: 'جابه‌جایی و مسافت', subject: 'فیزیک', chapter: 'فصل ۱، حرکت', cardCount: 8, blockCount: 6, createdAt: '2026-12-01T10:00:00Z'),
+      OwnNote(id: 'o2', title: 'حرکت با شتاب ثابت', subject: 'فیزیک', chapter: 'فصل ۱، حرکت', cardCount: 3, blockCount: 4, createdAt: '2026-12-01T10:00:01Z'),
+      OwnNote(id: 'p1', title: 'سقوط آزاد', subject: 'فیزیک', chapter: 'فصل ۱، حرکت', createdAt: '2026-12-01T10:00:02Z'),
+      OwnNote(id: 'o3', title: 'قانون دوم نیوتون', subject: 'فیزیک', chapter: 'فصل ۲، دینامیک', blockCount: 2, createdAt: '2026-12-02T10:00:00Z'),
+      OwnNote(id: 'o4', title: 'خلاصه کل کتاب', subject: 'فیزیک', blockCount: 9),
+      OwnNote(id: 'o5', title: 'اسید و باز', subject: 'شیمی', cardCount: 5, blockCount: 3),
+      OwnNote(id: 'o6', title: 'تنفس یاخته‌ای', subject: 'زیست', blockCount: 3),
+      OwnNote(id: 'o7', title: 'یادداشت‌های پراکنده', subject: '', blockCount: 1),
     ];
 
 void main() {
@@ -133,12 +137,13 @@ void main() {
     File('$dir/binder-$name.png').writeAsBytesSync(bytes!);
   }
 
-  Future<_FakeOwn> show(WidgetTester tester, {List<OwnNote>? own, List<StoreNote>? items}) async {
+  Future<_FakeOwn> show(WidgetTester tester, {List<OwnNote>? own, List<StoreNote>? items, bool coach = false}) async {
+    SharedPreferences.setMockInitialValues({'notes.binder_coach_closed': !coach});
     tester.view.physicalSize = const Size(390 * 2, 844 * 2);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
-    final fake = _FakeOwn(own ?? filedNotes());
-    NotesStore.instance.attach(_FakeRepo(items ?? [bought('s1', 'سرعت متوسط، کامل', 'tp2')]), own: fake);
+    final fake = _FakeOwn(own ?? notes());
+    NotesStore.instance.attach(_FakeRepo(items ?? [bought('s1', 'سرعت متوسط، کامل', 'فیزیک')]), own: fake);
     await tester.pumpWidget(const RepaintBoundary(
       child: MaterialApp(home: Directionality(textDirection: TextDirection.rtl, child: AppTabsShell(tabs: [NotesScreen()], titles: null))),
     ));
@@ -146,82 +151,233 @@ void main() {
     return fake;
   }
 
-  testWidgets('the shelf shows one binder per subject, then the rest', (tester) async {
-    await show(tester);
+  testWidgets('old notes with a subject go straight into binders; the map shows once', (tester) async {
+    await show(tester, coach: true);
+    // فیزیک, شیمی, زیست and «بقیه».
     expect(find.byType(BinderBook), findsNWidgets(4));
-    expect(find.text('۴ جزوه، ۲ فصل'), findsOneWidget); // physics: 3 own + 1 bought
+    expect(find.text('۵ جزوه، ۱ مونده'), findsOneWidget); // physics: 4 written + 1 bought, 1 named
+    expect(find.text('ساختار این بخش این‌طوریه'), findsOneWidget);
     await shoot(tester, 'shelf');
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('ساختار این بخش این‌طوریه'), findsNothing);
+    expect((await SharedPreferences.getInstance()).getBool('notes.binder_coach_closed'), isTrue);
   });
 
-  testWidgets('nothing filed: the shelf stays as it was', (tester) async {
-    await show(tester, own: [OwnNote(id: 'o6', title: 'لغت‌های درس ۳', subject: 'عربی')], items: []);
+  testWidgets('no note has a subject: the shelf stays as it was', (tester) async {
+    await show(tester, own: [OwnNote(id: 'o7', title: 'یادداشت‌ها', subject: '', blockCount: 1)], items: []);
     expect(find.byType(BinderBook), findsNothing);
-    expect(find.text('لغت‌های درس ۳'), findsWidgets);
+    expect(find.text('یادداشت‌ها'), findsWidgets);
   });
 
-  testWidgets('a binder lists chapters and topics; an empty topic starts a note there', (tester) async {
-    final own = await show(tester);
-    await tester.tap(find.text('فیزیک ۳').first);
+  testWidgets('a binder is the student\'s table of contents, gaps faded', (tester) async {
+    await show(tester);
+    await tester.tap(find.text('فیزیک').first);
     await tester.pumpAndSettle();
-    expect(find.text('دفتر فیزیک ۳'), findsOneWidget);
-    expect(find.text('حرکت بر خط راست'), findsOneWidget);
-    expect(find.text('۳ از ۵'), findsOneWidget);
-    expect(find.text('سقوط آزاد'), findsOneWidget);
-    expect(find.text('۴ مبحث از ۸ مبحث کتاب'), findsOneWidget);
+    expect(find.text('دفتر فیزیک'), findsOneWidget);
+    expect(find.text('فصل ۱، حرکت'), findsOneWidget);
+    expect(find.text('۲ از ۳ نوشته شده'), findsOneWidget);
+    expect(find.text('بعدی: سقوط آزاد'), findsOneWidget);
+    expect(find.text('بنویس'), findsNWidgets(2)); // the «بعدی» card and the faded row
+    expect(find.text('بدون فصل'), findsOneWidget);
+    expect(find.text('فصل جدید'), findsOneWidget);
     await shoot(tester, 'page');
-
-    await tester.tap(find.text('بنویس').first);
-    await tester.pumpAndSettle();
-    expect(find.text('کدوم مبحث؟'), findsOneWidget);
-    expect(find.widgetWithText(TextField, 'سقوط آزاد'), findsOneWidget);
-    await shoot(tester, 'new');
-
-    await tester.tap(find.text('بسازش'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(own.created.single.nodeId, 'tp4');
-    expect(own.created.single.subject, 'فیزیک ۳');
-    expect(own.created.single.title, 'سقوط آزاد');
   });
 
-  testWidgets('a new note from the shelf starts in the last subject, the topic names it', (tester) async {
+  testWidgets('«موضوع به این فصل»: one line per topic, each an empty note', (tester) async {
+    final own = await show(tester, items: []);
+    await tester.tap(find.text('فیزیک').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('موضوع به این فصل').first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'نمودار مکان–زمان');
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'حرکت دوبعدی');
+    await tester.pumpAndSettle();
+    expect(find.text('بساز، ۲ موضوع'), findsOneWidget);
+    await tester.tap(find.text('بساز، ۲ موضوع'));
+    await tester.pumpAndSettle();
+    expect([for (final n in own.created) (n.subject, n.chapter, n.title, n.blocks.length)], [
+      ('فیزیک', 'فصل ۱، حرکت', 'نمودار مکان–زمان', 0),
+      ('فیزیک', 'فصل ۱، حرکت', 'حرکت دوبعدی', 0),
+    ]);
+    // Back on the page, faded.
+    expect(find.text('حرکت دوبعدی'), findsOneWidget);
+    expect(find.text('۲ از ۵ نوشته شده'), findsOneWidget);
+  });
+
+  testWidgets('«فصل جدید»: its name and its topics', (tester) async {
+    final own = await show(tester, items: []);
+    await tester.tap(find.text('فیزیک').first);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).last, const Offset(0, -400));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('فصل جدید'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'نوسان و موج');
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(1), 'حرکت نوسانی ساده');
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(2), 'آونگ ساده');
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(3), 'موج عرضی و طولی');
+    await tester.pumpAndSettle();
+    await shoot(tester, 'chapter');
+    await tester.tap(find.text('بساز، ۳ موضوع'));
+    await tester.pumpAndSettle();
+    expect(own.created.map((n) => n.chapter).toSet(), {'نوسان و موج'});
+    expect(own.created.map((n) => n.title), ['حرکت نوسانی ساده', 'آونگ ساده', 'موج عرضی و طولی']);
+  });
+
+  testWidgets('new note from the shelf: binder, chapter, topic, one at a time', (tester) async {
     final own = await show(tester);
     await tester.tap(find.text('جزوه جدید').first);
     await tester.pumpAndSettle();
-    expect(find.text('کدوم فصل؟'), findsOneWidget);
-    await tester.tap(find.textContaining('دینامیک'));
+    expect(find.text('تو کدوم دفتر می‌نویسی؟'), findsOneWidget);
+    await tester.tap(find.text('فیزیک').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('تکانه'));
+    expect(find.text('کدوم فصل؟'), findsWidgets);
+    await tester.tap(find.text('فصل ۱، حرکت').last);
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(TextField, 'تکانه'), findsOneWidget);
+    // The topic already named is offered first; written ones are ticked.
+    expect(find.text('منتظر نوشتن'), findsOneWidget);
+    expect(find.text('نوشتی'), findsNWidgets(2));
     await shoot(tester, 'pick');
-    // A name typed by the student stays when the topic changes.
-    await tester.enterText(find.byType(TextField), 'تکانه و ضربه');
-    await tester.tap(find.text('قانون‌های نیوتون'));
+    // The path goes back.
+    await tester.tap(find.text('فیزیک').last);
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(TextField, 'تکانه و ضربه'), findsOneWidget);
+    expect(find.text('تو کدوم دفتر می‌نویسی؟'), findsOneWidget);
+    await tester.tap(find.text('فیزیک').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('فصل ۱، حرکت').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('موضوع تازه…'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'حرکت پرتابی');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('بسازش'));
     await tester.tap(find.text('بسازش'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(own.created.single.nodeId, 'tp6');
-    expect(own.created.single.title, 'تکانه و ضربه');
+    final n = own.created.single;
+    expect([n.subject, n.chapter, n.title], ['فیزیک', 'فصل ۱، حرکت', 'حرکت پرتابی']);
+    expect(n.blocks, isNotEmpty); // written now: it starts with the starter blocks
   });
 
-  testWidgets('a loose note moves into a binder', (tester) async {
+  testWidgets('a new binder and chapter from the shelf', (tester) async {
+    final own = await show(tester);
+    await tester.tap(find.text('جزوه جدید').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('دفتر جدید…'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'هندسه');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ادامه'));
+    await tester.pumpAndSettle();
+    // A new binder has no chapters yet: the box is open already.
+    expect(find.text('این دفتر هنوز فصل نداره؛ اسم اولین فصل رو بنویس.'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'دایره');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ادامه'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'زاویه‌های محاطی');
+    await tester.pumpAndSettle();
+    await shoot(tester, 'new');
+    await tester.tap(find.text('بسازش'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final n = own.created.single;
+    expect([n.subject, n.chapter, n.title], ['هندسه', 'دایره', 'زاویه‌های محاطی']);
+  });
+
+  testWidgets('«درس و فصل» moves a note to another binder', (tester) async {
     final own = await show(tester);
     await tester.tap(find.text('بقیه').first);
     await tester.pumpAndSettle();
-    await tester.longPress(find.text('لغت‌های درس ۳'));
+    await tester.longPress(find.text('یادداشت‌های پراکنده'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('بذارش تو دفتر'));
+    await tester.tap(find.text('درس و فصل'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('شیمی ۳'));
+    await tester.tap(find.text('شیمی').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('مولکول‌ها'));
+    await tester.enterText(find.byType(TextField).last, 'اسیدها');
     await tester.pumpAndSettle();
     await shoot(tester, 'move');
-    await tester.tap(find.text('بذارش اینجا'));
+    await tester.tap(find.text('ذخیره'));
     await tester.pumpAndSettle();
-    expect(own.moved.single, ('o6', 'c1', 'شیمی ۳'));
+    expect(own.placed.single, ('o7', 'شیمی', 'اسیدها'));
+  });
+
+  testWidgets('long press on a binder: rename moves all its notes', (tester) async {
+    final own = await show(tester, items: []);
+    await tester.longPress(find.text('فیزیک').first);
+    await tester.pumpAndSettle();
+    expect(find.text('تغییر اسم دفتر'), findsOneWidget);
+    expect(find.text('پاک کردن دفتر'), findsOneWidget);
+    await shoot(tester, 'binder-actions');
+    await tester.tap(find.text('تغییر اسم دفتر'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'فیزیک ۳');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ذخیره'));
+    await tester.pumpAndSettle();
+    expect(own.placed.map((p) => p.$1), ['o1', 'o2', 'p1', 'o3', 'o4']);
+    expect(own.placed.every((p) => p.$2 == 'فیزیک ۳'), isTrue);
+    // Chapters stay as they were.
+    expect(own.placed.first.$3, 'فصل ۱، حرکت');
+    expect(find.text('فیزیک ۳'), findsWidgets);
+  });
+
+  testWidgets('long press on a binder: delete hides it with undo, then deletes', (tester) async {
+    final own = await show(tester, items: []);
+    await tester.longPress(find.text('شیمی').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('پاک کردن دفتر'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('دفتر شیمی پاک شد'), findsOneWidget);
+    expect(find.byType(BinderBook), findsNWidgets(3));
+    await tester.tap(find.text('برگردون'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BinderBook), findsNWidgets(4));
+    await tester.pump(const Duration(seconds: 6));
+    expect(own.deleted, isEmpty);
+
+    await tester.longPress(find.text('شیمی').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('پاک کردن دفتر'));
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(own.deleted, ['o5']);
+  });
+
+  testWidgets('deleting the only binder shows one undo, not one per topic', (tester) async {
+    await show(tester, items: [], own: [
+      OwnNote(id: 'a', title: 'یک', subject: 'فیزیک', blockCount: 2),
+      OwnNote(id: 'b', title: 'دو', subject: 'فیزیک'),
+      OwnNote(id: 'c', title: 'سه', subject: 'فیزیک'),
+      OwnNote(id: 'd', title: 'پراکنده', subject: '', blockCount: 1),
+    ]);
+    await tester.longPress(find.text('فیزیک').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('پاک کردن دفتر'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('دفتر فیزیک پاک شد'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^برگردوندن')), findsNothing);
+    expect(find.text('برگردون'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a binder holding bought notes only can\'t be renamed or deleted', (tester) async {
+    await show(tester, own: [OwnNote(id: 'o1', title: 'x', subject: 'فیزیک')], items: [bought('s1', 'جزوه آماده', 'زیست')]);
+    await tester.longPress(find.text('زیست').first);
+    await tester.pumpAndSettle();
+    expect(find.text('تغییر اسم دفتر'), findsNothing);
+    expect(find.textContaining('جزوه‌های آماده جاشون ثابته'), findsOneWidget);
   });
 }

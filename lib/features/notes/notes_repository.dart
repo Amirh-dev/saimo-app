@@ -132,7 +132,10 @@ query NotePackages(\$subject: String, \$search: String) {
   /// The curriculum tree, for grouping exam sets by chapter; kept for a day.
   Future<List<CurriculumNode>> tree() async {
     var data = _cache.get('tree');
-    if (data == null || !_cache.isFresh('tree', const Duration(days: 1))) {
+    // An empty tree is asked for again each time: once the admin fills it,
+    // binders and the new-note place steps show up without waiting a day.
+    final empty = (data?['curriculumTree'] as List?)?.isEmpty ?? true;
+    if (data == null || empty || !_cache.isFresh('tree', const Duration(days: 1))) {
       try {
         data = await _q('query CurriculumTree { curriculumTree { id parentID title } }');
         _cache.put('tree', data);
@@ -318,23 +321,37 @@ mutation SetNoteCardsInBox($noteID: ID!, $keys: [String!], $all: Boolean) {
     Map<String, dynamic> data;
     if (subject != null) {
       // One subject's free cards (only servers that group them ask this).
-      data = await _q('''
+      String bySubject(String fields) => '''
 query ReviewQueue(\$noteID: ID, \$limit: Int, \$hard: Boolean, \$subject: String) {
   reviewQueue(noteID: \$noteID, limit: \$limit, hard: \$hard, subject: \$subject) {
     dueCount
-    items { ${ReviewItem.fieldsV2} }
+    items { $fields }
   }
-}''', {'noteID': noteId, 'limit': limit, 'hard': hard, 'subject': subject});
+}''';
+      final vars = {'noteID': noteId, 'limit': limit, 'hard': hard, 'subject': subject};
+      try {
+        data = await _q(bySubject(ReviewItem.fieldsV3), vars);
+      } catch (_) {
+        // A server from before voice blocks.
+        data = await _q(bySubject(ReviewItem.fieldsV2), vars);
+      }
       return _items((data['reviewQueue'] as Map<String, dynamic>? ?? const {})['items']);
     }
-    try {
-      data = await _q('''
+    String queue(String fields) => '''
 query ReviewQueue(\$noteID: ID, \$limit: Int, \$hard: Boolean) {
   reviewQueue(noteID: \$noteID, limit: \$limit, hard: \$hard) {
     dueCount
-    items { ${ReviewItem.fieldsV2} }
+    items { $fields }
   }
-}''', {'noteID': noteId, 'limit': limit, 'hard': hard});
+}''';
+    final vars = {'noteID': noteId, 'limit': limit, 'hard': hard};
+    try {
+      try {
+        data = await _q(queue(ReviewItem.fieldsV3), vars);
+      } catch (_) {
+        // A server from before voice blocks.
+        data = await _q(queue(ReviewItem.fieldsV2), vars);
+      }
     } catch (_) {
       if (hard) rethrow;
       // A server from before card copies (Dec 2026).
@@ -385,6 +402,21 @@ query ReviewQueue(\$noteID: ID, \$limit: Int) {
       };
     } on GraphQLRawException catch (e) {
       if (e.toString().contains('freeCardLimits')) return const {};
+      rethrow;
+    }
+  }
+
+  /// How many voices and pictures the student keeps in their own notes and
+  /// may keep, by kind (voice, image). Older servers: no limits.
+  Future<Map<String, FreeCardLimit>> ownMediaLimits() async {
+    try {
+      final data = await _q('query OwnMediaLimits { ownMediaLimits { kind used limit } }', const {});
+      return {
+        for (final m in (data['ownMediaLimits'] as List? ?? const []).cast<Map<String, dynamic>>())
+          m['kind'] as String: FreeCardLimit(used: (m['used'] as num).toInt(), limit: (m['limit'] as num?)?.toInt()),
+      };
+    } on GraphQLRawException catch (e) {
+      if (e.toString().contains('ownMediaLimits')) return const {};
       rethrow;
     }
   }

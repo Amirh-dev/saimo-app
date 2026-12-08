@@ -12,6 +12,7 @@ import 'package:simo_learn/features/notes/own_card_formats.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_block_view.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_note_screen.dart';
+import 'package:simo_learn/presentation/screens/notes/binder_sheets.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_sheets.dart';
 
 import '../tasks/support/app_fonts.dart';
@@ -265,7 +266,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       builder: (context, child) => RepaintBoundary(child: child),
       home: Builder(builder: (context) {
-        return Scaffold(body: Center(child: TextButton(onPressed: () => showNewOwnNoteSheet(context, starter: starterBlocks), child: const Text('open'))));
+        return Scaffold(body: Center(child: TextButton(onPressed: () => showWriteSheet(context, starter: starterBlocks, subject: 'زیست', chapter: ''), child: const Text('open'))));
       }),
     ));
     await tester.tap(find.text('open'));

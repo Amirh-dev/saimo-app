@@ -100,7 +100,11 @@ enum VoiceStage { idle, recording, locked, preview }
 /// Hold to record, slide away to cancel, slide up to lock; then send or
 /// listen first.
 class VoiceRecorderController extends ChangeNotifier {
-  VoiceRecorderController({VoiceCapture Function()? capture}) : _captureFactory = capture ?? RecordVoiceCapture.new;
+  VoiceRecorderController({VoiceCapture Function()? capture, this.maxDuration = chatVoiceMaxDuration})
+      : _captureFactory = capture ?? RecordVoiceCapture.new;
+
+  /// A recording stops by itself at this length (5 minutes in chats).
+  final Duration maxDuration;
 
   static const Duration minimum = Duration(seconds: 1);
   static const int waveBars = 48;
@@ -122,7 +126,7 @@ class VoiceRecorderController extends ChangeNotifier {
   /// 0 at rest, 1 when the finger has slid up far enough to lock.
   double lockProgress = 0;
 
-  /// Called when the 5-minute limit ends a held recording.
+  /// Called when [maxDuration] ends a held recording.
   void Function(VoiceClip clip)? onLimitReached;
 
   List<double> get liveLevels => List.unmodifiable(_levels);
@@ -160,7 +164,7 @@ class VoiceRecorderController extends ChangeNotifier {
     final started = _startedAt;
     if (started == null) return;
     elapsed = DateTime.now().difference(started);
-    if (elapsed >= chatVoiceMaxDuration) {
+    if (elapsed >= maxDuration) {
       if (stage == VoiceStage.locked) {
         unawaited(toPreview());
       } else {

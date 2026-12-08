@@ -86,8 +86,15 @@ class ChatVoicePlayer extends ChangeNotifier {
   Future<void> toggle(ChatAttachment attachment) async {
     final url = attachment.url;
     if (url == null) return;
+    return toggleUrl(attachment.id, url, durationMs: attachment.durationMs);
+  }
+
+  /// Plays the recording at [url] (named [id], for [isCurrent]), or pauses it
+  /// when it is already playing. Other voices (a note's voice block, a card's
+  /// back) share the one player, so only one sound plays at a time.
+  Future<void> toggleUrl(String id, String url, {int? durationMs, bool markHeard = true}) async {
     final player = _ensurePlayer();
-    if (currentID == attachment.id) {
+    if (currentID == id) {
       if (playing) {
         await player.pause();
       } else {
@@ -95,10 +102,10 @@ class ChatVoicePlayer extends ChangeNotifier {
       }
       return;
     }
-    currentID = attachment.id;
-    unawaited(_markHeard(attachment.id));
+    currentID = id;
+    if (markHeard) unawaited(_markHeard(id));
     position = Duration.zero;
-    duration = attachment.durationMs == null ? null : Duration(milliseconds: attachment.durationMs!);
+    duration = durationMs == null ? null : Duration(milliseconds: durationMs);
     loading = true;
     notifyListeners();
     try {

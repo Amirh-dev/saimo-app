@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
+import 'package:simo_learn/presentation/screens/chat/attachments/chat_format.dart' show voiceTimeLabel;
+import 'package:simo_learn/presentation/screens/chat/attachments/voice_player.dart';
 import 'package:simo_learn/presentation/screens/notes/box_art.dart';
 import 'package:simo_learn/presentation/screens/notes/note_detail_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/note_reader_screen.dart';
@@ -725,6 +727,7 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
         const SizedBox(height: 14),
         if (item.back.isNotEmpty) NText(item.back, size: 22, weight: 1000, height: 1.8, align: TextAlign.center),
         if (item.backImageUrl != null) ...[const SizedBox(height: 12), NoteImage(item.backImageUrl!, height: 150)],
+        if (item.backAudioUrl != null) ...[const SizedBox(height: 14), Center(child: _BackVoice(id: 'review-${item.id}', url: item.backAudioUrl!))],
       ];
 
   List<Widget> _basicBody(ReviewItem item, bool revealed) => [
@@ -1354,6 +1357,54 @@ class _DoneState extends State<_Done> {
               ]),
             ),
           ]),
+        );
+      },
+    );
+  }
+}
+
+/// «ویس خودت»: the student's recorded explanation on a card's back.
+class _BackVoice extends StatelessWidget {
+  const _BackVoice({required this.id, required this.url});
+
+  final String id;
+  final String url;
+
+  @override
+  Widget build(BuildContext context) {
+    final player = ChatVoicePlayer.instance;
+    return ListenableBuilder(
+      listenable: player,
+      builder: (context, _) {
+        final current = player.isCurrent(id);
+        final playing = current && player.playing;
+        return Semantics(
+          button: true,
+          label: playing ? 'مکث' : 'پخش ویس خودت',
+          excludeSemantics: true,
+          child: GestureDetector(
+            key: const ValueKey('review-back-voice'),
+            onTap: () => player.toggleUrl(id, url, markHeard: false).catchError((Object _) {
+              if (context.mounted) showReToast(context, 'ویس پخش نشد. اینترنتت رو چک کن.', ReToastType.error);
+            }),
+            child: Container(
+              padding: const EdgeInsetsDirectional.fromSTEB(8, 8, 18, 8),
+              decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(100)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: const BoxDecoration(color: AppColors.black1, shape: BoxShape.circle),
+                  child: current && player.loading
+                      ? const Padding(padding: EdgeInsets.all(10), child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.white))
+                      : Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: AppColors.white, size: 22),
+                ),
+                const SizedBox(width: 10),
+                NText(current && player.position > Duration.zero ? 'ویس خودت، ${voiceTimeLabel(player.position)}' : 'ویس خودت رو گوش بده',
+                    size: 13.5, weight: 800, maxLines: 1),
+              ]),
+            ),
+          ),
         );
       },
     );

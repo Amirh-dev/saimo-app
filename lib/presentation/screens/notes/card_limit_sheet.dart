@@ -219,3 +219,71 @@ class CardsLeftHint extends StatelessWidget {
     );
   }
 }
+
+/// The lock on a voice or picture block: without premium a student keeps
+/// [limit] of each across all their notes.
+Future<void> showMediaLimitSheet(BuildContext context, {required OwnMediaKind kind, required int limit}) async {
+  AppAnalytics.instance.premiumGateShown(kind == OwnMediaKind.voice ? 'voices' : 'images');
+  final premium = await showModalBottomSheet<bool>(
+    context: context,
+    backgroundColor: AppColors.white,
+    isScrollControlled: true,
+    useSafeArea: true,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
+    builder: (context) => Directionality(textDirection: TextDirection.rtl, child: MediaLimitSheet(kind: kind, limit: limit)),
+  );
+  if (premium == true && context.mounted) await openPremium(context, source: kind == OwnMediaKind.voice ? 'voices' : 'images');
+}
+
+class MediaLimitSheet extends StatelessWidget {
+  const MediaLimitSheet({super.key, required this.kind, required this.limit});
+  final OwnMediaKind kind;
+  final int limit;
+
+  @override
+  Widget build(BuildContext context) {
+    final what = kind.label;
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Center(
+            child: Container(width: 40, height: 4, decoration: BoxDecoration(color: AppColors.gray2, borderRadius: BorderRadius.circular(10))),
+          ),
+          const SizedBox(height: 20),
+          Center(
+            child: Container(
+              width: 64,
+              height: 64,
+              decoration: const BoxDecoration(color: _goldSoft, shape: BoxShape.circle),
+              child: Icon(kind == OwnMediaKind.voice ? Icons.mic_rounded : Icons.photo_rounded, size: 32, color: _gold),
+            ),
+          ),
+          const SizedBox(height: 14),
+          NText('${faNum(limit)} تا $what رایگانت پر شد', size: 18, weight: 1000, align: TextAlign.center, maxLines: 2),
+          const SizedBox(height: 6),
+          NText('بدون اشتراک، تو همه‌ی جزوه‌هات روی هم ${faNum(limit)} تا $what می‌تونی داشته باشی. با اشتراک ویژه هر چقدر بخوای $what بذار.',
+              size: 13.5, weight: 700, color: AppColors.gray, align: TextAlign.center, maxLines: 4),
+          const SizedBox(height: 12),
+          Row(children: [
+            const Icon(Icons.check_circle_rounded, size: 17, color: kRightInk),
+            const SizedBox(width: 6),
+            Expanded(
+              child: NText('$what‌هایی که گذاشتی سر جاشون می‌مونن. اگه یکی رو پاک کنی، جاش آزاد میشه.',
+                  size: 12, weight: 700, color: AppColors.gray, maxLines: 2),
+            ),
+          ]),
+          const SizedBox(height: 18),
+          Row(children: [
+            Expanded(
+              child: _SheetButton(label: 'اشتراک ویژه', filled: true, icon: Icons.workspace_premium_rounded, onTap: () => Navigator.of(context).pop(true)),
+            ),
+            const SizedBox(width: 10),
+            _SheetButton(label: 'باشه', filled: false, onTap: () => Navigator.of(context).pop(false)),
+          ]),
+        ]),
+      ),
+    );
+  }
+}

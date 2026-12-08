@@ -12,7 +12,6 @@ import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/own/box_draw_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_block_view.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_kit.dart';
-import 'package:simo_learn/presentation/screens/notes/pastel_cover.dart';
 import 'package:simo_learn/presentation/widgets/math_text.dart';
 import 'package:simo_learn/presentation/widgets/notice_card.dart';
 import 'package:simo_learn/presentation/widgets/re_button.dart';
@@ -61,6 +60,8 @@ OwnBlock sampleBlock(OwnBlockType t) => switch (t) {
           ['۱', '۲'],
         ]),
       OwnBlockType.compare => OwnBlock(type: t, cols: [OwnCol(title: 'هوازی', text: '۳۰ ATP'), OwnCol(title: 'بی‌هوازی', text: '۲ ATP')]),
+      OwnBlockType.voice => OwnBlock(type: t, audio: 'sample', secs: 84, wave: const [20, 60, 35, 80, 45, 70, 30, 55, 90, 40, 65, 25], text: 'توضیح خودم'),
+      OwnBlockType.test => OwnBlock(type: t, text: 'کدوم درسته؟', items: ['اولی', 'دومی', 'سومی'], answer: 1),
     };
 
 /// A block drawn small, as in the «بلاک تازه» sheet.
@@ -886,55 +887,59 @@ Future<int?> showCardMenuSheet(BuildContext context, {required bool canReword}) 
       ),
     );
 
-const kOwnSubjects = ['زیست', 'شیمی', 'فیزیک', 'ریاضی', 'ادبیات', 'عربی', 'دینی', 'زبان'];
+/// The chips under «درس» and «فصل»: the shelf builds them from the student's
+/// notes (see binders.dart); without it, the default subjects.
+class PlaceSuggestions {
+  const PlaceSuggestions({this.subjects = const [], this.chaptersOf});
 
-/// «جزوه جدید»: a name, a subject and a cover; the note opens ready to write.
-/// With the curriculum tree ([index]) the subject is a place instead:
-/// subject, chapter and topic, starting at node [startAt]; the topic names
-/// the note. [filled] nodes already have a note and get a tick.
-Future<OwnNote?> showNewOwnNoteSheet(
-  BuildContext context, {
-  required List<OwnBlock> Function() starter,
-  CurriculumIndex? index,
-  Set<String> filled = const {},
-  String? startAt,
-  String? title,
-}) =>
-    _sheet<OwnNote>(context,
-        (context) => _NewNoteSheet(starter: starter, index: index == null || index.isEmpty ? null : index, filled: filled, startAt: startAt, title: title));
+  /// Empty: the default subjects.
+  final List<PlaceChip> subjects;
 
-/// «بذارش تو دفتر»: files an own note under a subject, chapter or topic.
-/// True when it moved.
-Future<bool?> showMoveToBinderSheet(BuildContext context, OwnNote note, {required CurriculumIndex index, Set<String> filled = const {}}) =>
-    _sheet<bool>(context, (context) => _MoveSheet(note: note, index: index, filled: filled));
+  /// The chapters to offer for a subject as typed.
+  final List<PlaceChip> Function(String subject)? chaptersOf;
 
-class _MoveSheet extends StatefulWidget {
-  const _MoveSheet({required this.note, required this.index, required this.filled});
-
-  final OwnNote note;
-  final CurriculumIndex index;
-  final Set<String> filled;
-
-  @override
-  State<_MoveSheet> createState() => _MoveSheetState();
+  List<PlaceChip> get subjectChips => subjects.isNotEmpty ? subjects : [for (final s in kSubjectSuggestions) (name: s, extra: false)];
+  List<PlaceChip> chapters(String subject) => chaptersOf?.call(subject) ?? const [];
 }
 
-class _MoveSheetState extends State<_MoveSheet> {
-  late TreePlace? _place = widget.index.place(widget.note.nodeId);
+/// «درس و فصل»: puts an own note in another binder or chapter. True when
+/// it changed.
+Future<bool?> showPlaceSheet(BuildContext context, OwnNote note, {PlaceSuggestions suggest = const PlaceSuggestions()}) =>
+    _sheet<bool>(context, (context) => _PlaceSheet(note: note, suggest: suggest));
+
+class _PlaceSheet extends StatefulWidget {
+  const _PlaceSheet({required this.note, required this.suggest});
+
+  final OwnNote note;
+  final PlaceSuggestions suggest;
+
+  @override
+  State<_PlaceSheet> createState() => _PlaceSheetState();
+}
+
+class _PlaceSheetState extends State<_PlaceSheet> {
+  late final _subject = TextEditingController(text: widget.note.subject);
+  late final _chapter = TextEditingController(text: widget.note.chapter);
   bool _busy = false;
+
+  @override
+  void dispose() {
+    _subject.dispose();
+    _chapter.dispose();
+    super.dispose();
+  }
 
   Future<void> _save() async {
     final repo = NotesStore.instance.own;
     if (repo == null) return;
     setState(() => _busy = true);
-    final p = _place;
     try {
-      await repo.setNode(widget.note.id, p == null ? null : CurriculumIndex.nodeOf(p.subject, p.chapter, p.topic), subject: p?.subject.title);
+      await repo.setPlace(widget.note.id, subject: _subject.text.trim(), chapter: _chapter.text.trim());
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      showReToast(context, e is OwnNoteException ? 'برای این کار اپ رو به‌روز کن.' : 'جابه‌جا کردن ناموفق بود. دوباره امتحان کن.', ReToastType.error);
+      showReToast(context, e is OwnNoteException ? 'برای این کار اپ رو به‌روز کن.' : 'ذخیره ناموفق بود. دوباره امتحان کن.', ReToastType.error);
     }
   }
 
@@ -945,83 +950,60 @@ class _MoveSheetState extends State<_MoveSheet> {
       child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const _Grab(),
-          const NText('بذارش تو دفتر', size: 20, weight: 1000, align: TextAlign.center),
+          const NText('درس و فصل', size: 20, weight: 1000, align: TextAlign.center),
           NText(widget.note.title, size: 13, weight: 600, color: AppColors.gray, align: TextAlign.center, maxLines: 1),
           const SizedBox(height: 18),
-          PlacePicker(index: widget.index, place: _place, filled: widget.filled, onChanged: (p) => setState(() => _place = p)),
+          _PlaceFields(subject: _subject, chapter: _chapter, suggest: widget.suggest, onChanged: () => setState(() {})),
           const SizedBox(height: 20),
-          ReButton(text: _place == null ? 'بیرون از دفترها' : 'بذارش اینجا', onPressed: _busy ? null : _save),
+          ReButton(text: 'ذخیره', onPressed: _busy ? null : _save),
         ]),
       ),
     );
   }
 }
 
-/// The same sheet, filled in, to change a note's name, subject and cover.
-/// Returns the note as saved.
-Future<OwnNote?> showEditOwnNoteSheet(BuildContext context, OwnNote note) =>
-    _sheet<OwnNote>(context, (context) => _NewNoteSheet(starter: () => const [], editing: note));
+/// «درس» and «فصل» with their chips; changing the subject offers its chapters.
+class _PlaceFields extends StatelessWidget {
+  const _PlaceFields({required this.subject, required this.chapter, required this.suggest, required this.onChanged});
+
+  final TextEditingController subject;
+  final TextEditingController chapter;
+  final PlaceSuggestions suggest;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SuggestField(label: 'درس', controller: subject, hint: 'مثلا فیزیک', suggestions: suggest.subjectChips, onChanged: onChanged),
+      const SizedBox(height: 14),
+      SuggestField(
+        label: 'فصل',
+        optional: true,
+        controller: chapter,
+        hint: 'مثلا فصل ۱، حرکت',
+        suggestions: suggest.chapters(subject.text),
+        onChanged: onChanged,
+        maxLength: 60,
+      ),
+    ]);
+  }
+}
+
+/// «تغییر اسم»: a note's name. Returns the note as saved.
+Future<OwnNote?> showEditOwnNoteSheet(BuildContext context, OwnNote note) => _sheet<OwnNote>(context, (context) => _NewNoteSheet(editing: note));
 
 class _NewNoteSheet extends StatefulWidget {
-  const _NewNoteSheet({required this.starter, this.editing, this.index, this.filled = const {}, this.startAt, this.title});
+  const _NewNoteSheet({required this.editing});
 
-  final List<OwnBlock> Function() starter;
-  final OwnNote? editing;
-
-  /// The tree, for a new note's place; null without one (or when editing).
-  final CurriculumIndex? index;
-  final Set<String> filled;
-  final String? startAt;
-  final String? title;
+  final OwnNote editing;
 
   @override
   State<_NewNoteSheet> createState() => _NewNoteSheetState();
 }
 
 class _NewNoteSheetState extends State<_NewNoteSheet> {
-  late final _name = TextEditingController(text: widget.editing?.title ?? widget.title ?? '');
-
-  /// Where the new note goes; null: not filed.
-  late TreePlace? _place = widget.editing == null ? widget.index?.place(widget.startAt) : null;
-
-  /// The name the sheet wrote from the topic; a name the student typed stays.
-  late String? _autoName = widget.title;
-
-  CurriculumIndex? get _index => widget.editing == null ? widget.index : null;
-
-  void _setPlace(TreePlace? p) {
-    setState(() {
-      _place = p;
-      final typed = _name.text.trim();
-      if (typed.isEmpty || typed == _autoName) {
-        final topic = p?.topic?.title ?? '';
-        _name.text = topic;
-        _autoName = topic;
-      }
-    });
-  }
-
-  late String _subject = (widget.editing?.subject ?? '').isNotEmpty ? widget.editing!.subject : kOwnSubjects.first;
-  late String _cover = (widget.editing?.cover ?? '').isNotEmpty ? widget.editing!.cover : PastelDesign.stars.preset;
-  late String? _coverUrl = widget.editing?.coverUrl;
+  late final _name = TextEditingController(text: widget.editing.title);
   bool _busy = false;
-  final _selectedCover = GlobalKey();
-
-  /// The subjects to offer; a note's own odd subject stays choosable.
-  late final List<String> _subjects = [
-    ...kOwnSubjects,
-    if (widget.editing != null && widget.editing!.subject.isNotEmpty && !kOwnSubjects.contains(widget.editing!.subject)) widget.editing!.subject,
-  ];
-
-  @override
-  void initState() {
-    super.initState();
-    // The chosen cover starts in view, not cut off at the end of the row.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final c = _selectedCover.currentContext;
-      if (c != null) Scrollable.ensureVisible(c, alignment: 0.5, duration: Duration.zero);
-    });
-  }
 
   @override
   void dispose() {
@@ -1029,163 +1011,126 @@ class _NewNoteSheetState extends State<_NewNoteSheet> {
     super.dispose();
   }
 
-  Future<void> _upload() async {
-    final repo = NotesStore.instance.own;
-    final file = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 85);
-    if (file == null || repo == null) return;
-    setState(() => _busy = true);
-    try {
-      final r = await repo.uploadImage(await file.readAsBytes());
-      if (mounted) {
-        setState(() {
-          _cover = r.key;
-          _coverUrl = r.url;
-        });
-      }
-    } catch (e) {
-      if (mounted) showReToast(context, '$e', ReToastType.error);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _create() async {
+  Future<void> _save() async {
     final repo = NotesStore.instance.own;
     final name = _name.text.trim();
     if (repo == null || name.isEmpty) return;
     setState(() => _busy = true);
-    final editing = widget.editing;
-    if (editing != null) {
-      try {
-        // Saving sends the whole note, so take its blocks fresh from the server.
-        final note = await repo.open(editing.id);
-        note
-          ..title = name
-          ..subject = _subject
-          ..cover = _cover
-          ..coverUrl = _coverUrl;
-        await repo.save(note);
-        if (mounted) Navigator.of(context).pop(note);
-      } catch (_) {
-        if (mounted) {
-          setState(() => _busy = false);
-          showReToast(context, 'ذخیره ناموفق بود. دوباره امتحان کن.', ReToastType.error);
-        }
-      }
-      return;
-    }
     try {
-      final p = _place;
-      final note = await repo.create(
-        title: name,
-        subject: _index == null ? _subject : (p?.subject.title ?? ''),
-        cover: _cover,
-        blocks: widget.starter(),
-        nodeId: p == null ? null : CurriculumIndex.nodeOf(p.subject, p.chapter, p.topic),
-      );
+      // Saving sends the whole note, so take its blocks fresh from the server.
+      final note = await repo.open(widget.editing.id);
+      note.title = name;
+      await repo.save(note);
       if (mounted) Navigator.of(context).pop(note);
     } catch (_) {
       if (mounted) {
         setState(() => _busy = false);
-        showReToast(context, 'ساختن جزوه ناموفق بود. دوباره امتحان کن.', ReToastType.error);
+        showReToast(context, 'ذخیره ناموفق بود. دوباره امتحان کن.', ReToastType.error);
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final title = _name.text.trim().isEmpty ? 'اسم جزوه‌ت' : _name.text.trim();
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
       child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const _Grab(),
-          NText(widget.editing == null ? 'جزوه جدید' : 'اسم و جلد', size: 20, weight: 1000, align: TextAlign.center),
-          if (_index != null) ...[
-            const SizedBox(height: 16),
-            PlacePicker(index: _index!, place: _place, filled: widget.filled, onChanged: _setPlace),
-            const SizedBox(height: 16),
-          ] else ...[
-            const SizedBox(height: 12),
-            Center(child: BookCover(cover: _coverUrl ?? _cover, title: title, subject: _subject, width: 110)),
-            const SizedBox(height: 16),
-          ],
-          const NText('اسمش', size: 14, weight: 900),
-          const SizedBox(height: 6),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
-            decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(20)),
-            child: TextField(
-              controller: _name,
-              autofocus: widget.editing == null,
-              maxLength: 80,
-              textDirection: TextDirection.rtl,
-              style: Kit.style(size: 16, weight: 800, height: 1.6),
-              decoration: InputDecoration(
-                  border: InputBorder.none, counterText: '', hintText: 'مثلا تنفس یاخته‌ای', hintStyle: Kit.style(size: 15, color: Kit.ghost, height: 1.6)),
-              onChanged: (_) => setState(() {}),
-            ),
-          ),
-          if (_index == null) ...[
-            const SizedBox(height: 14),
-            const NText('درس', size: 14, weight: 900),
-            const SizedBox(height: 6),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final s in _subjects)
-                GestureDetector(
-                  onTap: () => setState(() => _subject = s),
-                  child: Container(
-                    height: 40,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    decoration: BoxDecoration(color: _subject == s ? AppColors.black1 : AppColors.gray1, borderRadius: BorderRadius.circular(100)),
-                    child:
-                        Center(widthFactor: 1, child: NText(s, size: 13.5, weight: 800, color: _subject == s ? Colors.white : AppColors.black1, maxLines: 1)),
-                  ),
-                ),
-            ]),
-          ],
-          const SizedBox(height: 14),
-          Row(children: [
-            const Expanded(child: NText('جلد', size: 14, weight: 900)),
-            GestureDetector(
-              onTap: _busy ? null : _upload,
-              child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.add_photo_alternate_outlined, size: 17, color: AppColors.gray),
-                SizedBox(width: 4),
-                NText('یا عکس خودت رو بذار', size: 12.5, weight: 700, color: AppColors.gray),
-              ]),
-            ),
-          ]),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 92,
-            child: ListView(scrollDirection: Axis.horizontal, children: [
-              for (final (i, d) in PastelDesign.values.indexed)
-                Semantics(
-                  key: _cover == d.preset ? _selectedCover : null,
-                  button: true,
-                  selected: _cover == d.preset,
-                  label: 'جلد ${faNum(i + 1)}',
-                  child: GestureDetector(
-                    onTap: () => setState(() {
-                      _cover = d.preset;
-                      _coverUrl = null;
-                    }),
-                    child: Container(
-                      margin: const EdgeInsetsDirectional.only(end: 10),
-                      padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: _cover == d.preset ? AppColors.black1 : Colors.transparent, width: 2),
-                      ),
-                      child: BookCover(cover: d.preset, title: '', width: 60, showLabel: false),
-                    ),
-                  ),
-                ),
-            ]),
-          ),
+          const NText('تغییر اسم', size: 20, weight: 1000, align: TextAlign.center),
           const SizedBox(height: 16),
-          ReButton(text: widget.editing == null ? 'بسازش' : 'ذخیره', onPressed: _busy || _name.text.trim().isEmpty ? null : _create),
+          SuggestField(label: 'اسمش', controller: _name, hint: 'مثلا تنفس یاخته‌ای', suggestions: const [], onChanged: () => setState(() {}), maxLength: 80),
+          const SizedBox(height: 20),
+          ReButton(text: 'ذخیره', onPressed: _busy || _name.text.trim().isEmpty ? null : _save),
+        ]),
+      ),
+    );
+  }
+}
+
+/// What a long press on a binder on the shelf can do.
+enum BinderAction { rename, delete }
+
+/// A binder's long press: rename it (all its own notes move along) or
+/// delete the notes the student wrote in it. Bought notes stay; [own] and
+/// [bought] are how many of each it holds.
+Future<BinderAction?> showBinderActionsSheet(BuildContext context, {required String label, required int own, required int bought}) => _sheet<BinderAction>(
+      context,
+      (context) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const _Grab(),
+          NText('دفتر $label', size: 18, weight: 1000, maxLines: 1),
+          NText(
+            bought > 0 ? '${faNum(own)} جزوه خودت، ${faNum(bought)} جزوه آماده' : '${faNum(own)} جزوه',
+            size: 12.5,
+            weight: 600,
+            color: AppColors.gray,
+            maxLines: 1,
+          ),
+          const SizedBox(height: 12),
+          if (own > 0) ...[
+            _ActionRow(icon: Icons.edit_outlined, label: 'تغییر اسم دفتر', onTap: () => Navigator.of(context).pop(BinderAction.rename)),
+            _ActionRow(
+              icon: Icons.delete_outline_rounded,
+              label: bought > 0 ? 'پاک کردن جزوه‌های خودم' : 'پاک کردن دفتر',
+              color: AppColors.errorColor,
+              onTap: () => Navigator.of(context).pop(BinderAction.delete),
+            ),
+          ] else
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 10),
+              child: NText('جزوه‌های آماده جاشون ثابته؛ اسم و جای اونا عوض نمی‌شه.', size: 13, weight: 600, color: AppColors.gray, height: 1.8),
+            ),
+        ]),
+      ),
+    );
+
+/// «تغییر اسم دفتر»: the new subject name; null when cancelled.
+Future<String?> showRenameBinderSheet(BuildContext context, {required String label, PlaceSuggestions suggest = const PlaceSuggestions()}) =>
+    _sheet<String>(context, (context) => _RenameBinderSheet(label: label, suggest: suggest));
+
+class _RenameBinderSheet extends StatefulWidget {
+  const _RenameBinderSheet({required this.label, required this.suggest});
+
+  final String label;
+  final PlaceSuggestions suggest;
+
+  @override
+  State<_RenameBinderSheet> createState() => _RenameBinderSheetState();
+}
+
+class _RenameBinderSheetState extends State<_RenameBinderSheet> {
+  late final _name = TextEditingController(text: widget.label);
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final name = _name.text.trim();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+      child: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const _Grab(),
+          const NText('تغییر اسم دفتر', size: 20, weight: 1000, align: TextAlign.center),
+          const SizedBox(height: 18),
+          SuggestField(
+            label: 'اسم درس',
+            controller: _name,
+            hint: 'مثلا فیزیک ۳',
+            suggestions: [
+              for (final c in widget.suggest.subjectChips)
+                if (placeKey(c.name) != placeKey(widget.label)) c
+            ],
+            onChanged: () => setState(() {}),
+          ),
+          const SizedBox(height: 20),
+          ReButton(text: 'ذخیره', onPressed: name.isEmpty || name == widget.label.trim() ? null : () => Navigator.of(context).pop(name)),
         ]),
       ),
     );
@@ -1195,15 +1140,14 @@ class _NewNoteSheetState extends State<_NewNoteSheet> {
 /// What a long press on an own note on the shelf can do.
 enum OwnNoteAction { edit, details, move, delete }
 
-/// [canMove]: the tree is there, so «بذارش تو دفتر» shows.
-Future<OwnNoteAction?> showOwnNoteActionsSheet(BuildContext context, OwnNote note, {bool canMove = false}) => _sheet<OwnNoteAction>(
+Future<OwnNoteAction?> showOwnNoteActionsSheet(BuildContext context, OwnNote note) => _sheet<OwnNoteAction>(
       context,
       (context) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const _Grab(),
           Row(children: [
-            BookCover(cover: note.coverForView, title: note.title, subject: note.subject, width: 44, showLabel: false),
+            const NoteIcon(Icons.description_outlined, size: 44),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1215,8 +1159,8 @@ Future<OwnNoteAction?> showOwnNoteActionsSheet(BuildContext context, OwnNote not
           ]),
           const SizedBox(height: 14),
           _ActionRow(icon: Icons.edit_outlined, label: 'ویرایش جزوه', onTap: () => Navigator.of(context).pop(OwnNoteAction.edit)),
-          _ActionRow(icon: Icons.palette_outlined, label: 'اسم و جلد', onTap: () => Navigator.of(context).pop(OwnNoteAction.details)),
-          if (canMove) _ActionRow(icon: Icons.drive_file_move_outline, label: 'بذارش تو دفتر', onTap: () => Navigator.of(context).pop(OwnNoteAction.move)),
+          _ActionRow(icon: Icons.drive_file_rename_outline, label: 'تغییر اسم', onTap: () => Navigator.of(context).pop(OwnNoteAction.details)),
+          _ActionRow(icon: Icons.drive_file_move_outline, label: 'درس و فصل', onTap: () => Navigator.of(context).pop(OwnNoteAction.move)),
           _ActionRow(
               icon: Icons.delete_outline_rounded, label: 'پاک کردن', color: AppColors.errorColor, onTap: () => Navigator.of(context).pop(OwnNoteAction.delete)),
         ]),
@@ -1387,20 +1331,14 @@ class _CopySheetState extends State<_CopySheet> {
               child: Column(children: [
                 for (final n in notes.take(20))
                   _row(
-                    cover: BookCover(cover: n.coverForView, title: n.title, width: 34, showLabel: false),
+                    cover: const NoteIcon(Icons.description_outlined, size: 36),
                     title: n.title,
                     sub: '${faNum(n.blockCount)} بلاک، جزوه خودم',
                     on: _into == n.id,
                     onTap: () => setState(() => _into = n.id),
                   ),
                 _row(
-                  cover: Container(
-                    width: 34,
-                    height: 45,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(8)),
-                    child: const Icon(Icons.add_rounded, size: 18, color: AppColors.gray),
-                  ),
+                  cover: const NoteIcon(Icons.add_rounded, size: 36, outlined: true),
                   title: 'جزوه جدید',
                   on: _into == null,
                   onTap: () => setState(() => _into = null),

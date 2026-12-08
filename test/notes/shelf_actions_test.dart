@@ -30,8 +30,8 @@ class _FakeRepo implements NotesRepository {
 
 class _FakeOwn implements OwnNotesRepository {
   final notes = <OwnNote>[
-    OwnNote(id: 'o1', title: 'تنفس یاخته‌ای', subject: 'زیست', cover: 'preset:stars', cardCount: 6),
-    OwnNote(id: 'o2', title: 'لغت‌های درس ۳', subject: 'عربی', cover: 'preset:waves'),
+    OwnNote(id: 'o1', title: 'تنفس یاخته‌ای', subject: '', cover: 'preset:stars', cardCount: 6),
+    OwnNote(id: 'o2', title: 'لغت‌های درس ۳', subject: '', cover: 'preset:waves'),
   ];
   final deleted = <String>[];
   final saved = <OwnNote>[];
@@ -95,7 +95,7 @@ void main() {
     await tester.longPress(find.text('تنفس یاخته‌ای').last);
     await tester.pumpAndSettle();
     expect(find.text('ویرایش جزوه'), findsOneWidget);
-    expect(find.text('اسم و جلد'), findsOneWidget);
+    expect(find.text('تغییر اسم'), findsOneWidget);
     expect(find.text('پاک کردن'), findsOneWidget);
     await shoot(tester, 'actions');
   });
@@ -162,17 +162,16 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
   });
 
-  testWidgets('name and cover saves the note with its blocks', (tester) async {
+  testWidgets('rename saves the note with its blocks', (tester) async {
     final own = await show(tester);
     await tester.longPress(find.text('تنفس یاخته‌ای').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('اسم و جلد'));
+    await tester.tap(find.text('تغییر اسم'));
     await tester.pumpAndSettle();
     expect(find.text('ذخیره'), findsOneWidget);
     await shoot(tester, 'details');
 
     await tester.enterText(find.byType(TextField), 'تنفس، خلاصه');
-    await tester.tap(find.text('شیمی'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('ذخیره'));
     await tester.pumpAndSettle();
@@ -180,7 +179,7 @@ void main() {
     expect(own.saved, hasLength(1));
     final s = own.saved.single;
     expect(s.title, 'تنفس، خلاصه');
-    expect(s.subject, 'شیمی');
+    expect(s.subject, ''); // subject and chapter change in «درس و فصل», not here
     expect(s.cover, 'preset:stars');
     expect(s.blocks.single.text, 'متن جزوه'); // the note's text survives
     expect(find.text('تنفس، خلاصه'), findsWidgets);

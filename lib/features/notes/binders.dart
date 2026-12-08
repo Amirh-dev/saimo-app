@@ -1,257 +1,199 @@
 import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
 
-/// The curriculum tree read as subject → chapter → topic, for «دفتر»s: the
-/// shelf keeps one binder per subject, and a new note is filed by picking
-/// its subject, chapter and topic.
-///
-/// The admin's tree can be deeper on top (major, grade). A subject is a node
-/// two levels above the leaves (its children are chapters, theirs topics);
-/// a tree with no such node uses the nodes right above the leaves.
-class CurriculumIndex {
-  CurriculumIndex(List<CurriculumNode> tree) {
-    for (final n in tree) {
-      _byId[n.id] = n;
-    }
-    for (final n in tree) {
-      final p = n.parentId;
-      if (p != null && _byId.containsKey(p)) (_children[p] ??= []).add(n);
-    }
-    for (final n in tree) {
-      _height(n.id);
-    }
-    var subjects = [
-      for (final n in tree)
-        if (_heights[n.id] == 2) n
-    ];
-    if (subjects.isEmpty) {
-      subjects = [
-        for (final n in tree)
-          if (_heights[n.id] == 1) n
-      ];
-    }
-    this.subjects = subjects;
-    _subjectIds = {for (final s in subjects) s.id};
-    _labels = _makeLabels(subjects);
+/// «دفتر»s: the shelf keeps one binder per subject and, inside it, notes by
+/// chapter. Binder, chapter and topic are all the student's own words: there
+/// is no shared structure. Bought notes go by their store subject.
+
+/// The same name however it was typed: spaces, Arabic ي/ك, half-spaces and
+/// digits don't make a new binder.
+String placeKey(String s) {
+  var t = s.trim().replaceAll('ي', 'ی').replaceAll('ك', 'ک').replaceAll('‌', ' ').replaceAll(RegExp(r'\s+'), ' ');
+  const fa = '۰۱۲۳۴۵۶۷۸۹', ar = '٠١٢٣٤٥٦٧٨٩';
+  for (var i = 0; i < 10; i++) {
+    t = t.replaceAll(fa[i], '$i').replaceAll(ar[i], '$i');
   }
-
-  final _byId = <String, CurriculumNode>{};
-  final _children = <String, List<CurriculumNode>>{};
-  final _heights = <String, int>{};
-
-  /// The subjects (binders), in the tree's order.
-  late final List<CurriculumNode> subjects;
-  late final Set<String> _subjectIds;
-  late final Map<String, String> _labels;
-
-  bool get isEmpty => subjects.isEmpty;
-
-  CurriculumNode? node(String? id) => id == null ? null : _byId[id];
-
-  int _height(String id) {
-    final kept = _heights[id];
-    if (kept != null) return kept;
-    _heights[id] = 0; // guards against a loop in bad data
-    var h = 0;
-    for (final c in _children[id] ?? const <CurriculumNode>[]) {
-      final ch = _height(c.id) + 1;
-      if (ch > h) h = ch;
-    }
-    return _heights[id] = h;
-  }
-
-  List<CurriculumNode> children(String id) => _children[id] ?? const [];
-
-  /// A subject's name on the shelf; subjects with the same title (one per
-  /// major, say) get the closest place that tells them apart: «فیزیک ۳ (تجربی)».
-  String label(CurriculumNode subject) => _labels[subject.id] ?? subject.title;
-
-  Map<String, String> _makeLabels(List<CurriculumNode> subjects) {
-    final out = <String, String>{};
-    final byTitle = <String, List<CurriculumNode>>{};
-    for (final s in subjects) {
-      (byTitle[s.title.trim()] ??= []).add(s);
-    }
-    for (final same in byTitle.values) {
-      if (same.length == 1) {
-        out[same.first.id] = same.first.title.trim();
-        continue;
-      }
-      // The nearest ancestor level where their titles differ.
-      final chains = [for (final s in same) _ancestors(s)];
-      String? Function(int) at(int i) => (k) => k < chains[i].length ? chains[i][k].title.trim() : null;
-      var level = -1;
-      for (var k = 0; k < 8 && level < 0; k++) {
-        final names = {for (var i = 0; i < same.length; i++) at(i)(k)};
-        if (names.length == same.length && !names.contains(null)) level = k;
-      }
-      for (var i = 0; i < same.length; i++) {
-        final extra = level < 0 ? null : at(i)(level);
-        out[same[i].id] = extra == null ? same[i].title.trim() : '${same[i].title.trim()} ($extra)';
-      }
-    }
-    return out;
-  }
-
-  /// Parents of [n], nearest first.
-  List<CurriculumNode> _ancestors(CurriculumNode n) {
-    final out = <CurriculumNode>[];
-    var p = node(n.parentId);
-    while (p != null && out.length < 16) {
-      out.add(p);
-      p = node(p.parentId);
-    }
-    return out;
-  }
-
-  /// Where node [id] sits: its subject, chapter and topic (deeper nodes count
-  /// as their topic). Null when it isn't under a subject.
-  TreePlace? place(String? id) {
-    final n = node(id);
-    if (n == null) return null;
-    final path = [n, ..._ancestors(n)].reversed.toList(); // root first
-    final i = path.indexWhere((p) => _subjectIds.contains(p.id));
-    if (i < 0) return null;
-    return TreePlace(
-      subject: path[i],
-      chapter: i + 1 < path.length ? path[i + 1] : null,
-      topic: i + 2 < path.length ? path[i + 2] : null,
-    );
-  }
-
-  /// The deepest node of a place, the one a note is filed under.
-  static String nodeOf(CurriculumNode subject, CurriculumNode? chapter, CurriculumNode? topic) => (topic ?? chapter ?? subject).id;
+  return t.toLowerCase();
 }
 
-/// A subject, and maybe a chapter and topic under it.
-class TreePlace {
-  const TreePlace({required this.subject, this.chapter, this.topic});
-  final CurriculumNode subject;
-  final CurriculumNode? chapter;
-  final CurriculumNode? topic;
+/// A topic the student named but hasn't written yet: a note with no blocks.
+/// The binder shows it faded, with «بنویس».
+bool isPending(OwnNote n) => n.blockCount == 0;
+
+/// One chapter of a binder.
+class BinderChapter {
+  BinderChapter(this.name);
+
+  /// Empty: notes without a chapter.
+  final String name;
+  final own = <OwnNote>[];
+  final bought = <StoreNote>[];
+  int get count => own.length + bought.length;
+
+  /// Topics named but not written yet.
+  List<OwnNote> get pending => [
+        for (final n in own)
+          if (isPending(n)) n
+      ];
+
+  int get written => count - pending.length;
+
+  /// When its first topic was made (ISO time; empty from an older server).
+  String get _since {
+    var t = '';
+    for (final n in own) {
+      if (n.createdAt.isNotEmpty && (t.isEmpty || n.createdAt.compareTo(t) < 0)) t = n.createdAt;
+    }
+    return t;
+  }
 }
 
 /// One subject's notes: the student's own and the bought ones.
 class Binder {
-  Binder({required this.subject, required this.label});
+  Binder(this.label);
 
-  /// Null for «بقیه»: notes filed nowhere (or outside every subject).
-  final CurriculumNode? subject;
+  /// The subject as first written; empty for «بقیه».
   final String label;
-  final own = <OwnNote>[];
-  final bought = <StoreNote>[];
+  final _chapters = <String, BinderChapter>{};
 
-  int get count => own.length + bought.length;
+  bool get loose => label.isEmpty;
+  String get key => placeKey(label);
 
-  /// Chapters with at least one note.
-  int chapters(CurriculumIndex index) {
-    final ids = <String>{};
-    for (final id in [for (final n in own) n.nodeId, for (final n in bought) n.nodeId]) {
-      final c = index.place(id)?.chapter;
-      if (c != null) ids.add(c.id);
+  List<OwnNote> get own => [for (final c in _chapters.values) ...c.own];
+  List<StoreNote> get bought => [for (final c in _chapters.values) ...c.bought];
+  int get count => _chapters.values.fold(0, (s, c) => s + c.count);
+
+  /// Chapters with a name in the order they were made (two numbered ones by
+  /// their number: «فصل ۲» before «فصل ۱۰»), then the notes without one.
+  List<BinderChapter> get chapters {
+    final named = [
+      for (final c in _chapters.values)
+        if (c.name.isNotEmpty) c
+    ]..sort(_byMadeOrName);
+    // Numbered chapters keep their number order in the places they hold.
+    final slots = [
+      for (var i = 0; i < named.length; i++)
+        if (_number(named[i].name) != null) i
+    ];
+    final numbered = [for (final i in slots) named[i]]..sort((a, b) => _number(a.name)!.compareTo(_number(b.name)!));
+    for (var k = 0; k < slots.length; k++) {
+      named[slots[k]] = numbered[k];
     }
-    return ids.length;
+    final none = _chapters[''];
+    return [...named, if (none != null) none];
   }
+
+  int get namedChapters => _chapters.keys.where((k) => k.isNotEmpty).length;
+
+  /// Topics named but not written yet, in all chapters.
+  int get pendingCount => _chapters.values.fold(0, (s, c) => s + c.pending.length);
+
+  /// The next topic to write: the first faded one, in page order.
+  OwnNote? get next {
+    for (final c in chapters) {
+      final p = c.pending;
+      if (p.isNotEmpty) return p.first;
+    }
+    return null;
+  }
+
+  BinderChapter _chapter(String name) => _chapters[placeKey(name)] ??= BinderChapter(name.trim());
 }
 
-/// The shelf's binders: one per subject that holds a note, in the tree's
-/// order, then «بقیه» (null subject) for the rest when there is any.
-List<Binder> buildBinders(CurriculumIndex index, List<OwnNote> own, List<StoreNote> bought) {
-  final bySubject = <String, Binder>{};
-  final loose = Binder(subject: null, label: 'بقیه');
-  Binder target(String? nodeId) {
-    final p = index.place(nodeId);
-    if (p == null) return loose;
-    return bySubject[p.subject.id] ??= Binder(subject: p.subject, label: index.label(p.subject));
+int _byMadeOrName(BinderChapter a, BinderChapter b) {
+  final ta = a._since, tb = b._since;
+  // Only bought notes, or an older server: chapters with a time first.
+  if (ta.isNotEmpty != tb.isNotEmpty) return ta.isNotEmpty ? -1 : 1;
+  if (ta != tb) return ta.compareTo(tb);
+  return placeKey(a.name).compareTo(placeKey(b.name));
+}
+
+void _stableSort<T>(List<T> list, int Function(T, T) cmp) {
+  final at = {for (var i = 0; i < list.length; i++) list[i]: i};
+  list.sort((a, b) {
+    final c = cmp(a, b);
+    return c != 0 ? c : at[a]!.compareTo(at[b]!);
+  });
+}
+
+/// Topics in the order they were made, so a typed list stays in its order.
+int _byMade(OwnNote a, OwnNote b) {
+  if (a.createdAt.isEmpty || b.createdAt.isEmpty) return 0;
+  return a.createdAt.compareTo(b.createdAt);
+}
+
+int? _number(String s) {
+  final m = RegExp(r'\d+').firstMatch(placeKey(s));
+  return m == null ? null : int.tryParse(m.group(0)!);
+}
+
+/// The shelf's binders: subjects in the order their newest note was touched
+/// (own notes come newest first), then «بقیه» for notes without a subject.
+List<Binder> buildBinders(List<OwnNote> own, List<StoreNote> bought) {
+  final byKey = <String, Binder>{};
+  final loose = Binder('');
+  Binder target(String subject) {
+    final key = placeKey(subject);
+    if (key.isEmpty) return loose;
+    return byKey[key] ??= Binder(subject.trim());
   }
 
   for (final n in own) {
-    target(n.nodeId).own.add(n);
+    target(n.subject)._chapter(n.chapter).own.add(n);
   }
   for (final n in bought) {
-    target(n.nodeId).bought.add(n);
+    target(n.subject)._chapter('').bought.add(n);
   }
-  final order = {for (var i = 0; i < index.subjects.length; i++) index.subjects[i].id: i};
-  final out = bySubject.values.toList()..sort((a, b) => order[a.subject!.id]!.compareTo(order[b.subject!.id]!));
-  if (loose.count > 0) out.add(loose);
+  for (final b in [...byKey.values, loose]) {
+    for (final c in b._chapters.values) {
+      _stableSort(c.own, _byMade);
+    }
+  }
+  return [...byKey.values, if (loose.count > 0) loose];
+}
+
+/// Subjects offered for a new binder, after the student's own.
+const kSubjectSuggestions = ['زیست', 'شیمی', 'فیزیک', 'ریاضی', 'ادبیات', 'عربی', 'دینی', 'زبان'];
+
+/// One chip. [extra] draws it a little apart (unused since the shared
+/// structure went away; kept for the chip's look).
+typedef PlaceChip = ({String name, bool extra});
+
+List<PlaceChip> _chips(Iterable<String> names) {
+  final out = <PlaceChip>[];
+  final seen = <String>{};
+  for (final s in names) {
+    if (placeKey(s).isNotEmpty && seen.add(placeKey(s))) out.add((name: s.trim(), extra: false));
+  }
   return out;
 }
 
-/// What a chapter of a binder holds, for the binder page.
-class ChapterView {
-  ChapterView(this.chapter);
-  final CurriculumNode chapter;
-
-  /// Notes filed on the chapter itself.
-  final own = <OwnNote>[];
-  final bought = <StoreNote>[];
-
-  /// Its topics in order, each with its notes (empty: not written yet).
-  final topics = <TopicView>[];
-
-  int get filledTopics => topics.where((t) => t.count > 0).length;
-  int get count => own.length + bought.length + topics.fold(0, (s, t) => s + t.count);
-}
-
-class TopicView {
-  TopicView(this.topic);
-  final CurriculumNode topic;
-  final own = <OwnNote>[];
-  final bought = <StoreNote>[];
-  int get count => own.length + bought.length;
-}
-
-/// A binder laid out by the textbook: notes on the subject itself, then
-/// every chapter with its topics.
-class BinderLayout {
-  BinderLayout(CurriculumIndex index, Binder binder) {
-    final subject = binder.subject!;
-    for (final c in index.children(subject.id)) {
-      final view = ChapterView(c);
-      for (final t in index.children(c.id)) {
-        view.topics.add(TopicView(t));
-      }
-      chapters.add(view);
-    }
-    final byChapter = {for (final c in chapters) c.chapter.id: c};
-    for (final n in binder.own) {
-      final p = index.place(n.nodeId);
-      final c = p?.chapter == null ? null : byChapter[p!.chapter!.id];
-      if (c == null) {
-        own.add(n);
-      } else if (p!.topic == null) {
-        c.own.add(n);
-      } else {
-        c.topics.firstWhere((t) => t.topic.id == p.topic!.id).own.add(n);
-      }
-    }
-    for (final n in binder.bought) {
-      final p = index.place(n.nodeId);
-      final c = p?.chapter == null ? null : byChapter[p!.chapter!.id];
-      if (c == null) {
-        bought.add(n);
-      } else if (p!.topic == null) {
-        c.bought.add(n);
-      } else {
-        c.topics.firstWhere((t) => t.topic.id == p.topic!.id).bought.add(n);
-      }
-    }
+/// Names by how many notes use them, most first.
+List<String> _byUse(Iterable<String> names) {
+  final counts = <String, int>{}, first = <String, String>{};
+  for (final s in names) {
+    final k = placeKey(s);
+    if (k.isEmpty) continue;
+    first.putIfAbsent(k, () => s.trim());
+    counts[k] = (counts[k] ?? 0) + 1;
   }
-
-  /// Notes filed on the subject as a whole.
-  final own = <OwnNote>[];
-  final bought = <StoreNote>[];
-  final chapters = <ChapterView>[];
-
-  int get topics => chapters.fold(0, (s, c) => s + c.topics.length);
-  int get filledTopics => chapters.fold(0, (s, c) => s + c.filledTopics);
+  final keys = counts.keys.toList()..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+  return [for (final k in keys) first[k]!];
 }
 
-/// Topics (or chapters, in a tree without topics) that already have a note,
-/// to tick them in the new-note sheet.
-Set<String> filledNodes(List<OwnNote> own, List<StoreNote> bought) => {
-      for (final n in own)
-        if (n.nodeId != null) n.nodeId!,
-      for (final n in bought)
-        if (n.nodeId != null) n.nodeId!,
-    };
+/// Subject chips: the student's binders (most notes first), then the usual
+/// school subjects.
+List<PlaceChip> subjectSuggestions(List<OwnNote> own, List<StoreNote> bought) => _chips([
+      ..._byUse([...own.map((n) => n.subject), ...bought.map((n) => n.subject)]),
+      ...kSubjectSuggestions
+    ]);
+
+/// Chapter chips for [subject]: the chapters the student made there.
+List<PlaceChip> chapterSuggestions(String subject, List<OwnNote> own) {
+  final key = placeKey(subject);
+  if (key.isEmpty) return const [];
+  return _chips(_byUse([
+    for (final n in own)
+      if (placeKey(n.subject) == key) n.chapter,
+  ]));
+}

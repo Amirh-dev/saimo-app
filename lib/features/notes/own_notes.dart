@@ -26,7 +26,9 @@ enum OwnBlockType {
   summary('خلاصه'),
   figure('عکس'),
   table('جدول'),
-  compare('مقایسه');
+  compare('مقایسه'),
+  voice('ویس'),
+  test('تست');
 
   const OwnBlockType(this.label);
 
@@ -39,6 +41,12 @@ enum OwnBlockType {
 
 final _rand = Random();
 const _idChars = 'abcdefghijkmnpqrstuvwxyz23456789';
+
+/// Where an uploaded picture or recording of an own note is served.
+String ownMediaUrl(String key) {
+  final api = Uri.parse(GraphQLEndpoints.http);
+  return '${api.scheme}://${api.authority}/notes/cover/$key';
+}
 
 /// A short random id for blocks and cards.
 String newOwnId() => List.generate(10, (_) => _idChars[_rand.nextInt(_idChars.length)]).join();
@@ -67,10 +75,22 @@ class OwnCard {
     this.masks = const [],
     this.image = '',
     this.ask = '',
+    this.options = const [],
+    this.correct,
+    this.note = '',
+    this.audio = '',
   });
 
   final String id;
   final String format;
+
+  /// A test card: its options, the right one (0-based) and the worked answer.
+  final List<String> options;
+  final int? correct;
+  final String note;
+
+  /// A recording the back plays (a voice block's card).
+  final String audio;
 
   /// The question in the student's own words: it stays on the card while
   /// the rest follows the block.
@@ -85,6 +105,10 @@ class OwnCard {
 
   /// What the student has to remember: the back, or the hidden words.
   String get answer {
+    if (kind == ReviewKind.choice) {
+      final c = correct;
+      return c != null && c >= 0 && c < options.length ? options[c] : back;
+    }
     if (kind == ReviewKind.cloze) return cloze.where((p) => p.blank).map((p) => p.text).join('، ');
     if (kind == ReviewKind.occlusion) return masks.where((m) => m.target).map((m) => m.label ?? '').join();
     return back;
@@ -97,8 +121,22 @@ class OwnCard {
     return 'روی عکس';
   }
 
-  OwnCard copyWith({String? id}) =>
-      OwnCard(id: id ?? this.id, format: format, kind: kind, param: param, front: front, back: back, cloze: cloze, masks: masks, image: image, ask: ask);
+  OwnCard copyWith({String? id, String? param, String? front, String? ask}) => OwnCard(
+        id: id ?? this.id,
+        format: format,
+        kind: kind,
+        param: param ?? this.param,
+        front: front ?? this.front,
+        back: back,
+        cloze: cloze,
+        masks: masks,
+        image: image,
+        ask: ask ?? this.ask,
+        options: options,
+        correct: correct,
+        note: note,
+        audio: audio,
+      );
 
   /// Only question-and-answer cards can be reworded.
   bool get canReword => kind == ReviewKind.basic && image.isEmpty;
@@ -108,8 +146,7 @@ class OwnCard {
   OwnCard withAsk(String question) {
     final q = question.trim();
     if (!canReword) return this;
-    return OwnCard(
-        id: id, format: format, kind: kind, param: param, front: q.isEmpty ? front : q, back: back, cloze: cloze, masks: masks, image: image, ask: q);
+    return copyWith(front: q.isEmpty ? front : q, ask: q);
   }
 
   Map<String, dynamic> toJson() => {
@@ -129,6 +166,10 @@ class OwnCard {
           ],
         if (image.isNotEmpty) 'image': image,
         if (ask.isNotEmpty) 'ask': ask,
+        if (options.isNotEmpty) 'options': options,
+        if (correct != null) 'answer': correct,
+        if (note.isNotEmpty) 'note': note,
+        if (audio.isNotEmpty) 'audio': audio,
       };
 
   factory OwnCard.fromJson(Map<String, dynamic> j) => OwnCard(
@@ -138,6 +179,7 @@ class OwnCard {
         kind: switch (j['kind']) {
           'cloze' => ReviewKind.cloze,
           'occlusion' => ReviewKind.occlusion,
+          'choice' => ReviewKind.choice,
           _ => ReviewKind.basic,
         },
         front: j['front'] as String? ?? '',
@@ -160,6 +202,10 @@ class OwnCard {
         ],
         image: j['image'] as String? ?? '',
         ask: j['ask'] as String? ?? '',
+        options: [for (final o in (j['options'] as List? ?? const [])) '$o'],
+        correct: (j['answer'] as num?)?.toInt(),
+        note: j['note'] as String? ?? '',
+        audio: j['audio'] as String? ?? '',
       );
 }
 
@@ -177,11 +223,16 @@ class OwnBlock {
     List<OwnCol>? cols,
     this.image = '',
     this.imageUrl,
+    this.audio = '',
+    this.secs = 0,
+    List<int>? wave,
+    this.answer,
     List<OwnCard>? cards,
   })  : id = id ?? newOwnId(),
         items = items ?? [],
         rows = rows ?? [],
         cols = cols ?? [],
+        wave = wave ?? [],
         cards = cards ?? [];
 
   final String id;
@@ -197,7 +248,21 @@ class OwnBlock {
 
   /// The picture's address while editing (not saved: the server knows it).
   String? imageUrl;
+
+  /// voice: the recording's key, its length in seconds and loudness bars
+  /// (0-100) to draw.
+  String audio;
+  int secs;
+  List<int> wave;
+
+  /// test: [text] is the question, [items] the options, [answer] the right
+  /// one (0-based), [sub] the worked answer and [label] the source.
+  int? answer;
   List<OwnCard> cards;
+
+  /// Where the picture is shown from: the address known since upload, or
+  /// the one its key makes.
+  String? get pictureUrl => imageUrl ?? (image.isEmpty ? null : ownMediaUrl(image));
 
   /// Nothing written yet: the block shows its example instead.
   bool get isEmpty => switch (type) {
@@ -206,6 +271,8 @@ class OwnBlock {
         OwnBlockType.figure => image.isEmpty,
         OwnBlockType.table => rows.every((r) => r.every((c) => c.trim().isEmpty)),
         OwnBlockType.compare => cols.every((c) => c.title.trim().isEmpty && c.text.trim().isEmpty),
+        OwnBlockType.voice => audio.isEmpty,
+        OwnBlockType.test => text.trim().isEmpty && items.every((i) => i.trim().isEmpty),
         _ => text.trim().isEmpty,
       };
 
@@ -222,6 +289,10 @@ class OwnBlock {
         if (rows.isNotEmpty) 'rows': rows,
         if (cols.isNotEmpty) 'cols': [for (final c in cols) c.toJson()],
         if (image.isNotEmpty) 'image': image,
+        if (audio.isNotEmpty) 'audio': audio,
+        if (secs > 0) 'secs': secs,
+        if (wave.isNotEmpty) 'wave': wave,
+        if (answer != null) 'answer': answer,
         if (cards.isNotEmpty) 'cards': [for (final c in cards) c.toJson()],
       };
 
@@ -242,6 +313,10 @@ class OwnBlock {
             if (c is Map<String, dynamic>) OwnCol.fromJson(c),
         ],
         image: j['image'] as String? ?? '',
+        audio: j['audio'] as String? ?? '',
+        secs: (j['secs'] as num? ?? 0).toInt(),
+        wave: [for (final v in (j['wave'] as List? ?? const [])) if (v is num) v.toInt()],
+        answer: (j['answer'] as num?)?.toInt(),
         cards: [
           for (final c in (j['cards'] as List? ?? const []))
             if (c is Map<String, dynamic>) OwnCard.fromJson(c),
@@ -256,6 +331,7 @@ class OwnBlock {
             ['', ''],
           ]),
         OwnBlockType.compare => OwnBlock(type: type, cols: [OwnCol(), OwnCol()]),
+        OwnBlockType.test => OwnBlock(type: type, items: ['', '', '', '']),
         _ => OwnBlock(type: type),
       };
 }
@@ -270,7 +346,8 @@ class OwnNote {
     this.blockCount = 0,
     this.cardCount = 0,
     this.updatedAt = '',
-    this.nodeId,
+    this.chapter = '',
+    this.createdAt = '',
     List<OwnBlock>? blocks,
   }) : blocks = blocks ?? [];
 
@@ -287,8 +364,13 @@ class OwnNote {
   int cardCount;
   List<OwnBlock> blocks;
 
-  /// Where the student filed it in the curriculum tree; null = not filed.
-  String? nodeId;
+  /// The chapter the student typed; with [subject] it puts the note in a
+  /// binder on the shelf. Empty: no chapter.
+  String chapter;
+
+  /// When it was made (ISO time; empty from an older server). A binder
+  /// lists its topics in this order.
+  final String createdAt;
 
   /// The cover to draw: the uploaded picture's address, or the preset key.
   String? get coverForView => coverUrl ?? (cover.isEmpty ? null : cover);
@@ -297,9 +379,9 @@ class OwnNote {
 
   static const fields = 'id title subject cover coverURL blockCount cardCount updatedAt';
 
-  /// With the tree place (servers since binders, Dec 2026).
-  /// With the tree place (servers since binders, Dec 2026).
-  static const fieldsV2 = '$fields nodeID';
+  /// With the chapter and the time it was made (servers since binders,
+  /// Dec 2026).
+  static const fieldsV3 = '$fields chapter createdAt';
 
   factory OwnNote.fromJson(Map<String, dynamic> j) {
     final raw = j['blocksJSON'] as String? ?? '';
@@ -321,7 +403,8 @@ class OwnNote {
       blockCount: (j['blockCount'] as num? ?? 0).toInt(),
       cardCount: (j['cardCount'] as num? ?? 0).toInt(),
       updatedAt: j['updatedAt'] as String? ?? '',
-      nodeId: switch (j['nodeID']) { final String s when s.isNotEmpty => s, _ => null },
+      chapter: j['chapter'] as String? ?? '',
+      createdAt: j['createdAt'] as String? ?? '',
       blocks: blocks,
     );
   }
@@ -338,7 +421,8 @@ class OwnNote {
         'blockCount': blocks.length,
         'cardCount': cards,
         'updatedAt': updatedAt,
-        'nodeID': nodeId,
+        'chapter': chapter,
+        'createdAt': createdAt,
         'blocksJSON': blocksJson(),
       };
 }
@@ -419,7 +503,7 @@ class OwnNotesRepository {
   Future<List<OwnNote>> list() async {
     Map<String, dynamic> data;
     try {
-      data = await _q('query OwnNotes { ownNotes { ${OwnNote.fieldsV2} } }');
+      data = await _q('query OwnNotes { ownNotes { ${OwnNote.fieldsV3} } }');
     } on Object catch (e) {
       if (!_oldField(e)) rethrow;
       // A server from before binders (Dec 2026).
@@ -435,7 +519,7 @@ class OwnNotesRepository {
   Future<OwnNote> open(String id) async {
     Map<String, dynamic> data;
     try {
-      data = await _q(r'query OwnNote($id: ID!) { ownNote(id: $id) { ' + OwnNote.fieldsV2 + r' blocksJSON } }', {'id': id});
+      data = await _q(r'query OwnNote($id: ID!) { ownNote(id: $id) { ' + OwnNote.fieldsV3 + r' blocksJSON } }', {'id': id});
     } on Object catch (e) {
       if (!_oldField(e)) rethrow;
       data = await _q(r'query OwnNote($id: ID!) { ownNote(id: $id) { ' + OwnNote.fields + r' blocksJSON } }', {'id': id});
@@ -455,9 +539,9 @@ class OwnNotesRepository {
     };
   }
 
-  /// Starts a note; [nodeId] files it in the curriculum tree (servers since
-  /// binders; an older one makes it unfiled).
-  Future<OwnNote> create({required String title, String subject = '', String cover = '', List<OwnBlock> blocks = const [], String? nodeId}) async {
+  /// Starts a note; [chapter] groups it in its subject's binder (an older
+  /// server drops it).
+  Future<OwnNote> create({required String title, String subject = '', String chapter = '', String cover = '', List<OwnBlock> blocks = const []}) async {
     final vars = {
       'title': title,
       'subject': subject,
@@ -467,10 +551,10 @@ class OwnNotesRepository {
     Map<String, dynamic> data;
     try {
       data = await _q(
-        r'mutation CreateOwnNote($title: String!, $subject: String, $cover: String, $blocks: String, $node: ID) { createOwnNote(title: $title, subject: $subject, cover: $cover, blocksJSON: $blocks, nodeID: $node) { ' +
-            OwnNote.fieldsV2 +
+        r'mutation CreateOwnNote($title: String!, $subject: String, $cover: String, $blocks: String, $chapter: String) { createOwnNote(title: $title, subject: $subject, cover: $cover, blocksJSON: $blocks, chapter: $chapter) { ' +
+            OwnNote.fieldsV3 +
             r' blocksJSON } }',
-        {...vars, 'node': nodeId},
+        {...vars, 'chapter': chapter},
       );
     } on Object catch (e) {
       if (!_oldField(e)) rethrow;
@@ -493,14 +577,14 @@ class OwnNotesRepository {
   /// The server doesn't know a field or argument yet (an older deploy).
   static bool _oldField(Object e) => _unknownArg(e) || e.toString().contains('Cannot query field');
 
-  /// Files note [id] under tree node [nodeId] (null: out of the tree);
-  /// [subject] becomes its subject label. Throws [OwnNoteException] when the
+  /// Puts note [id] in the binder of [subject], under [chapter] (both the
+  /// student's own words; empty = none). Throws [OwnNoteException] when the
   /// server is older than binders.
-  Future<void> setNode(String id, String? nodeId, {String? subject}) async {
+  Future<void> setPlace(String id, {required String subject, required String chapter}) async {
     try {
       await _q(
-        r'mutation SetOwnNoteNode($id: ID!, $node: ID, $subject: String) { setOwnNoteNode(id: $id, nodeID: $node, subject: $subject) { id } }',
-        {'id': id, 'node': nodeId, 'subject': subject},
+        r'mutation SetOwnNotePlace($id: ID!, $subject: String!, $chapter: String!) { setOwnNotePlace(id: $id, subject: $subject, chapter: $chapter) { id } }',
+        {'id': id, 'subject': subject, 'chapter': chapter},
       );
     } on Object catch (e) {
       if (_oldField(e)) throw const OwnNoteException('old server');
@@ -508,8 +592,9 @@ class OwnNotesRepository {
     }
     final kept = cached(id);
     if (kept != null) {
-      kept.nodeId = nodeId;
-      if (subject != null) kept.subject = subject;
+      kept
+        ..subject = subject.trim()
+        ..chapter = chapter.trim();
       _cache.put('own:$id', kept.toJson());
     }
     _cache.stale(_listKey);
@@ -584,13 +669,22 @@ class OwnNotesRepository {
     } on NoteImageException catch (e) {
       throw OwnNoteException(e.message);
     }
-    final endpoint = Uri.parse(GraphQLEndpoints.http).replace(path: '/uploads/notes/own/image');
+    return _upload('/uploads/notes/own/image', bytes, 'note.jpg', tooBig: 'این عکس خیلی بزرگه. یه عکس دیگه امتحان کن.', failed: 'عکس ذخیره نشد. دوباره امتحان کن.');
+  }
+
+  /// A voice block's recording ([fileName] tells its kind: voice.m4a, .webm
+  /// or .wav).
+  Future<({String key, String url})> uploadAudio(Uint8List bytes, String fileName) =>
+      _upload('/uploads/notes/own/audio', bytes, fileName, tooBig: 'این ویس خیلی بزرگه.', failed: 'ویس ذخیره نشد. دوباره امتحان کن.');
+
+  Future<({String key, String url})> _upload(String path, Uint8List bytes, String fileName, {required String tooBig, required String failed}) async {
+    final endpoint = Uri.parse(GraphQLEndpoints.http).replace(path: path);
     for (var attempt = 0; attempt < 2; attempt++) {
       final token = await _graphql.ensureValidAccessToken(forceRefresh: attempt > 0);
       if (token == null || token.isEmpty) throw const OwnNoteException('لطفاً دوباره وارد حسابت شو.');
       final request = http.MultipartRequest('POST', endpoint)
         ..headers['Authorization'] = 'Bearer $token'
-        ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: 'note.jpg'));
+        ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: fileName));
       final http.Response response;
       try {
         response = await http.Response.fromStream(await _client.send(request).timeout(const Duration(seconds: 60)));
@@ -608,7 +702,7 @@ class OwnNotesRepository {
       if (response.statusCode == 200 && data is Map && data['key'] is String) {
         return (key: data['key'] as String, url: data['url'] as String? ?? '');
       }
-      throw OwnNoteException(response.statusCode == 413 ? 'این عکس خیلی بزرگه. یه عکس دیگه امتحان کن.' : 'عکس ذخیره نشد. دوباره امتحان کن.');
+      throw OwnNoteException(response.statusCode == 413 ? tooBig : failed);
     }
     throw const OwnNoteException('لطفاً دوباره وارد حسابت شو.');
   }
