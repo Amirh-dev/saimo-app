@@ -256,6 +256,18 @@ query ChatPinned(\$chatID: UUID!) { chatPinnedMessage(chatID: \$chatID) { $_mess
     return raw is Map ? ChatMessage.fromJson(raw.cast<String, dynamic>()) : null;
   }
 
+  /// When the other side last read the chat (null: not yet); my messages up
+  /// to it show two ticks. Servers before Dec 2026 lack the field and throw.
+  Future<String?> peerReadAt(String chatID) async {
+    final data = await _graphql.rawRequest(
+      query: r'''
+query ChatPeerReadAt($chatID: UUID!) { chatPeerReadAt(chatID: $chatID) }''',
+      variables: {'chatID': chatID},
+    );
+    final raw = data['chatPeerReadAt']?.toString();
+    return raw == null || raw.isEmpty ? null : raw;
+  }
+
   /// Pins [messageID], or unpins with null.
   Future<void> pin(String chatID, String? messageID) => _graphql.rawRequest(
         query: r'''

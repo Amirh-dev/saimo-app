@@ -442,6 +442,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _startInboxSubscription();
       _loadDraft();
+      // Reads made while the chat was closed: a remembered chat followed them
+      // by event unless the connection dropped; otherwise ask the server.
+      if (restored == null || !restored.current) _loadPeerReadAt();
       if (restored == null) {
         _loadInitial();
         _loadPinned();
@@ -547,7 +550,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
       if (_displayConnectionStatus != status) {
         setState(() => _displayConnectionStatus = status);
       }
-      if (!wasConnected) _syncLatestMessages();
+      if (!wasConnected) {
+        _syncLatestMessages();
+        _loadPeerReadAt();
+      }
       return;
     }
 
@@ -628,6 +634,24 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
       if (mounted) setState(() => _pinned = pinned);
     } catch (_) {
       // Older servers have no pinned messages.
+    }
+  }
+
+  /// Two ticks on what the other side has read, even when that happened
+  /// while this chat was closed or the app was off; live reads then come by
+  /// MessageSeenEvent.
+  Future<void> _loadPeerReadAt() async {
+    try {
+      final readAt = await _media.peerReadAt(widget.chatID);
+      if (!mounted || readAt == null) return;
+      final next = _latestReadAt(_outgoingSeenReadAt, readAt);
+      if (next == _outgoingSeenReadAt) return;
+      setState(() {
+        _outgoingSeenReadAt = next;
+        _messages = _applyOutgoingSeenWatermark(_messages);
+      });
+    } catch (_) {
+      // Older servers lack chatPeerReadAt: ticks then follow live events only.
     }
   }
 

@@ -42,6 +42,9 @@ final _now = DateTime.now().toUtc();
 String _ago(Duration d) => _now.subtract(d).toIso8601String();
 Finder _key(String v) => find.byKey(ValueKey(v));
 
+/// What the next fake server answers for chatPeerReadAt.
+String? _counselorReadAt;
+
 /// Yesterday at [hour], local time: dates in these tests do not depend on the
 /// hour of the run.
 String _yesterday(int hour) {
@@ -89,6 +92,9 @@ class _Server {
   final typing = <String>[];
   String? pinned = 'm1';
 
+  /// When the counselor last read the chat (null: not yet).
+  String? peerReadAt = _counselorReadAt;
+
   /// Every request, by operation name, to check what the screen asks.
   final asked = <String>[];
 
@@ -124,6 +130,7 @@ class _Server {
             : _message('m1', _counselor, 'برنامهٔ هفتهٔ سوم: هر روز ۳۰ تست فیزیک، پنجشنبه آزمون جامع فصل ۱ و ۲.', const Duration(hours: 3)),
       };
     }
+    if (query.contains('ChatPeerReadAt')) return {'chatPeerReadAt': peerReadAt};
     if (query.contains('PinChatMessage')) {
       pins.add(variables['messageID'] as String?);
       return {'pinChatMessage': {'id': _chat}};
@@ -406,7 +413,27 @@ void main() {
     expect(_key('chat-pinned-bar'), findsOneWidget);
     expect(find.text('فردا ساعت ۵ تماس بگیر.'), findsOneWidget);
     await settle(tester);
-    expect(server.asked.where((op) => ['ChatMessages', 'ChatAttachments', 'ChatPinned'].contains(op)), isEmpty);
+    expect(server.asked.where((op) => ['ChatMessages', 'ChatAttachments', 'ChatPinned', 'ChatPeerReadAt'].contains(op)), isEmpty);
+    await close(tester);
+  });
+
+  testWidgets('my messages read while the chat was closed show two ticks on open', (tester) async {
+    await pump(tester, room);
+    await settle(tester);
+    // Not read yet: one tick on my photo (m2).
+    expect(find.byIcon(Icons.done_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.done_all_rounded), findsNothing);
+    await close(tester);
+    ChatRoomCache.instance.clear();
+
+    // The counselor read it later, with this chat closed and the app off.
+    _counselorReadAt = _ago(const Duration(minutes: 5));
+    addTearDown(() => _counselorReadAt = null);
+    await pump(tester, room);
+    await settle(tester);
+    expect(server.asked, contains('ChatPeerReadAt'));
+    expect(find.byIcon(Icons.done_all_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.done_rounded), findsNothing);
     await close(tester);
   });
 
