@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
@@ -102,12 +103,204 @@ List<InlineSpan> kitSpans(String text, TextStyle base) {
 /// A controller that shows **bold** and ==highlight== while typing. The marks
 /// themselves stay out of sight; only the span the caret is in shows them
 /// (faint), so they can still be removed or extended there.
+/// Left-to-right characters that make a run inside Persian text: Latin
+/// letters and digits (also Persian and Arabic digits).
+bool _ltrChar(int c) =>
+    (c >= 0x30 && c <= 0x39) ||
+    (c >= 0x41 && c <= 0x5A) ||
+    (c >= 0x61 && c <= 0x7A) ||
+    (c >= 0xC0 && c <= 0x24F) ||
+    (c >= 0x660 && c <= 0x669) ||
+    (c >= 0x6F0 && c <= 0x6F9);
+
+/// [value] with a collapsed caret right after a left-to-right character
+/// bound to that character, so it is drawn beside it.
+TextEditingValue stickyCaret(TextEditingValue value) {
+  final s = value.selection;
+  if (!s.isValid || !s.isCollapsed || s.baseOffset <= 0 || s.baseOffset > value.text.length || s.affinity == TextAffinity.upstream) return value;
+  if (!_ltrChar(value.text.codeUnitAt(s.baseOffset - 1))) return value;
+  return value.copyWith(selection: TextSelection.collapsed(offset: s.baseOffset, affinity: TextAffinity.upstream));
+}
+
+/// Around a right-to-left text field: a tap in the empty space beside a
+/// line puts the caret at that line's start or end, as the eye expects.
+/// (Text engines pick the nearest run edge there, which, when the line
+/// ends in an English word, is the wrong end of that word.)
+class KitBidiTap extends StatefulWidget {
+  const KitBidiTap({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<KitBidiTap> createState() => _KitBidiTapState();
+}
+
+class _KitBidiTapState extends State<KitBidiTap> {
+  Offset? _down;
+  Duration? _downAt;
+
+  EditableTextState? _editable() {
+    EditableTextState? found;
+    void visit(Element e) {
+      if (found != null) return;
+      if (e is StatefulElement && e.state is EditableTextState) {
+        found = e.state as EditableTextState;
+        return;
+      }
+      e.visitChildren(visit);
+    }
+
+    context.visitChildElements(visit);
+    return found;
+  }
+
+  void _fix(Offset global) {
+    if (!mounted) return;
+    final st = _editable();
+    if (st == null) return;
+    final c = st.widget.controller;
+    final sel = c.selection;
+    if (c.text.isEmpty || !sel.isValid || !sel.isCollapsed) return;
+    final re = st.renderEditable;
+    final line = re.getLineAtOffset(sel.base);
+    if (line.isCollapsed) return;
+    final boxes = re.getBoxesForSelection(TextSelection(baseOffset: line.start, extentOffset: line.end));
+    if (boxes.isEmpty) return;
+    var left = double.infinity, right = -double.infinity;
+    for (final b in boxes) {
+      if (b.left < left) left = b.left;
+      if (b.right > right) right = b.right;
+    }
+    final x = re.globalToLocal(global).dx;
+    final rtl = st.widget.textDirection != TextDirection.ltr;
+    int? to;
+    if (x < left) to = rtl ? line.end : line.start;
+    if (x > right) to = rtl ? line.start : line.end;
+    if (to == null) return;
+    // A wrapped line's end is also the next line's start: stay on this one.
+    var end = to;
+    if (end == line.end && end > line.start && end <= c.text.length && c.text.codeUnitAt(end - 1) == 0x0A) end--;
+    c.selection = TextSelection.collapsed(offset: end, affinity: end == line.end ? TextAffinity.upstream : TextAffinity.downstream);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: (e) {
+        _down = e.position;
+        _downAt = e.timeStamp;
+      },
+      onPointerUp: (e) {
+        final down = _down, at = _downAt;
+        if (down == null || at == null) return;
+        if ((e.position - down).distance > kTouchSlop || e.timeStamp - at > kLongPressTimeout) return;
+        // After the field has placed its caret for this tap.
+        final where = e.position;
+        WidgetsBinding.instance.addPostFrameCallback((_) => _fix(where));
+        WidgetsBinding.instance.scheduleFrame();
+      },
+      child: widget.child,
+    );
+  }
+}
+
 class KitTextController extends TextEditingController {
   KitTextController({super.text});
 
   /// Called after [toggle] changes the text: changing [value] from code
   /// doesn't call the field's onChanged, so the block would never get it.
   VoidCallback? onEdited;
+
+  /// Persian and English in one line: right after an English letter or a
+  /// digit the caret sticks to that character (upstream), so it shows where
+  /// the next letter goes and backspace takes the one beside it.
+  ///
+  /// Bold and highlight marks (`**`, `==`) are never seen, as in other note
+  /// apps: backspace beside one takes the letter past it, not the mark, and
+  /// the caret never rests between a mark's two characters.
+  @override
+  set value(TextEditingValue newValue) => super.value = stickyCaret(_offMarks(_keepMarks(super.value, newValue)));
+
+  static final _spans = RegExp(r'(\*\*)(.*?)(\*\*)|(==)(.*?)(==)|(?<!\\)\$[^$\n]+?(?<!\\)\$');
+
+  /// Where the bold and highlight marks sit in [t].
+  static List<TextRange> marksIn(String t) => [
+        for (final m in _spans.allMatches(t))
+          if (m.group(1) != null || m.group(4) != null) ...[
+            TextRange(start: m.start, end: m.start + 2),
+            TextRange(start: m.end - 2, end: m.end),
+          ],
+      ];
+
+  /// One character deleted from inside a mark: delete the letter past the
+  /// mark instead, and drop the pair when nothing is left between it.
+  static TextEditingValue _keepMarks(TextEditingValue old, TextEditingValue v) {
+    final o = old.selection;
+    if (v.text.length != old.text.length - 1 || !o.isValid || !o.isCollapsed) return v;
+    var i = 0;
+    while (i < v.text.length && old.text.codeUnitAt(i) == v.text.codeUnitAt(i)) {
+      i++;
+    }
+    if (old.text.substring(0, i) + old.text.substring(i + 1) != v.text) return v;
+    final marks = marksIn(old.text);
+    TextRange? markAt(int p) {
+      for (final r in marks) {
+        if (p >= r.start && p < r.end) return r;
+      }
+      return null;
+    }
+
+    final hit = markAt(i);
+    final back = o.baseOffset > i;
+    var j = i;
+    if (hit != null) {
+      j = back ? hit.start - 1 : hit.end;
+      while (true) {
+        if (j < 0 || j >= old.text.length) return old; // only marks that way
+        final m = markAt(j);
+        if (m == null) break;
+        j = back ? m.start - 1 : m.end;
+      }
+    }
+    var text = old.text.replaceRange(j, j + 1, '');
+    var caret = back ? j : o.baseOffset;
+    if (hit == null && !text.contains('****') && !text.contains('====')) return v;
+    // The last letter of a bold or highlighted span: the empty pair goes too.
+    if (j >= 2 && j + 2 <= text.length) {
+      final pair = text.substring(j - 2, j + 2);
+      if (pair == '****' || pair == '====') {
+        text = text.replaceRange(j - 2, j + 2, '');
+        caret = j - 2;
+      } else if (hit == null) {
+        return v;
+      }
+    } else if (hit == null) {
+      return v;
+    }
+    return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: caret));
+  }
+
+  /// A caret or selection end between a mark's two characters moves out to
+  /// the side of the marked text.
+  static TextEditingValue _offMarks(TextEditingValue v) {
+    final s = v.selection;
+    if (!s.isValid) return v;
+    final marks = marksIn(v.text);
+    if (marks.isEmpty) return v;
+    var opening = true;
+    int fix(int p) {
+      opening = true;
+      for (final r in marks) {
+        if (p > r.start && p < r.end) return opening ? r.end : r.start;
+        opening = !opening;
+      }
+      return p;
+    }
+
+    final b = fix(s.baseOffset), e = fix(s.extentOffset);
+    if (b == s.baseOffset && e == s.extentOffset) return v;
+    return v.copyWith(selection: s.copyWith(baseOffset: b, extentOffset: e));
+  }
 
   @override
   TextSpan buildTextSpan({required BuildContext context, TextStyle? style, required bool withComposing}) {
@@ -117,9 +310,8 @@ class KitTextController extends TextEditingController {
     final hidden = base.copyWith(color: const Color(0x00000000), fontSize: 0.01, letterSpacing: 0);
     final caret = selection;
     final children = <InlineSpan>[];
-    final re = RegExp(r'(\*\*)(.+?)(\*\*)|(==)(.+?)(==)|(?<!\\)\$[^$\n]+?(?<!\\)\$');
     var at = 0;
-    for (final m in re.allMatches(text)) {
+    for (final m in _spans.allMatches(text)) {
       if (m.start > at) children.add(TextSpan(text: text.substring(at, m.start), style: base));
       if (m.group(1) == null && m.group(4) == null) {
         // A formula: its TeX stays out of sight unless the caret is in it;
@@ -129,8 +321,9 @@ class KitTextController extends TextEditingController {
         at = m.end;
         continue;
       }
-      final inside = caret.isValid && caret.start <= m.end && caret.end >= m.start;
-      final faint = inside ? shown : hidden;
+      // Never seen, even with the caret inside: the bold or the yellow is
+      // the only sign, as in other note apps.
+      final faint = hidden;
       if (m.group(1) != null) {
         children
           ..add(TextSpan(text: m.group(1), style: faint))

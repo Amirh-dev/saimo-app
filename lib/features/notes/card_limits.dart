@@ -23,10 +23,13 @@ bool isFreeCardLimitError(Object error) => error.toString().contains('free card 
 /// the student may (10 each without premium, across all own notes).
 bool isFreeMediaLimitError(Object error) => error.toString().contains('free media limit reached');
 
-/// Voices and pictures in own notes, as the server counts them.
+/// Voices and pictures in own notes, as the server counts them, and
+/// [block]: every block other than a heading or plain text (20 without
+/// premium; a voice or picture counts there too).
 enum OwnMediaKind {
   voice('voice', 'ویس'),
-  image('image', 'عکس');
+  image('image', 'عکس'),
+  block('block', 'بلاک');
 
   const OwnMediaKind(this.serverKind, this.label);
   final String serverKind;

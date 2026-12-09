@@ -54,6 +54,8 @@ class OwnBlockView extends StatefulWidget {
     this.onSlash,
     this.onPickImage,
     this.onRecordVoice,
+    this.onBackspaceEmpty,
+    this.onNewBlockAfter,
     this.autofocus = false,
     this.quiz,
     this.onQuizTap,
@@ -97,6 +99,14 @@ class OwnBlockView extends StatefulWidget {
   /// A voice block without its recording yet: open the recorder.
   final VoidCallback? onRecordVoice;
 
+  /// Backspace in a field while the whole block is still empty: the block
+  /// should go, like an empty line does.
+  final VoidCallback? onBackspaceEmpty;
+
+  /// Enter asked for a new text block right after this one (twice at the
+  /// end of a text, once in a heading, once in an empty last list item).
+  final VoidCallback? onNewBlockAfter;
+
   /// A block just added: its first field opens with the keyboard.
   final bool autofocus;
 
@@ -110,10 +120,10 @@ class OwnBlockView extends StatefulWidget {
   final void Function(String id, bool remembered)? onQuizAnswer;
 
   @override
-  State<OwnBlockView> createState() => _OwnBlockViewState();
+  State<OwnBlockView> createState() => OwnBlockViewState();
 }
 
-class _OwnBlockViewState extends State<OwnBlockView> {
+class OwnBlockViewState extends State<OwnBlockView> {
   final Map<String, KitTextController> _controllers = {};
   final Map<String, FocusNode> _nodes = {};
 
@@ -147,8 +157,156 @@ class _OwnBlockViewState extends State<OwnBlockView> {
     return c;
   }
 
+  /// Enter that starts a new text block: twice at the end of a text block,
+  /// once in a heading (a heading is one line). The Enters are taken out.
+  bool _enterForNewBlock(String key, KitTextController c, String v) {
+    if (widget.onNewBlockAfter == null || key != 'text') return false;
+    final atEnd = c.selection.isCollapsed && c.selection.baseOffset == v.length;
+    final String kept;
+    if (b.type == OwnBlockType.p && atEnd && v.endsWith('\n\n') && v.trim().isNotEmpty) {
+      kept = v.substring(0, v.length - 2);
+    } else if (b.type == OwnBlockType.h2 && v.contains('\n')) {
+      kept = v.replaceAll('\n', '');
+    } else {
+      return false;
+    }
+    c.value = TextEditingValue(text: kept, selection: TextSelection.collapsed(offset: kept.length));
+    b.text = kept;
+    widget.onChanged?.call();
+    widget.onNewBlockAfter!();
+    return true;
+  }
+
+  /// The fields in the order they show (filled while building).
+  final List<String> _order = [];
+
+  /// Fields that are on screen now, in order.
+  List<String> get _shownFields => [
+        for (final k in _order)
+          if (_nodes[k]?.context != null) k
+      ];
+
+  /// One of the block's fields has the keyboard.
+  bool get hasFocus => _nodes.values.any((n) => n.hasFocus);
+
+  /// Puts the cursor in the block's first field.
+  void focusFirst() {
+    final fields = _shownFields;
+    if (fields.isNotEmpty) _focusAt(fields.first);
+  }
+
+  /// Puts the cursor at the end of the block's last field.
+  void focusEnd() {
+    final fields = _shownFields;
+    if (fields.isNotEmpty) _focusAt(fields.last);
+  }
+
+  /// Focuses [key] with the cursor at [offset] (the end when null), once
+  /// the next frame has built it.
+  void _focusAt(String key, [int? offset]) {
+    void go() {
+      final c = _controllers[key], n = _nodes[key];
+      if (c == null || n == null) return;
+      c.selection = TextSelection.collapsed(offset: (offset ?? c.text.length).clamp(0, c.text.length));
+      n.requestFocus();
+    }
+
+    if (_nodes[key]?.context != null && _controllers.containsKey(key)) {
+      go();
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) go();
+      });
+    }
+  }
+
+  /// Fields are kept by position: after a list changes, they all refill.
+  void _refill(String prefix) {
+    final old = [for (final k in _controllers.keys.where((k) => k.startsWith(prefix)).toList()) _controllers.remove(k)!];
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final c in old) {
+        c.dispose();
+      }
+    });
+  }
+
+  /// Takes item [i] out of a list or a test's options.
+  void _dropItem(int i) {
+    final right = b.answer;
+    setState(() {
+      b.items.removeAt(i);
+      if (b.type == OwnBlockType.test && right != null) b.answer = right == i ? null : (right > i ? right - 1 : right);
+    });
+    _refill('item');
+    widget.onChanged?.call();
+  }
+
+  bool get _isList => b.type == OwnBlockType.steps || b.type == OwnBlockType.ul || b.type == OwnBlockType.summary;
+
+  /// Backspace with the cursor at the very start of field [key]:
+  /// - a list item: an empty one goes (its text joins the one above when it
+  ///   has some); test options keep at least two;
+  /// - a table row left empty goes from its first cell;
+  /// - an empty field moves the cursor to the end of the field before it;
+  /// - the first field of a block that is all empty: the block goes
+  ///   (never a picture or a voice: they'd be lost).
+  KeyEventResult _key(String key, KeyEvent event) {
+    if (event is KeyUpEvent || event.logicalKey != LogicalKeyboardKey.backspace || !widget.editing) return KeyEventResult.ignored;
+    final c = _controllers[key];
+    if (c == null || !c.selection.isCollapsed || c.selection.baseOffset > 0) return KeyEventResult.ignored;
+    // Held down: it stops at the start, never runs on into other fields.
+    if (event is KeyRepeatEvent) return c.text.isEmpty ? KeyEventResult.handled : KeyEventResult.ignored;
+    final empty = c.text.isEmpty;
+    final item = RegExp(r'^item(\d+)$').firstMatch(key);
+    if (item != null) {
+      final i = int.parse(item.group(1)!);
+      final keep = b.type == OwnBlockType.test ? 2 : 1;
+      if (empty && b.items.length > keep) {
+        final fields = _shownFields;
+        final at = fields.indexOf(key);
+        final before = at > 0 ? fields[at - 1] : null;
+        _dropItem(i);
+        // The field before keeps its key (only later items shift down).
+        before != null ? _focusAt(before) : _focusAt('item0', 0);
+        return KeyEventResult.handled;
+      }
+      if (!empty && _isList && i > 0) {
+        final before = b.items[i - 1];
+        final text = c.text;
+        _dropItem(i);
+        b.items[i - 1] = before + text;
+        _focusAt('item${i - 1}', before.length);
+        return KeyEventResult.handled;
+      }
+    }
+    if (!empty) return KeyEventResult.ignored;
+    final cell = RegExp(r'^r(\d+):0$').firstMatch(key);
+    if (cell != null && b.type == OwnBlockType.table) {
+      final row = int.parse(cell.group(1)!);
+      if (row > 1 && b.rows.length > 2 && b.rows[row].every((x) => x.trim().isEmpty)) {
+        setState(() => b.rows.removeAt(row));
+        _refill('r');
+        widget.onChanged?.call();
+        final cols = b.rows[row - 1].length;
+        _focusAt('r${row - 1}:${cols - 1}');
+        return KeyEventResult.handled;
+      }
+    }
+    final fields = _shownFields;
+    final at = fields.indexOf(key);
+    if (at > 0) {
+      _focusAt(fields[at - 1]);
+      return KeyEventResult.handled;
+    }
+    if (b.isEmpty && widget.onBackspaceEmpty != null && b.type != OwnBlockType.figure && b.type != OwnBlockType.voice) {
+      widget.onBackspaceEmpty!();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
   FocusNode _n(String key) => _nodes.putIfAbsent(key, () {
-        final node = FocusNode();
+        final node = FocusNode(onKeyEvent: (_, event) => _key(key, event));
         node.addListener(() {
           final c = _controllers[key];
           if (node.hasFocus) {
@@ -180,11 +338,13 @@ class _OwnBlockViewState extends State<OwnBlockView> {
     bool shortcuts = false,
   }) {
     final controller = _c(key, value);
+    _order.add(key);
     controller.onEdited = () {
       set(controller.text);
       widget.onChanged?.call();
     };
-    return TextField(
+    return KitBidiTap(
+        child: TextField(
       controller: controller,
       focusNode: _n(key),
       autofocus: _claimAutofocus(),
@@ -198,6 +358,67 @@ class _OwnBlockViewState extends State<OwnBlockView> {
       textInputAction: action ?? (multi ? TextInputAction.newline : TextInputAction.next),
       onSubmitted: onSubmit == null ? null : (_) => onSubmit(),
       cursorColor: AppColors.primary,
+      // Selected text: bold and highlight sit above it, with copy and paste.
+      contextMenuBuilder: (context, st) {
+        final picked = !st.textEditingValue.selection.isCollapsed;
+        void mark(String m) {
+          st.hideToolbar();
+          controller.toggle(m);
+        }
+
+        String? name(ContextMenuButtonItem i) => switch (i.type) {
+              ContextMenuButtonType.copy => 'کپی',
+              ContextMenuButtonType.cut => 'برش',
+              ContextMenuButtonType.paste => 'چسباندن',
+              ContextMenuButtonType.selectAll => 'همه',
+              _ => null,
+            };
+        final anchors = st.contextMenuAnchors;
+        // Same placement as the platform menu: above the selection, or
+        // below it when there is no room up top.
+        final above = MediaQuery.paddingOf(context).top + 8;
+        final shift = Offset(8, above);
+        final fitsAbove = anchors.primaryAnchor.dy - 8 - above >= 44;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(8, above, 8, 8),
+          child: CustomSingleChildLayout(
+            delegate: TextSelectionToolbarLayoutDelegate(
+              anchorAbove: anchors.primaryAnchor - shift - const Offset(0, 8),
+              anchorBelow: (anchors.secondaryAnchor ?? anchors.primaryAnchor) - shift + const Offset(0, 8),
+              fitsAbove: fitsAbove,
+            ),
+            child: Material(
+              color: AppColors.black1,
+              elevation: 8,
+              shadowColor: const Color(0x5523232B),
+              borderRadius: BorderRadius.circular(14),
+              clipBehavior: Clip.antiAlias,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(mainAxisSize: MainAxisSize.min, textDirection: TextDirection.rtl, children: [
+            if (picked) ...[
+              _MenuButton(
+                key: const ValueKey('menu-bold'),
+                label: 'پررنگ',
+                onTap: () => mark('**'),
+                child: const NText('B', size: 16, weight: 900, color: Colors.white, maxLines: 1),
+              ),
+              _MenuButton(
+                key: const ValueKey('menu-highlight'),
+                label: 'هایلایت',
+                onTap: () => mark('=='),
+                child: Container(width: 20, height: 14, decoration: BoxDecoration(color: Kit.yellowBrush, borderRadius: BorderRadius.circular(4))),
+              ),
+            ],
+            for (final i in st.contextMenuButtonItems)
+              if (name(i) case final label?)
+                _MenuButton(label: label, onTap: i.onPressed, child: NText(label, size: 13, weight: 800, color: Colors.white, maxLines: 1)),
+                ]),
+              ),
+            ),
+          ),
+        );
+      },
       // The line being typed stays above the tools bar on the keyboard.
       scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 110),
       inputFormatters: [
@@ -213,6 +434,7 @@ class _OwnBlockViewState extends State<OwnBlockView> {
         hintStyle: style.copyWith(color: Kit.ghost),
       ),
       onChanged: (v) {
+        if (_enterForNewBlock(key, controller, v)) return;
         if (shortcuts && widget.onShortcut != null) {
           if (v == '- ' || v == '-‌ ' || v == '• ') {
             widget.onShortcut!(OwnBlockType.ul);
@@ -234,7 +456,7 @@ class _OwnBlockViewState extends State<OwnBlockView> {
         set(v);
         widget.onChanged?.call();
       },
-    );
+    ));
   }
 
   /// Read mode, or a field while editing.
@@ -299,6 +521,12 @@ class _OwnBlockViewState extends State<OwnBlockView> {
                       multi: false,
                       action: TextInputAction.next,
                       onSubmit: () {
+                        // Enter in an empty last item leaves the list.
+                        if (i == b.items.length - 1 && i > 0 && b.items[i].trim().isEmpty && widget.onNewBlockAfter != null) {
+                          _dropItem(i);
+                          widget.onNewBlockAfter!();
+                          return;
+                        }
                         setState(() => b.items.insert(i + 1, ''));
                         widget.onChanged?.call();
                         _focus('item${i + 1}');
@@ -314,16 +542,8 @@ class _OwnBlockViewState extends State<OwnBlockView> {
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () {
-                    // Fields are kept by position: let them all refill.
                     FocusManager.instance.primaryFocus?.unfocus();
-                    setState(() => b.items.removeAt(i));
-                    final old = [for (final k in _controllers.keys.where((k) => k.startsWith('item')).toList()) _controllers.remove(k)!];
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      for (final c in old) {
-                        c.dispose();
-                      }
-                    });
-                    widget.onChanged?.call();
+                    _dropItem(i);
                   },
                   // A 44 point target around a small, quiet glyph.
                   child: const SizedBox(width: 40, height: 44, child: Icon(Icons.close_rounded, size: 17, color: Color(0xFF9A9AA3))),
@@ -349,6 +569,7 @@ class _OwnBlockViewState extends State<OwnBlockView> {
 
   @override
   Widget build(BuildContext context) {
+    _order.clear();
     final quiz = widget.quiz;
     if (quiz == null || widget.editing || quiz.isEmpty) return _body();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -376,7 +597,10 @@ class _OwnBlockViewState extends State<OwnBlockView> {
 
   /// [kitSpans], with the covered highlights drawn as covers of their size.
   List<InlineSpan> _quizSpans(String text, TextStyle base) {
-    final marks = {for (final (item, mark) in widget.quiz!) if (item.part == QuizPart.highlight) item.index: (item, mark)};
+    final marks = {
+      for (final (item, mark) in widget.quiz!)
+        if (item.part == QuizPart.highlight) item.index: (item, mark)
+    };
     final out = <InlineSpan>[];
     final re = RegExp(r'\*\*(.+?)\*\*|==(.+?)==');
     var at = 0;
@@ -423,22 +647,22 @@ class _OwnBlockViewState extends State<OwnBlockView> {
           label: b.label.isEmpty ? Kit.defaultLabel(b.type) : b.label,
           labelFill: Kit.lilac,
           child: edit
+              ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  _field('term', b.term, (v) => b.term = v, style: termStyle, hint: OwnExamples.term, multi: false),
+                  _field('text', b.text, (v) => b.text = v, style: Kit.style(), hint: OwnExamples.text(b.type)),
+                ])
+              : _quizHas(QuizPart.meaning)
                   ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      _field('term', b.term, (v) => b.term = v, style: termStyle, hint: OwnExamples.term, multi: false),
-                      _field('text', b.text, (v) => b.text = v, style: Kit.style(), hint: OwnExamples.text(b.type)),
+                      Text(b.term, style: termStyle, textDirection: TextDirection.rtl),
+                      const SizedBox(height: 6),
+                      _QuizCover(onTap: () => _tapQuiz(QuizPart.meaning)),
                     ])
-                  : _quizHas(QuizPart.meaning)
-                      ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                          Text(b.term, style: termStyle, textDirection: TextDirection.rtl),
-                          const SizedBox(height: 6),
-                          _QuizCover(onTap: () => _tapQuiz(QuizPart.meaning)),
-                        ])
-                      : MathText.hasMath(b.text)
-                          ? MathText('${b.term} ${b.text}', style: Kit.style())
-                          : Text.rich(
-                              TextSpan(children: [TextSpan(text: '${b.term} ', style: termStyle), ...kitSpans(b.text, Kit.style())]),
-                              textDirection: TextDirection.rtl,
-                            ),
+                  : MathText.hasMath(b.text)
+                      ? MathText('${b.term} ${b.text}', style: Kit.style())
+                      : Text.rich(
+                          TextSpan(children: [TextSpan(text: '${b.term} ', style: termStyle), ...kitSpans(b.text, Kit.style())]),
+                          textDirection: TextDirection.rtl,
+                        ),
         );
       case OwnBlockType.key:
         return KitBox(
@@ -623,11 +847,8 @@ class _OwnBlockViewState extends State<OwnBlockView> {
                 label: 'حذف گزینه',
                 child: GestureDetector(
                   onTap: () {
-                    setState(() {
-                      b.items.removeAt(i);
-                      if (right != null) b.answer = right == i ? null : (right > i ? right - 1 : right);
-                    });
-                    widget.onChanged?.call();
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    _dropItem(i);
                   },
                   child: const Padding(padding: EdgeInsetsDirectional.only(start: 6), child: Icon(Icons.close_rounded, size: 18, color: Kit.ghost)),
                 ),
@@ -660,8 +881,7 @@ class _OwnBlockViewState extends State<OwnBlockView> {
                   shape: BoxShape.circle,
                   color: isRight ? Kit.mintInk : (isWrong ? Kit.pinkInk : Colors.white),
                 ),
-                child: Text(faDigits('${i + 1}'),
-                    style: Kit.style(size: 12.5, weight: 900, height: 1.4, color: isRight || isWrong ? Colors.white : Kit.ink)),
+                child: Text(faDigits('${i + 1}'), style: Kit.style(size: 12.5, weight: 900, height: 1.4, color: isRight || isWrong ? Colors.white : Kit.ink)),
               ),
               const SizedBox(width: 10),
               Expanded(child: _rich(text, Kit.style(weight: isRight ? 900 : 700))),
@@ -673,7 +893,10 @@ class _OwnBlockViewState extends State<OwnBlockView> {
       );
     }
 
-    final shown = [for (var i = 0; i < b.items.length; i++) if (edit || b.items[i].trim().isNotEmpty) i];
+    final shown = [
+      for (var i = 0; i < b.items.length; i++)
+        if (edit || b.items[i].trim().isNotEmpty) i
+    ];
     final showWorked = !edit && b.sub.trim().isNotEmpty && (chosen != null || right == null);
     return Container(
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: Kit.shadow),
@@ -979,8 +1202,8 @@ class _QuizAsk extends StatelessWidget {
             child: Container(
               height: 40,
               padding: const EdgeInsets.symmetric(horizontal: 14),
-              decoration: BoxDecoration(
-                  color: Colors.white, borderRadius: BorderRadius.circular(100), border: Border.all(color: const Color(0xFFDADDE3), width: 1.5)),
+              decoration:
+                  BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(100), border: Border.all(color: const Color(0xFFDADDE3), width: 1.5)),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Icon(icon, size: 16, color: AppColors.black1),
                 const SizedBox(width: 5),
@@ -1018,6 +1241,33 @@ class _QuizForgot extends StatelessWidget {
               size: 12, weight: 800, color: AppColors.gray, maxLines: 2),
         ),
       ]),
+    );
+  }
+}
+
+/// One button of the menu over selected text.
+class _MenuButton extends StatelessWidget {
+  const _MenuButton({super.key, required this.label, required this.onTap, required this.child});
+
+  final String label;
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          height: 44,
+          constraints: const BoxConstraints(minWidth: 44),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Center(widthFactor: 1, child: child),
+        ),
+      ),
     );
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
@@ -6,6 +7,7 @@ import 'package:simo_learn/features/notes/notes_repository.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/features/notes/own_card_formats.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
+import 'package:simo_learn/presentation/screens/notes/own/own_block_view.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_note_screen.dart';
 import 'package:simo_learn/presentation/widgets/re_button.dart';
 
@@ -108,24 +110,22 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
   });
 
-  testWidgets('deleting a block with cards waits for the undo card before saving', (tester) async {
+  testWidgets('deleting a block with cards holds the save a little; the top undo brings it back', (tester) async {
     final note = _note();
     await show(tester, note);
     await tester.tap(find.text('شکستن گلوکز تو سیتوپلاسم'));
     await tester.pumpAndSettle();
-    // Deleting isn't on the keyboard bar, next to «کارتش کن».
-    expect(find.bySemanticsLabel('پاک'), findsNothing);
-    await tester.tap(find.bySemanticsLabel('بستن کیبورد'));
+    // Deleting is in the block's menu, from the keyboard bar's «این بلاک».
+    await tester.tap(find.bySemanticsLabel('این بلاک'));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('پاک'));
-    await tester.pump();
-    expect(find.text('«تعریف» پاک شد، با ۱ کارتش'), findsOneWidget);
-    for (var i = 0; i < 20; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-    expect(own.saves, isEmpty, reason: 'the cards would lose their history');
-    await tester.tap(find.text('برگردون'));
+    await tester.tap(find.text('پاکش کن، با ۱ کارتش'));
+    await tester.pumpAndSettle();
+    expect(note.blocks, hasLength(2));
+    expect(find.text('برگردون'), findsNothing, reason: 'no undo card: the top bar has undo');
     await tester.pump(const Duration(seconds: 2));
+    expect(own.saves, isEmpty, reason: "an undo right away must keep the cards' history");
+    await tester.tap(find.byTooltip('یه قدم برگرد'));
+    await tester.pump(const Duration(seconds: 6)); // the hold ends, then it saves
     expect(note.blocks, hasLength(3));
     expect(own.saves.last, contains(note.blocks[1].cards.single.id));
     await tester.pump(const Duration(seconds: 6));
@@ -198,14 +198,251 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
   });
 
-  testWidgets('«+» shows only under the block being worked on', (tester) async {
+  testWidgets('the block handle shows only beside the block being worked on', (tester) async {
     await show(tester, _note());
-    expect(find.bySemanticsLabel('اینجا بلاک اضافه کن'), findsNothing);
+    expect(find.bySemanticsLabel('کارهای این بلاک'), findsNothing);
     await tester.tap(find.text('متن اول'));
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('اینجا بلاک اضافه کن'), findsOneWidget);
-    // The card count is its own row under the block.
-    expect(find.bySemanticsLabel('۱ کارت'), findsOneWidget);
+    expect(find.bySemanticsLabel('کارهای این بلاک'), findsOneWidget);
+    expect(find.bySemanticsLabel('پاک کردن این بلاک'), findsNothing, reason: 'deleting is in the handle menu');
+    // Writing shows no card labels: the count is in the handle's menu.
+    expect(find.bySemanticsLabel('۱ کارت'), findsNothing);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('«پاکش کن» in the handle menu deletes at once; undo brings it back', (tester) async {
+    final note = _note();
+    await show(tester, note);
+    await tester.tap(find.text('متن اول'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('کارهای این بلاک'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('پاکش کن'));
+    await tester.pumpAndSettle();
+    expect(note.blocks.map((b) => b.type), [OwnBlockType.def, OwnBlockType.ul]);
+    await tester.tap(find.byTooltip('یه قدم برگرد'));
+    await tester.pumpAndSettle();
+    expect(note.blocks.first.text, 'متن اول');
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('backspace in an empty block deletes it and goes to the end of the one before', (tester) async {
+    final note = _note();
+    note.blocks.add(OwnBlock(type: OwnBlockType.p, text: 'آخری'));
+    note.blocks.add(OwnBlock(type: OwnBlockType.p));
+    await show(tester, note);
+    await tester.tap(find.byType(TextField).last);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await tester.pumpAndSettle();
+    expect(note.blocks, hasLength(4));
+    final focused = tester.widgetList<TextField>(find.byType(TextField)).where((t) => t.focusNode?.hasFocus ?? false).single;
+    expect(focused.controller!.text, 'آخری');
+    expect(focused.controller!.selection.baseOffset, 'آخری'.length);
+    // A block with text keeps its backspace for the text.
+    await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await tester.pumpAndSettle();
+    expect(note.blocks, hasLength(4));
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  group('a new block while typing', () {
+    TextField focused(WidgetTester tester) => tester.widgetList<TextField>(find.byType(TextField)).singleWhere((t) => t.focusNode?.hasFocus ?? false);
+
+    testWidgets('«+» on the keyboard bar opens the block list; a pick goes under this block, ready to type', (tester) async {
+      final note = _note();
+      await show(tester, note);
+      await tester.tap(find.text('متن اول'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('بلاک تازه زیر این'));
+      await tester.pumpAndSettle();
+      expect(find.text('چی اضافه کنم؟'), findsOneWidget);
+      await tester.tap(find.text('تیتر').last);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(note.blocks[1].type, OwnBlockType.h2);
+      expect(focused(tester).controller!.text, isEmpty, reason: 'the new block has the keyboard');
+      expect(find.bySemanticsLabel('بلاک تازه زیر این'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets('the keyboard bar sits right on the keyboard, and the page ends above it', (tester) async {
+      await show(tester, _note());
+      await tester.tap(find.text('متن اول'));
+      await tester.pumpAndSettle();
+      final dpr = tester.view.devicePixelRatio;
+      tester.view.viewInsets = FakeViewPadding(bottom: 300 * dpr);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+      final screen = tester.view.physicalSize.height / dpr;
+      final keyboardTop = screen - 300;
+      final tool = tester.getRect(find.bySemanticsLabel('بستن کیبورد'));
+      expect(tool.bottom, closeTo(keyboardTop - 7, 1), reason: 'not lifted a second keyboard height');
+      final list = tester.getRect(find.byType(ReorderableListView));
+      expect(list.bottom, closeTo(keyboardTop - 59, 1), reason: 'blocks never slide under the bar');
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets('Enter twice at the end of a text starts a text block', (tester) async {
+      final note = _note();
+      await show(tester, note);
+      await tester.tap(find.text('متن اول'));
+      await tester.pumpAndSettle();
+      // One Enter at a time, as a keyboard sends them.
+      await tester.enterText(find.byType(TextField).at(1), 'متن اول\n');
+      await tester.pump();
+      expect(note.blocks, hasLength(3), reason: 'one Enter is just a new line');
+      await tester.enterText(find.byType(TextField).at(1), 'متن اول\n\n');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(note.blocks.first.text, 'متن اول');
+      expect(note.blocks[1].type, OwnBlockType.p);
+      expect(note.blocks[1].text, isEmpty);
+      expect(note.blocks, hasLength(4));
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets('Enter in a heading starts a text block', (tester) async {
+      final note = OwnNote(id: 'h1', title: 'تیتر', blocks: [OwnBlock(type: OwnBlockType.h2, text: 'بخش اول')]);
+      await show(tester, note);
+      await tester.enterText(find.byType(TextField).at(1), 'بخش اول\n');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(note.blocks.map((b) => b.type), [OwnBlockType.h2, OwnBlockType.p]);
+      expect(note.blocks.first.text, 'بخش اول');
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets('Enter in an empty last list item leaves the list', (tester) async {
+      final list = OwnBlock(type: OwnBlockType.ul, items: ['یک', '']);
+      final note = OwnNote(id: 'l1', title: 'لیست', blocks: [list]);
+      await show(tester, note);
+      await tester.tap(find.byType(TextField).last);
+      await tester.pumpAndSettle();
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(list.items, ['یک']);
+      expect(note.blocks.map((b) => b.type), [OwnBlockType.ul, OwnBlockType.p]);
+      await tester.pump(const Duration(seconds: 2));
+    });
+  });
+
+  group('backspace at the start of a field', () {
+    Finder field(String text) => find.byWidgetPredicate((w) => w is TextField && w.controller?.text == text);
+    TextField focused(WidgetTester tester) => tester.widgetList<TextField>(find.byType(TextField)).singleWhere((t) => t.focusNode?.hasFocus ?? false);
+    Future<void> backspaceIn(WidgetTester tester, Finder f, {int at = 0}) async {
+      await tester.tap(f.last);
+      await tester.pumpAndSettle();
+      final c = tester.widget<TextField>(f.last).controller!;
+      c.selection = TextSelection.collapsed(offset: at);
+      await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a list loses its empty items first, then itself', (tester) async {
+      final list = OwnBlock(type: OwnBlockType.ul, items: ['یک', '', '']);
+      final note = OwnNote(id: 'b1', title: 'لیست', blocks: [OwnBlock(type: OwnBlockType.p, text: 'بالا'), list]);
+      await show(tester, note);
+      await backspaceIn(tester, field(''));
+      expect(list.items, ['یک', '']);
+      await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+      await tester.pumpAndSettle();
+      expect(list.items, ['یک']);
+      expect(focused(tester).controller!.text, 'یک');
+      expect(note.blocks, hasLength(2), reason: 'the list still has text');
+      // Its last item emptied: then the list itself goes.
+      list.items = [''];
+      await tester.pumpWidget(const SizedBox());
+      await show(tester, note);
+      await backspaceIn(tester, field('').last);
+      expect(note.blocks, hasLength(1));
+      expect(focused(tester).controller!.text, 'بالا');
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets('an item with text joins the one above', (tester) async {
+      final list = OwnBlock(type: OwnBlockType.steps, items: ['گلیکولیز', ' و کربس']);
+      final note = OwnNote(id: 'b2', title: 'لیست', blocks: [list]);
+      await show(tester, note);
+      await backspaceIn(tester, field(' و کربس'));
+      expect(list.items, ['گلیکولیز و کربس']);
+      final c = focused(tester).controller!;
+      expect(c.selection.baseOffset, 'گلیکولیز'.length, reason: 'the cursor stays where the two met');
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets('a definition goes from its meaning back to its word, and only when empty, away', (tester) async {
+      final def = OwnBlock(type: OwnBlockType.def, term: 'واژه');
+      final note = OwnNote(id: 'b3', title: 'تعریف', blocks: [OwnBlock(type: OwnBlockType.p, text: 'بالا'), def]);
+      await show(tester, note);
+      // The meaning field is the empty one.
+      await backspaceIn(tester, field(''));
+      expect(focused(tester).controller!.text, 'واژه');
+      expect(note.blocks, hasLength(2));
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets('a test keeps two options; an empty option goes', (tester) async {
+      final test = OwnBlock(type: OwnBlockType.test, text: 'کدوم؟', items: ['الف', 'ب', ''], answer: 1);
+      final note = OwnNote(id: 'b4', title: 'تست', blocks: [test]);
+      await show(tester, note);
+      // The empty fields: source, the third option, the worked answer.
+      await backspaceIn(tester, field('').at(1));
+      expect(test.items, ['الف', 'ب']);
+      expect(test.answer, 1);
+      expect(focused(tester).controller!.text, 'ب');
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets('an empty table row goes from its first cell', (tester) async {
+      final table = OwnBlock(type: OwnBlockType.table, rows: [
+        ['این', 'اون'],
+        ['۱', '۲'],
+        ['', ''],
+      ]);
+      final note = OwnNote(id: 'b5', title: 'جدول', blocks: [table]);
+      await show(tester, note);
+      // The first cell of the empty row (cells run right to left).
+      await backspaceIn(tester, field('').first);
+      expect(table.rows, hasLength(2));
+      expect(focused(tester).controller!.text, '۲');
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets('a picture is never taken by backspace', (tester) async {
+      final fig = OwnBlock(type: OwnBlockType.figure, image: 'k1', imageUrl: 'https://x.test/a.jpg');
+      final note = OwnNote(id: 'b6', title: 'عکس', blocks: [OwnBlock(type: OwnBlockType.p, text: 'بالا'), fig]);
+      await show(tester, note);
+      await backspaceIn(tester, field(''));
+      expect(note.blocks, hasLength(2));
+      await tester.pump(const Duration(seconds: 2));
+    });
+  });
+
+  testWidgets('«مرتب کردن بلاک‌ها» shows one line per block to drag', (tester) async {
+    final note = _note();
+    await show(tester, note);
+    await tester.tap(find.byTooltip('بیشتر'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مرتب کردن بلاک‌ها'));
+    await tester.pumpAndSettle();
+    expect(find.text('مرتب کردن بلاک‌ها'), findsOneWidget);
+    expect(find.text('میتوکندری'), findsOneWidget, reason: 'a list shows its first line');
+    final handle = find.bySemanticsLabel('جابه‌جا کردن').first;
+    final drag = await tester.startGesture(tester.getCenter(handle));
+    await tester.pump(const Duration(milliseconds: 100));
+    for (var i = 0; i < 5; i++) {
+      await drag.moveBy(const Offset(0, 14));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(note.blocks.first.type, OwnBlockType.def);
+    expect(note.blocks[1].text, 'متن اول');
+    await tester.tap(find.text('تموم شد').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(OwnBlockView), findsNWidgets(3));
     await tester.pump(const Duration(seconds: 2));
   });
 
@@ -244,8 +481,12 @@ void main() {
     await tester.tap(find.text('ویرایش'));
     await tester.pumpAndSettle();
     expect(find.text('فلش‌کارت‌ها'), findsNothing);
-    // A block's card count opens the cards; the switch is there to come back.
-    await tester.tap(find.bySemanticsLabel('۱ کارت'));
+    // A block's «کارت‌هاش» opens the cards; the switch is there to come back.
+    await tester.tap(find.text('شکستن گلوکز تو سیتوپلاسم'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('این بلاک'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('کارت‌هاش'));
     await tester.pumpAndSettle();
     expect(find.text('فلش‌کارت‌ها'), findsOneWidget);
     await tester.pump(const Duration(seconds: 2));
@@ -311,9 +552,14 @@ void main() {
     expect(find.text('این دکمه کارتش می‌کنه'), findsNothing);
   });
 
-  testWidgets('writing: a block card count opens the flashcards', (tester) async {
+  testWidgets('writing: «کارت‌هاش» in the handle menu opens the flashcards', (tester) async {
     await show(tester, _note());
-    await tester.tap(find.bySemanticsLabel('۱ کارت'));
+    await tester.tap(find.text('شکستن گلوکز تو سیتوپلاسم'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('کارهای این بلاک'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('۱ کارت تو جعبه داره'), findsOneWidget);
+    await tester.tap(find.text('کارت‌هاش'));
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('بیشتر'), findsWidgets, reason: 'the flashcards tab is open');
   });
@@ -345,15 +591,19 @@ void main() {
     expect(find.textContaining('همه'), findsNothing);
   });
 
-  testWidgets('highlight and bold from the keyboard bar stick to the block', (tester) async {
+  testWidgets('highlight and bold sit over selected text, and stick to the block', (tester) async {
     final note = _note();
     await show(tester, note);
     await tester.tap(find.text('متن اول'));
     await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('هایلایت'), findsNothing, reason: 'not on the keyboard bar any more');
     final field = tester.widget<TextField>(find.byType(TextField).at(1));
-    field.controller!.selection = const TextSelection.collapsed(offset: 1);
+    field.controller!.selection = const TextSelection(baseOffset: 0, extentOffset: 3);
     await tester.pump();
-    await tester.tap(find.bySemanticsLabel('هایلایت'));
+    tester.state<EditableTextState>(find.byType(EditableText).at(1)).showToolbar();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('menu-bold')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('menu-highlight')));
     await tester.pumpAndSettle();
     expect(note.blocks.first.text, '==متن== اول');
     await tester.tap(find.bySemanticsLabel('بستن کیبورد'));

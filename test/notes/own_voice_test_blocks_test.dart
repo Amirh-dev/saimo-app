@@ -263,6 +263,46 @@ void main() {
       expect(find.text('۱۰ تا ویس رایگانت پر شد'), findsNothing);
     });
 
+    testWidgets('without premium, the 21st block (not a heading or text) opens the lock; text still goes in', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      NotesStore.instance.attach(_Repo({'block': const FreeCardLimit(used: 20, limit: 20)}), own: _Own());
+      addTearDown(NotesStore.instance.clear);
+      // This note holds 1 of the 20 (the test); the other 19 are elsewhere.
+      final n = note([OwnBlock(type: OwnBlockType.p, text: 'متن'), _test()]);
+      await show(tester, n, editing: true);
+      Future<void> add(String label) async {
+        await tester.scrollUntilVisible(find.text('بلاک تازه'), 300, scrollable: find.byType(Scrollable).first);
+        await tester.tap(find.text('بلاک تازه'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label).last);
+        await tester.pumpAndSettle();
+      }
+
+      await add('تعریف');
+      expect(find.text('۲۰ تا بلاک رایگانت پر شد'), findsOneWidget);
+      expect(n.blocks.where((b) => b.type == OwnBlockType.def), isEmpty);
+      await shoot(tester, 'block-limit');
+      await tester.tap(find.text('باشه'));
+      await tester.pumpAndSettle();
+      await add('تیتر');
+      expect(n.blocks.where((b) => b.type == OwnBlockType.h2), hasLength(1), reason: 'headings are always free');
+      expect(find.text('۲۰ تا بلاک رایگانت پر شد'), findsNothing);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('a paste with no room for lists brings them in as plain text', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      NotesStore.instance.attach(_Repo({'block': const FreeCardLimit(used: 20, limit: 20)}), own: _Own());
+      addTearDown(NotesStore.instance.clear);
+      final n = note([OwnBlock(type: OwnBlockType.p), _test()]);
+      await show(tester, n, editing: true);
+      await tester.enterText(find.byType(TextField).at(1), 'سه مرحله:\n- قندکافت\n- کربس');
+      await tester.pumpAndSettle();
+      expect(n.blocks.where((b) => b.type == OwnBlockType.ul), isEmpty);
+      expect(n.blocks.where((b) => b.type == OwnBlockType.p).map((b) => b.text), contains('قندکافت\nکربس'));
+      await tester.pump(const Duration(seconds: 3));
+    });
+
     testWidgets('a save the server refuses over the voice limit takes out only the new voice', (tester) async {
       SharedPreferences.setMockInitialValues({});
       final own = _Own();

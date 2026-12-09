@@ -223,7 +223,8 @@ class CardsLeftHint extends StatelessWidget {
 /// The lock on a voice or picture block: without premium a student keeps
 /// [limit] of each across all their notes.
 Future<void> showMediaLimitSheet(BuildContext context, {required OwnMediaKind kind, required int limit}) async {
-  AppAnalytics.instance.premiumGateShown(kind == OwnMediaKind.voice ? 'voices' : 'images');
+  final source = switch (kind) { OwnMediaKind.voice => 'voices', OwnMediaKind.image => 'images', OwnMediaKind.block => 'blocks' };
+  AppAnalytics.instance.premiumGateShown(source);
   final premium = await showModalBottomSheet<bool>(
     context: context,
     backgroundColor: AppColors.white,
@@ -232,7 +233,7 @@ Future<void> showMediaLimitSheet(BuildContext context, {required OwnMediaKind ki
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
     builder: (context) => Directionality(textDirection: TextDirection.rtl, child: MediaLimitSheet(kind: kind, limit: limit)),
   );
-  if (premium == true && context.mounted) await openPremium(context, source: kind == OwnMediaKind.voice ? 'voices' : 'images');
+  if (premium == true && context.mounted) await openPremium(context, source: source);
 }
 
 class MediaLimitSheet extends StatelessWidget {
@@ -257,13 +258,23 @@ class MediaLimitSheet extends StatelessWidget {
               width: 64,
               height: 64,
               decoration: const BoxDecoration(color: _goldSoft, shape: BoxShape.circle),
-              child: Icon(kind == OwnMediaKind.voice ? Icons.mic_rounded : Icons.photo_rounded, size: 32, color: _gold),
+              child: Icon(
+                  switch (kind) {
+                    OwnMediaKind.voice => Icons.mic_rounded,
+                    OwnMediaKind.image => Icons.photo_rounded,
+                    OwnMediaKind.block => Icons.widgets_rounded,
+                  },
+                  size: 32,
+                  color: _gold),
             ),
           ),
           const SizedBox(height: 14),
           NText('${faNum(limit)} تا $what رایگانت پر شد', size: 18, weight: 1000, align: TextAlign.center, maxLines: 2),
           const SizedBox(height: 6),
-          NText('بدون اشتراک، تو همه‌ی جزوه‌هات روی هم ${faNum(limit)} تا $what می‌تونی داشته باشی. با اشتراک ویژه هر چقدر بخوای $what بذار.',
+          NText(
+              kind == OwnMediaKind.block
+                  ? 'بدون اشتراک، تو همه‌ی جزوه‌هات روی هم ${faNum(limit)} تا بلاک می‌تونی داشته باشی؛ تیتر و متن حساب نمی‌شن و همیشه آزادن. با اشتراک ویژه هر چقدر بخوای بلاک بذار.'
+                  : 'بدون اشتراک، تو همه‌ی جزوه‌هات روی هم ${faNum(limit)} تا $what می‌تونی داشته باشی. با اشتراک ویژه هر چقدر بخوای $what بذار.',
               size: 13.5, weight: 700, color: AppColors.gray, align: TextAlign.center, maxLines: 4),
           const SizedBox(height: 12),
           Row(children: [

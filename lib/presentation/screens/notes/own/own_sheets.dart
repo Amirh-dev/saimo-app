@@ -752,7 +752,7 @@ class OwnSection {
 List<OwnSection> sectionsOf(List<OwnBlock> blocks) {
   final out = <OwnSection>[];
   var start = 0;
-  var title = 'اول جزوه';
+  var title = 'مقدمه';
   for (var i = 0; i <= blocks.length; i++) {
     final atHeading = i < blocks.length && blocks[i].type == OwnBlockType.h2;
     if (i == blocks.length || (atHeading && i > start)) {
@@ -859,7 +859,7 @@ Future<void> showSectionsSheet(BuildContext context,
   });
 }
 
-/// The editor's «⋯»: 0 the note's sections, 1 copy the whole note.
+/// The editor's «⋯»: 0 the note's sections, 2 reorder the blocks.
 Future<int?> showMoreSheet(BuildContext context) => _sheet<int>(
       context,
       (context) => Padding(
@@ -867,10 +867,69 @@ Future<int?> showMoreSheet(BuildContext context) => _sheet<int>(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const _Grab(),
           _ActionRow(icon: Icons.format_list_bulleted_rounded, label: 'بخش‌های جزوه', onTap: () => Navigator.of(context).pop(0)),
-          _ActionRow(icon: Icons.copy_rounded, label: 'کپی کل جزوه', onTap: () => Navigator.of(context).pop(1)),
+          _ActionRow(icon: Icons.swap_vert_rounded, label: 'مرتب کردن بلاک‌ها', onTap: () => Navigator.of(context).pop(2)),
         ]),
       ),
     );
+
+/// What the block handle's menu can do.
+enum BlockAction { addAfter, duplicate, up, down, copy, delete, cards }
+
+/// The block handle's menu: everything about one block, in one place, so
+/// nothing has to be found by long-pressing its text.
+Future<BlockAction?> showBlockMenuSheet(BuildContext context, OwnBlock block, {required bool canUp, required bool canDown}) =>
+    _sheet<BlockAction>(context, (context) {
+      void pick(BlockAction a) => Navigator.of(context).pop(a);
+      Widget move(IconData icon, String label, BlockAction a, bool on) => Expanded(
+            child: Semantics(
+              button: true,
+              enabled: on,
+              label: label,
+              excludeSemantics: true,
+              child: GestureDetector(
+                onTap: on ? () => pick(a) : null,
+                behavior: HitTestBehavior.opaque,
+                child: Container(
+                  height: 48,
+                  decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(100)),
+                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Icon(icon, size: 19, color: on ? AppColors.black1 : AppColors.gray2),
+                    const SizedBox(width: 6),
+                    NText(label, size: 13.5, weight: 800, color: on ? AppColors.black1 : AppColors.gray2, maxLines: 1),
+                  ]),
+                ),
+              ),
+            ),
+          );
+      final cards = block.cards.length;
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const _Grab(),
+          NText('بلاک «${block.type.label}»', size: 16, weight: 900, maxLines: 1),
+          const SizedBox(height: 2),
+          NText(cards > 0 ? '${faNum(cards)} کارت تو جعبه داره. برای جابه‌جایی، دستگیره‌ش رو نگه دار و بکش.' : 'برای جابه‌جایی، دستگیره‌ش رو نگه دار و بکش.',
+              size: 12, weight: 600, color: AppColors.gray, maxLines: 2),
+          const SizedBox(height: 12),
+          Row(children: [
+            move(Icons.arrow_upward_rounded, 'ببر بالا', BlockAction.up, canUp),
+            const SizedBox(width: 8),
+            move(Icons.arrow_downward_rounded, 'ببر پایین', BlockAction.down, canDown),
+          ]),
+          const SizedBox(height: 6),
+          _ActionRow(icon: Icons.add_rounded, label: 'بلاک تازه بعدش', onTap: () => pick(BlockAction.addAfter)),
+          _ActionRow(icon: Icons.library_add_outlined, label: 'یکی مثل این', onTap: () => pick(BlockAction.duplicate)),
+          if (!block.isEmpty) _ActionRow(icon: Icons.copy_rounded, label: 'کپی متن', onTap: () => pick(BlockAction.copy)),
+          if (cards > 0) _ActionRow(icon: Icons.style_outlined, label: 'کارت‌هاش', onTap: () => pick(BlockAction.cards)),
+          _ActionRow(
+            icon: Icons.delete_outline_rounded,
+            label: cards > 0 ? 'پاکش کن، با ${faNum(cards)} کارتش' : 'پاکش کن',
+            color: AppColors.errorColor,
+            onTap: () => pick(BlockAction.delete),
+          ),
+        ]),
+      );
+    });
 
 /// A card's «⋯» in the flashcards tab: 0 go to its block, 1 write its
 /// question, 2 take it out of the box.

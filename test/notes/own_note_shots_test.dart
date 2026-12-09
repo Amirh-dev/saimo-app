@@ -123,25 +123,46 @@ void main() {
     await shoot(tester, 'new');
   });
 
-  testWidgets('deleting is in the block bar, not the keyboard bar, and can be undone', (tester) async {
+  testWidgets('while typing, «این بلاک» on the keyboard bar deletes the block; the top undo brings it back', (tester) async {
     final note = _filled();
     await show(tester, note, editing: true);
     final before = note.blocks.length;
     // Tap straight into the text, like anyone would.
     await tester.tap(find.byType(TextField).at(1));
     await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('کارهای این بلاک'), findsOneWidget, reason: 'the handle sits beside the block being typed in');
     await shoot(tester, 'typing');
-    expect(find.bySemanticsLabel('پاک'), findsNothing);
-    await tester.tap(find.bySemanticsLabel('بستن کیبورد'));
+    await tester.tap(find.bySemanticsLabel('این بلاک'));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('پاک'));
+    expect(find.text('بلاک «متن»'), findsOneWidget);
+    await tester.tap(find.text('پاکش کن'));
     await tester.pumpAndSettle();
     expect(note.blocks.length, before - 1);
     await shoot(tester, 'deleted');
-    expect(find.text('برگردون'), findsOneWidget);
-    await tester.tap(find.text('برگردون'));
+    expect(find.text('برگردون'), findsNothing);
+    await tester.tap(find.byTooltip('یه قدم برگرد'));
     await tester.pumpAndSettle();
     expect(note.blocks.length, before);
+  });
+
+  testWidgets('the keyboard bar: «+» opens the block list; bold and highlight over selected text', (tester) async {
+    await show(tester, _filled(), editing: true);
+    await tester.tap(find.byType(TextField).at(1));
+    await tester.pumpAndSettle();
+    await shoot(tester, 'type-bar');
+    final field = tester.widget<TextField>(find.byType(TextField).at(1));
+    field.controller!.selection = const TextSelection(baseOffset: 0, extentOffset: 5);
+    await tester.pump();
+    tester.state<EditableTextState>(find.byType(EditableText).at(1)).showToolbar();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('menu-highlight')), findsOneWidget);
+    await shoot(tester, 'selection-menu');
+    field.controller!.selection = const TextSelection.collapsed(offset: 5);
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('بلاک تازه زیر این'));
+    await tester.pumpAndSettle();
+    expect(find.text('چی اضافه کنم؟'), findsOneWidget);
+    await shoot(tester, 'plus-list');
   });
 
   testWidgets('reading a note', (tester) async {
@@ -151,14 +172,45 @@ void main() {
     await shoot(tester, 'read');
   });
 
-  testWidgets('editing: a selected block gets its tools at the bottom', (tester) async {
+  testWidgets('editing: the handle beside a block opens its menu; no bar covers the note', (tester) async {
     await show(tester, _filled(), editing: true);
+    expect(find.bySemanticsLabel('کارهای این بلاک'), findsNothing, reason: 'only the block being worked on has a handle');
     // Tap the definition block's frame.
     await tester.tapAt(tester.getTopRight(find.text('تعریف').first) + const Offset(-20, -4));
     await tester.pumpAndSettle();
-    expect(find.text('پاک'), findsOneWidget);
-    expect(find.text('کارت'), findsNothing, reason: 'cards are made while reading');
+    expect(find.bySemanticsLabel('کارهای این بلاک'), findsOneWidget);
+    expect(find.text('پاک'), findsNothing, reason: 'no bar at the bottom any more');
     await shoot(tester, 'selected');
+    await tester.tap(find.bySemanticsLabel('کارهای این بلاک'));
+    await tester.pumpAndSettle();
+    expect(find.text('پاکش کن، با ۱ کارتش'), findsOneWidget);
+    expect(find.text('کارت'), findsNothing, reason: 'cards are made while reading');
+    await shoot(tester, 'menu');
+  });
+
+  testWidgets('the handle menu moves a block up and down, and makes a copy without cards', (tester) async {
+    final note = _filled();
+    await show(tester, note, editing: true);
+    final def = note.blocks[1];
+    Future<void> menu(String action) async {
+      await tester.tap(find.bySemanticsLabel('کارهای این بلاک'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tapAt(tester.getTopRight(find.text('تعریف').first) + const Offset(-20, -4));
+    await tester.pumpAndSettle();
+    await menu('ببر بالا');
+    expect(note.blocks.first, same(def));
+    await menu('ببر پایین');
+    expect(note.blocks[1], same(def));
+    await menu('یکی مثل این');
+    expect(note.blocks[2].type, OwnBlockType.def);
+    expect(note.blocks[2].term, def.term);
+    expect(note.blocks[2].id, isNot(def.id));
+    expect(note.blocks[2].cards, isEmpty);
+    await shoot(tester, 'duplicated');
   });
 
   testWidgets('reading: a long press on the card toggle opens the card sheet', (tester) async {
@@ -199,24 +251,26 @@ void main() {
     await shoot(tester, 'slash');
   });
 
-  testWidgets('the «+» under the selected block adds right there', (tester) async {
+  testWidgets('«بلاک تازه بعدش» in the handle menu adds right there', (tester) async {
     final note = _filled();
     await show(tester, note, editing: true);
-    // Select the lead line; the «+» shows only under it.
     await tester.tap(find.byType(TextField).at(1));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('بستن کیبورد'));
+    await tester.tap(find.bySemanticsLabel('کارهای این بلاک'));
     await tester.pumpAndSettle();
-    await shoot(tester, 'selected-lead');
-    await tester.tap(find.bySemanticsLabel('اینجا بلاک اضافه کن'));
+    await tester.tap(find.text('بلاک تازه بعدش'));
     await tester.pumpAndSettle();
-    expect(find.text('اینجا اضافه کن:'), findsOneWidget);
-    await shoot(tester, 'gap');
-    await tester.tap(find.descendant(of: find.ancestor(of: find.text('اینجا اضافه کن:'), matching: find.byType(Column)).first, matching: find.text('نکته')));
+    expect(find.text('چی اضافه کنم؟'), findsOneWidget);
+    await tester.tap(find.text('نکته').last);
     await tester.pumpAndSettle();
     expect(note.blocks[1].type, OwnBlockType.tip);
     expect(note.blocks[2].type, OwnBlockType.def);
-    expect(find.text('اینجا اضافه کن:'), findsNothing);
+    // The new block has the cursor (not the one the menu was opened from).
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    final focused = tester.widgetList<TextField>(find.byType(TextField)).where((t) => t.focusNode?.hasFocus ?? false);
+    expect(focused.single.controller!.text, isEmpty);
+    await shoot(tester, 'added-after');
   });
 
   testWidgets('sections live in «⋯»', (tester) async {
@@ -228,6 +282,17 @@ void main() {
     expect(find.text('سه مرحله اصلی'), findsWidgets);
     expect(find.text('بخش تازه'), findsOneWidget);
     await shoot(tester, 'sections');
+  });
+
+  testWidgets('«مرتب کردن بلاک‌ها» from «⋯»', (tester) async {
+    await show(tester, _filled(), editing: true);
+    await tester.tap(find.byTooltip('بیشتر'));
+    await tester.pumpAndSettle();
+    await shoot(tester, 'more');
+    await tester.tap(find.text('مرتب کردن بلاک‌ها'));
+    await tester.pumpAndSettle();
+    expect(find.text('سه مرحله اصلی'), findsOneWidget);
+    await shoot(tester, 'reorder');
   });
 
   testWidgets('choosing words to hide', (tester) async {
