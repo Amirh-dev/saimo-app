@@ -30,6 +30,11 @@ class PremiumPlan {
 
   bool get discounted => discountPercent > 0 && price < basePrice;
 
+  /// Toman per month; the server's figure, or worked out when it sent none.
+  int get perMonth => monthlyPrice > 0
+      ? monthlyPrice
+      : (price / (durationMonths < 1 ? 1 : durationMonths)).round();
+
   factory PremiumPlan.fromJson(Map<String, dynamic> json) => PremiumPlan(
         id: json['id'] as String,
         durationMonths: (json['durationMonths'] as num).toInt(),

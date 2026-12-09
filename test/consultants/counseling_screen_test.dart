@@ -123,6 +123,19 @@ Future<void> _pump(WidgetTester tester, _Fake fake,
   await tester.pumpAndSettle();
 }
 
+/// The whole screen as a PNG in SHOT_DIR, when given.
+Future<void> _barShot(WidgetTester tester, String name) async {
+  const dir = String.fromEnvironment('SHOT_DIR');
+  if (dir.isEmpty) return;
+  final boundary =
+      tester.renderObject<RenderRepaintBoundary>(find.byKey(const ValueKey('shot')));
+  final png = await tester.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: 2);
+    return (await image.toByteData(format: ImageByteFormat.png))!.buffer.asUint8List();
+  });
+  File('$dir/$name.png').writeAsBytesSync(png!);
+}
+
 String _summary(WidgetTester tester) =>
     (tester.widget(find.byKey(const ValueKey('counseling-summary'))) as dynamic)
         .text as String;
@@ -212,16 +225,16 @@ void main() {
     File('$dir/team-review.png').writeAsBytesSync(png!);
   });
 
-  testWidgets('starts on the recommended plan for 6 months, with daily price',
+  testWidgets('starts on the recommended plan for 6 months, with the monthly price',
       (tester) async {
     await _pump(tester, _Fake());
     expect(find.text('در هر پلن چه چیزی هست؟'), findsOneWidget);
     expect(find.text('تنها خواندن یا با مشاور؟'), findsNothing);
     expect(_summary(tester), 'حرفه‌ای، ۶ ماهه، ${formatToman(8280000)} تومان');
-    // 8,280,000 over 180 days.
-    expect(find.byKey(const ValueKey('counseling-daily-PROFESSIONAL')),
+    // 8,280,000 over 6 months.
+    expect(find.byKey(const ValueKey('counseling-monthly-PROFESSIONAL')),
         findsOneWidget);
-    expect(find.text('۴۶'), findsOneWidget);
+    expect(find.text('۱,۳۸۰,۰۰۰'), findsOneWidget);
     // No counselors or reviews from the server: those sections stay hidden.
     expect(find.text('مشاوران سایمو'), findsNothing);
     expect(find.text('دانش‌آموزان چه می‌گویند؟'), findsNothing);
@@ -238,6 +251,30 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('counseling-plan-NORMAL')));
     await tester.pumpAndSettle();
     expect(_summary(tester), 'پایه، ۱ ساله، ${formatToman(9480000)} تومان');
+  });
+
+  testWidgets('prices come first; once scrolled past, the bar shows the monthly price and leads back',
+      (tester) async {
+    await _pump(tester, _sample, height: 844);
+    // The plans open the page, above the table: the bar is just the button.
+    expect(
+        tester.getTopLeft(find.text('پلن را انتخاب کنید')).dy,
+        lessThan(tester.getTopLeft(find.text('در هر پلن چه چیزی هست؟', skipOffstage: false)).dy));
+    expect(find.byKey(const ValueKey('counseling-bar-plan')), findsNothing);
+    expect(find.text('انتخاب مشاور و ادامه'), findsOneWidget);
+    await _barShot(tester, 'bar-plans');
+    // Past the plans: the plan and its monthly price, pointing up.
+    await tester.scrollUntilVisible(find.text('هفتهٔ اول شما با مشاور'), 400,
+        scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('counseling-bar-plan')), findsOneWidget);
+    expect(find.text('ماهی ۱,۳۸۰,۰۰۰ تومان'), findsOneWidget);
+    expect(find.byIcon(Icons.keyboard_arrow_up_rounded), findsOneWidget);
+    await _barShot(tester, 'bar-away');
+    await tester.tap(find.byKey(const ValueKey('counseling-bar-plan')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('counseling-bar-plan')), findsNothing);
+    expect(find.byKey(const ValueKey('counseling-months-12')).hitTestable(), findsOneWidget);
   });
 
   testWidgets('server offers replace the prices; counselors and reviews show',
@@ -282,17 +319,6 @@ void main() {
     final send = tester.widget<ElevatedButton>(
         find.byKey(const ValueKey('counseling-question-send')));
     expect(send.onPressed, isNull, reason: 'nothing typed yet');
-  });
-
-  test('daily price rounds to a thousand toman', () {
-    expect(
-        dailyThousands(const PlanPrice(
-            months: 6, total: 5590000, baseTotal: 7200000, discountPercent: 22)),
-        31);
-    expect(
-        dailyThousands(const PlanPrice(
-            months: 1, total: 1790000, baseTotal: 1800000, discountPercent: 1)),
-        60);
   });
 
   testWidgets('screenshot', (tester) async {

@@ -16,3 +16,10 @@ Future<bool> shareFile(Uint8List bytes, {required String name, required String m
   Future<void>.delayed(const Duration(seconds: 30), () => web.URL.revokeObjectURL(url));
   return true;
 }
+
+/// How [downloadFile] ended.
+enum FileSaved { downloads, shared, failed }
+
+/// The browser's download.
+Future<FileSaved> downloadFile(Uint8List bytes, {required String name, required String mime, String? title}) async =>
+    await shareFile(bytes, name: name, mime: mime, title: title) ? FileSaved.downloads : FileSaved.failed;

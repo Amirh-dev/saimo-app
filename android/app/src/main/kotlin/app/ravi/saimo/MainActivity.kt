@@ -1,6 +1,7 @@
 package app.ravi.saimo
 
 import android.app.AppOpsManager
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
@@ -11,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.os.Process
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
@@ -82,6 +84,38 @@ class MainActivity : FlutterActivity() {
                                 }
                                 startActivity(Intent.createChooser(send, title))
                                 result.success(true)
+                            } catch (e: Exception) {
+                                result.success(false)
+                            }
+                        }
+                    }
+                    // Into the phone's Downloads folder (Android 10+, no permission
+                    // needed); false on older phones, which then get the share sheet.
+                    "saveDownload" -> {
+                        val path = call.argument<String>("path")
+                        val name = call.argument<String>("name")
+                        val mime = call.argument<String>("mime") ?: "application/octet-stream"
+                        if (path == null || name == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                            result.success(false)
+                        } else {
+                            try {
+                                val values = ContentValues().apply {
+                                    put(MediaStore.Downloads.DISPLAY_NAME, name)
+                                    put(MediaStore.Downloads.MIME_TYPE, mime)
+                                    put(MediaStore.Downloads.IS_PENDING, 1)
+                                }
+                                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                                if (uri == null) {
+                                    result.success(false)
+                                } else {
+                                    contentResolver.openOutputStream(uri)?.use { out ->
+                                        java.io.File(path).inputStream().use { it.copyTo(out) }
+                                    }
+                                    values.clear()
+                                    values.put(MediaStore.Downloads.IS_PENDING, 0)
+                                    contentResolver.update(uri, values, null, null)
+                                    result.success(true)
+                                }
                             } catch (e: Exception) {
                                 result.success(false)
                             }

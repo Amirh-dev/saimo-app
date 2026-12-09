@@ -599,19 +599,7 @@ class _PlanCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!plan.recommended) return _buildCard();
-    // The ribbon sits on the card's top edge, over the price.
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        _buildCard(),
-        const Positioned(
-          top: -10,
-          left: 20,
-          child: _RecommendedRibbon(),
-        ),
-      ],
-    );
+    return _buildCard();
   }
 
   /// The plan's color marks only its icon and, once picked, the card's edge.
@@ -665,12 +653,31 @@ class _PlanCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              ReText(
-                plan.title,
-                color: AppColors.black1,
-                fontSize: 15,
-                fontWeight: 900,
-                textAlign: TextAlign.right,
+              // A quiet line above the name, never a pill over the edge.
+              if (plan.recommended) ...[
+                const Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.star_rounded, size: 14, color: AppColors.primary),
+                  SizedBox(width: 3),
+                  ReText('پیشنهاد سایمو',
+                      color: AppColors.primary, fontSize: 11.5, fontWeight: 900),
+                ]),
+                const SizedBox(height: 2),
+              ],
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  ReText(
+                    plan.title,
+                    color: AppColors.black1,
+                    fontSize: 15,
+                    fontWeight: 900,
+                    textAlign: TextAlign.right,
+                  ),
+                  if (price != null && price!.discountPercent >= _kMinBadgeDiscount)
+                    _DiscountChip(price!.discountPercent),
+                ],
               ),
               const SizedBox(height: 3),
               ReText(
@@ -682,6 +689,29 @@ class _PlanCard extends StatelessWidget {
                 maxLines: 2,
                 lineHeight: 1.5,
               ),
+              if (price != null && price!.months > 1) ...[
+                const SizedBox(height: 3),
+                Wrap(
+                  spacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (price!.hasDiscount)
+                      ReText(
+                        formatToman(price!.baseTotal),
+                        color: AppColors.black1.withOpacity(0.4),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        decoration: TextDecoration.lineThrough,
+                      ),
+                    ReText(
+                      '${formatToman(price!.total)} تومان یکجا',
+                      color: AppColors.black1.withOpacity(0.6),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
@@ -701,49 +731,29 @@ class _PlanCard extends StatelessWidget {
         fontWeight: FontWeight.w600,
       );
     }
+    // The monthly price is the number to compare; the total is beside the name.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       mainAxisSize: MainAxisSize.min,
       children: [
         ReText(
-          'ماهانه',
-          color: AppColors.black1.withOpacity(0.5),
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
+          formatToman(price.monthly),
+          color: AppColors.black1,
+          fontSize: 19,
+          fontWeight: 900,
         ),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ReText(
-              formatToman(price.monthly),
-              color: AppColors.black1,
-              fontSize: 16,
-              fontWeight: 900,
-            ),
-            const SizedBox(width: 3),
-            ReText(
-              'تومان',
-              color: AppColors.black1.withOpacity(0.6),
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-            ),
-          ],
+        ReText(
+          'تومان در ماه',
+          color: AppColors.black1.withOpacity(0.55),
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
         ),
-        if (price.hasDiscount)
-          ReText(
-            formatToman(price.baseMonthly),
-            color: AppColors.black1.withOpacity(0.45),
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            decoration: TextDecoration.lineThrough,
-          ),
       ],
     );
   }
 
-  /// What the plan gives, and what the picked duration costs in total.
+  /// What the plan gives.
   Widget _buildDetails() {
-    final price = this.price;
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: Column(
@@ -762,10 +772,6 @@ class _PlanCard extends StatelessWidget {
             const SizedBox(height: 4),
           ],
           for (final feature in plan.features) _buildFeatureRow(feature),
-          if (price != null) ...[
-            const SizedBox(height: 8),
-            _buildTotal(price),
-          ],
         ],
       ),
     );
@@ -803,68 +809,27 @@ class _PlanCard extends StatelessWidget {
       ),
     );
   }
-
-  Widget _buildTotal(PlanPrice price) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppColors.gray1,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          ReText(
-            'مبلغ کل ${durationLabel(price.months)}',
-            color: AppColors.black1.withOpacity(0.6),
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-          ),
-          const Spacer(),
-          ReText(
-            formatToman(price.total),
-            color: AppColors.black1,
-            fontSize: 14,
-            fontWeight: 900,
-          ),
-          const SizedBox(width: 3),
-          const ReText(
-            'تومان',
-            color: AppColors.black1,
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-          ),
-        ],
-      ),
-    );
-  }
 }
 
-class _RecommendedRibbon extends StatelessWidget {
-  const _RecommendedRibbon();
+/// «۲۲٪ تخفیف» beside the plan's name.
+class _DiscountChip extends StatelessWidget {
+  const _DiscountChip(this.percent);
+  final int percent;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: AppColors.black1,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: const Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(SolarIconsBold.star, size: 11, color: AppColors.primary),
-          SizedBox(width: 3),
-          ReText(
-            'پیشنهاد سایمو',
-            color: AppColors.white,
-            fontSize: 10,
-            fontWeight: FontWeight.w800,
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+        decoration: BoxDecoration(
+          color: const Color(0xFFE6F6ED),
+          borderRadius: BorderRadius.circular(99),
+        ),
+        child: ReText(
+          convertToPersianNumbers('$percent٪ تخفیف'),
+          color: const Color(0xFF12924F),
+          fontSize: 10.5,
+          fontWeight: 900,
+        ),
+      );
 }
 
 /// The plan's icon on a soft tile of its color.

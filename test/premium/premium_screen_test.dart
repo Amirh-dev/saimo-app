@@ -113,23 +113,43 @@ void main() {
     return repo;
   }
 
-  testWidgets('starts with the benefits and keeps a quick-buy bar with server prices', (tester) async {
+  testWidgets('starts with the plans, then the benefits, and keeps a quick-buy bar with server prices', (tester) async {
     await pumpScreen(tester);
-    expect(find.text('با اشتراک ویژه چه چیزهایی به دست می‌آورید؟'), findsOneWidget);
-    expect(find.textContaining('اگر اشتراک تمام'), findsNothing);
-    expect(find.textContaining('اگر اشتراکم تمام'), findsNothing);
-    // Notes come first: unlimited cards, voices and pictures.
-    expect(find.text('فلش‌کارت نامحدود'), findsOneWidget);
-    expect(find.text('ویس و عکس نامحدود در جزوه'), findsOneWidget);
+    // Plans come first, above the benefits.
+    expect(find.text('یک دوره را انتخاب کنید'), findsOneWidget);
+    // Each card leads with the monthly price; the total is the small line.
+    expect(find.text('۴۵۰,۰۰۰'), findsOneWidget);
+    expect(find.text('۲,۷۰۰,۰۰۰ تومان یکجا'), findsOneWidget);
+    expect(find.text('تومان در ماه'), findsNWidgets(3));
+    // With the cards in sight the bar is only the button.
+    expect(find.byKey(const ValueKey('premium-bar-plan')), findsNothing);
+    final plansY = tester.getTopLeft(find.text('یک دوره را انتخاب کنید')).dy;
+    final benefits = find.text('با اشتراک ویژه چه چیزهایی به دست می‌آورید؟', skipOffstage: false);
+    expect(benefits, findsOneWidget);
+    expect(tester.getTopLeft(benefits).dy, greaterThan(plansY));
+    expect(find.textContaining('اگر اشتراک تمام', skipOffstage: false), findsNothing);
+    expect(find.textContaining('اگر اشتراکم تمام', skipOffstage: false), findsNothing);
+    // Notes are the first benefits: unlimited cards, then blocks, voices and pictures.
+    await tester.scrollUntilVisible(find.text('فلش‌کارت نامحدود'), 300, scrollable: find.byType(Scrollable).first);
+    expect(find.textContaining('ویس و عکس نامحدود در جزوه'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('یک دوره را انتخاب کنید'), -300, scrollable: find.byType(Scrollable).first);
     // The default plan is picked and its price is on the button.
     expect(find.text('پرداخت و فعال‌سازی، ۲,۷۰۰,۰۰۰ تومان'), findsOneWidget);
     await _shot(tester, 'premium_top');
     // The weekly report can be seen and its sample PDF downloaded.
     await tester.scrollUntilVisible(find.byKey(const ValueKey('premium-sample-pdf')), 300, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('premium-sample-pdf')), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('۱ سال'), -300, scrollable: find.byType(Scrollable).first);
+    // Scrolled past the cards: the bar names the plan and its monthly price.
+    expect(find.byKey(const ValueKey('premium-bar-plan')), findsOneWidget);
+    expect(find.text('ماهی ۴۵۰,۰۰۰ تومان'), findsOneWidget);
+    await _shot(tester, 'premium_scrolled');
+    await tester.tap(find.byKey(const ValueKey('premium-bar-plan')));
+    await tester.pumpAndSettle();
+    expect(find.text('یک دوره را انتخاب کنید'), findsOneWidget);
+    expect(find.byKey(const ValueKey('premium-bar-plan')), findsNothing);
 
-    await tester.tap(find.text('۱ سال'));
+    await tester.tap(find.text('۱ ساله'));
     await tester.pump();
     expect(find.text('پرداخت و فعال‌سازی، ۴,۸۰۰,۰۰۰ تومان'), findsOneWidget);
     expect(find.text('۲۰٪ تخفیف'), findsWidgets);
@@ -139,14 +159,14 @@ void main() {
     await pumpScreen(tester, size: const Size(390, 3600));
     expect(find.text('یک دوره را انتخاب کنید'), findsOneWidget);
     expect(find.text('۳,۰۰۰,۰۰۰'), findsOneWidget);
-    expect(find.text('ماهی ۴۵۰,۰۰۰ تومان'), findsOneWidget);
+    expect(find.text('۴۰۰,۰۰۰'), findsOneWidget);
     expect(find.text('محبوب‌ترین'), findsOneWidget);
     await _shot(tester, 'premium_full');
   });
 
   testWidgets('buys the selected plan and shows premium as active', (tester) async {
     final repo = await pumpScreen(tester);
-    await tester.tap(find.text('۱ ماه'));
+    await tester.tap(find.text('۱ ماهه'));
     await tester.pump();
     await tester.tap(find.text('پرداخت و فعال‌سازی، ۵۰۰,۰۰۰ تومان'));
     await tester.pump();
@@ -217,14 +237,14 @@ void main() {
     await _shot(tester, 'premium_code');
 
     // The one-month plan does not take the code: it is dropped with the reason.
-    await tester.tap(find.text('۱ ماه'));
+    await tester.tap(find.text('۱ ماهه'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('premium-code-applied')), findsNothing);
     expect(find.text('پرداخت و فعال‌سازی، ۵۰۰,۰۰۰ تومان'), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
 
     // Back on six months with the code again, then pay.
-    await tester.tap(find.text('۶ ماه'));
+    await tester.tap(find.text('۶ ماهه'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('premium-code-open')));
     await tester.pumpAndSettle();

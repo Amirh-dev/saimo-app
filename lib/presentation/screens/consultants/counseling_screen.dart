@@ -50,6 +50,40 @@ class _CounselingScreenState extends State<CounselingScreen> {
   int _months = 6;
   final StudentAlertStore _alerts = StudentAlertStore.instance;
 
+  /// The «پلن را انتخاب کنید» section (lengths + cards). While it is off
+  /// screen the bar shows the picked plan's monthly price and leads to it.
+  final _plansKey = GlobalKey();
+  final _scrollKey = GlobalKey();
+  final _scroll = ScrollController();
+
+  /// Null: the section is on screen; otherwise which way it lies.
+  AxisDirection? _plansAt = AxisDirection.down;
+
+  void _checkPlans() {
+    final section = _plansKey.currentContext?.findRenderObject() as RenderBox?;
+    final view = _scrollKey.currentContext?.findRenderObject() as RenderBox?;
+    if (section == null || view == null || !section.attached || !view.attached) return;
+    final top = section.localToGlobal(Offset.zero).dy;
+    final bottom = top + section.size.height;
+    final viewTop = view.localToGlobal(Offset.zero).dy;
+    final viewBottom = viewTop + view.size.height;
+    final at = bottom < viewTop + 60
+        ? AxisDirection.up
+        : top > viewBottom - 60
+            ? AxisDirection.down
+            : null;
+    if (at != _plansAt) setState(() => _plansAt = at);
+  }
+
+  void _showPlans() {
+    final section = _plansKey.currentContext;
+    if (section == null) return;
+    Scrollable.ensureVisible(section,
+        alignment: 0.05,
+        duration: const Duration(milliseconds: 450),
+        curve: Curves.easeOutCubic);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -64,6 +98,7 @@ class _CounselingScreenState extends State<CounselingScreen> {
   @override
   void dispose() {
     _alerts.removeListener(_onAlert);
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -185,9 +220,24 @@ class _CounselingScreenState extends State<CounselingScreen> {
     );
   }
 
+  /// Under each length: the picked plan's discount for it.
+  String _chipNote(int m) {
+    PlanPrice? price;
+    for (final plan in _plans) {
+      if (plan.planType == _planType) price = plan.prices[m];
+    }
+    final discount = price?.discountPercent ?? 0;
+    if (discount < 5) return 'بدون تخفیف';
+    final gift = m >= kGiftMinMonths ? ' + هدیه' : ' تخفیف';
+    return convertToPersianNumbers('$discount٪$gift');
+  }
+
   @override
   Widget build(BuildContext context) {
     final choice = _choice;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _checkPlans();
+    });
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -207,8 +257,18 @@ class _CounselingScreenState extends State<CounselingScreen> {
             ),
           ],
         ),
-        body: ListView(
+        body: NotificationListener<ScrollNotification>(
+          onNotification: (_) {
+            _checkPlans();
+            return false;
+          },
+          // Built whole (not lazily), so the bar can find and scroll to the plans.
+          child: SingleChildScrollView(
+          key: _scrollKey,
+          controller: _scroll,
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
+          child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (_alerts.alert case final alert?) ...[
               _TeamReviewCard(
@@ -219,6 +279,45 @@ class _CounselingScreenState extends State<CounselingScreen> {
               ),
               const SizedBox(height: 26),
             ],
+            // Prices first (user), then what each plan holds.
+            Column(
+              key: _plansKey,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const _Heading('پلن را انتخاب کنید'),
+                const SizedBox(height: 12),
+                // The length sits with the cards: their prices follow it.
+                if (_durations.length > 1) ...[
+                  Row(children: [
+                    for (final (i, m) in _durations.indexed) ...[
+                      if (i > 0) const SizedBox(width: 6),
+                      Expanded(
+                        child: _MonthChip(
+                          key: ValueKey('counseling-months-$m'),
+                          label: durationLabel(m),
+                          note: _chipNote(m),
+                          selected: m == _months,
+                          onTap: () => setState(() => _months = m),
+                        ),
+                      ),
+                    ],
+                  ]),
+                  const SizedBox(height: 14),
+                ],
+                for (final plan in _plans)
+                  if (plan.prices[_months] != null) ...[
+                    _PlanCard(
+                      plan: plan,
+                      price: plan.prices[_months]!,
+                      selected: plan.planType == _planType,
+                      onTap: () => setState(() => _planType = plan.planType),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+              ],
+            ),
+            const _GiftNote(),
+            const SizedBox(height: 28),
             const _Heading('در هر پلن چه چیزی هست؟'),
             const SizedBox(height: 12),
             _PlanTable(plans: _plans),
@@ -242,20 +341,6 @@ class _CounselingScreenState extends State<CounselingScreen> {
                 const SizedBox(height: 10),
               ],
             ],
-            const SizedBox(height: 18),
-            const _Heading('پلن را انتخاب کنید'),
-            const SizedBox(height: 16),
-            for (final plan in _plans)
-              if (plan.prices[_months] != null) ...[
-                _PlanCard(
-                  plan: plan,
-                  price: plan.prices[_months]!,
-                  selected: plan.planType == _planType,
-                  onTap: () => setState(() => _planType = plan.planType),
-                ),
-                const SizedBox(height: 12),
-              ],
-            const _GiftNote(),
             const SizedBox(height: 28),
             const _Heading('هفتهٔ اول شما با مشاور'),
             const SizedBox(height: 12),
@@ -279,15 +364,14 @@ class _CounselingScreenState extends State<CounselingScreen> {
             const _TrustLine(),
           ],
         ),
+        ),
+        ),
         bottomNavigationBar: choice == null
             ? null
             : _BuyBar(
-                plans: _plans,
-                planType: _planType,
-                durations: _durations,
-                months: _months,
                 choice: choice,
-                onMonths: (m) => setState(() => _months = m),
+                plansAt: _plansAt,
+                onPlans: _showPlans,
                 onContinue: () => _openList(),
               ),
       ),
@@ -296,13 +380,6 @@ class _CounselingScreenState extends State<CounselingScreen> {
 }
 
 // ---------------------------------------------------------------------------
-
-/// Days in a month for the «روزی … هزار تومان» price.
-const int _kDaysPerMonth = 30;
-
-/// What [price] comes to per day, rounded to a thousand toman, in thousands.
-int dailyThousands(PlanPrice price) =>
-    (price.total / (price.months * _kDaysPerMonth) / 1000).round();
 
 class _Heading extends StatelessWidget {
   const _Heading(this.text);
@@ -945,8 +1022,7 @@ class _PlanCard extends StatelessWidget {
     return GestureDetector(
       key: ValueKey('counseling-plan-${plan.planType}'),
       onTap: onTap,
-      child: Stack(clipBehavior: Clip.none, children: [
-        AnimatedContainer(
+      child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
           padding: const EdgeInsets.fromLTRB(14, 14, 16, 14),
           decoration: BoxDecoration(
@@ -964,109 +1040,88 @@ class _PlanCard extends StatelessWidget {
                         offset: Offset(0, 6))
                   ],
           ),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                      color: selected
-                          ? AppColors.primary
-                          : const Color(0xFFCFD0DA),
-                      width: selected ? 7 : 2),
-                ),
+          child: Row(children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                    color: selected ? AppColors.primary : const Color(0xFFCFD0DA),
+                    width: selected ? 7 : 2),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(children: [
-                      Expanded(
-                        child: ReText(plan.name,
-                            fontSize: 15,
-                            fontWeight: 1000,
-                            color: _ink,
-                            textAlign: TextAlign.right),
-                      ),
-                      const ReText('روزی',
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: _faint),
-                      const SizedBox(width: 4),
-                      ReText(convertToPersianNumbers('${dailyThousands(price)}'),
-                          key: ValueKey('counseling-daily-${plan.planType}'),
-                          fontSize: 17,
-                          fontWeight: 1000,
-                          color: _ink),
-                      const SizedBox(width: 4),
-                      const ReText('هزار تومان',
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: _faint),
-                    ]),
-                    const SizedBox(height: 4),
-                    Row(children: [
-                      if (price.discountPercent >= 5)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 7, vertical: 1),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFEAF7F0),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: ReText(
-                              convertToPersianNumbers(
-                                  '${price.discountPercent}٪ تخفیف'),
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w900,
-                              color: const Color(0xFF17784A)),
+                    // A quiet line above the name, never a pill over the edge.
+                    if (plan.recommended) ...[
+                      const Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(Icons.star_rounded, size: 14, color: AppColors.primary),
+                        SizedBox(width: 3),
+                        Flexible(
+                          child: ReText('پیشنهاد ما',
+                              fontSize: 11.5, fontWeight: FontWeight.w900, color: AppColors.primary),
                         ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            if (price.hasDiscount) ...[
+                      ]),
+                      const SizedBox(height: 3),
+                    ],
+                    Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          ReText(plan.name,
+                              fontSize: 15, fontWeight: 1000, color: _ink),
+                          if (price.discountPercent >= 5)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEAF7F0),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: ReText(
+                                  convertToPersianNumbers('${price.discountPercent}٪ تخفیف'),
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w900,
+                                  color: const Color(0xFF17784A)),
+                            ),
+                        ]),
+                    if (price.months > 1) ...[
+                      const SizedBox(height: 4),
+                      Wrap(
+                          spacing: 5,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (price.hasDiscount)
                               ReText(formatToman(price.baseTotal),
                                   fontSize: 11,
                                   color: _faint,
                                   decoration: TextDecoration.lineThrough),
-                              const SizedBox(width: 5),
-                            ],
-                            ReText('جمعاً ${formatToman(price.total)} تومان',
+                            ReText('${formatToman(price.total)} تومان یکجا',
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w600,
                                 color: _muted),
                           ]),
-                        ),
-                      ),
-                    ]),
+                    ],
                   ]),
             ),
+            const SizedBox(width: 8),
+            // The monthly price is the number to compare; the total is beside the name.
+            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              ReText(formatToman(price.monthly),
+                  key: ValueKey('counseling-monthly-${plan.planType}'),
+                  fontSize: 19,
+                  fontWeight: 1000,
+                  color: _ink),
+              const ReText('تومان در ماه',
+                  fontSize: 11, fontWeight: FontWeight.w700, color: _muted),
+            ]),
           ]),
         ),
-        if (plan.recommended)
-          PositionedDirectional(
-            top: -11,
-            end: 16,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-              decoration: BoxDecoration(
-                color: AppColors.primary,
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: const ReText('پیشنهاد ما',
-                  fontSize: 11, fontWeight: 1000, color: Colors.white),
-            ),
-          ),
-      ]),
     );
   }
 }
@@ -1267,39 +1322,44 @@ class _TrustLine extends StatelessWidget {
 
 // --- sticky bar --------------------------------------------------------------
 
+/// The sticky bar. With the plans on screen: the button and what it is for.
+/// Otherwise: the picked plan's monthly price (tap: back to the plans)
+/// beside a short button.
 class _BuyBar extends StatelessWidget {
   const _BuyBar({
-    required this.plans,
-    required this.planType,
-    required this.durations,
-    required this.months,
     required this.choice,
-    required this.onMonths,
+    required this.plansAt,
+    required this.onPlans,
     required this.onContinue,
   });
 
-  final List<ConsultationPlan> plans;
-  final String planType;
-  final List<int> durations;
-  final int months;
   final ConsultationChoice choice;
-  final ValueChanged<int> onMonths;
+
+  /// Null while the plans are on screen; else which way they lie.
+  final AxisDirection? plansAt;
+  final VoidCallback onPlans;
   final VoidCallback onContinue;
 
-  /// Under each length: the picked plan's discount for it.
-  String _chipNote(int m) {
-    PlanPrice? price;
-    for (final plan in plans) {
-      if (plan.planType == planType) price = plan.prices[m];
-    }
-    final discount = price?.discountPercent ?? 0;
-    if (discount < 5) return 'بدون تخفیف';
-    final gift = m >= kGiftMinMonths ? ' + هدیه' : ' تخفیف';
-    return convertToPersianNumbers('$discount٪$gift');
-  }
+  Widget _button(String label) => SizedBox(
+        height: 52,
+        child: ElevatedButton(
+          key: const ValueKey('counseling-continue'),
+          onPressed: onContinue,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            elevation: 0,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            shape: const StadiumBorder(),
+          ),
+          child: ReText(label, fontSize: 14.5, fontWeight: 1000, color: Colors.white),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
+    final summary =
+        '${choice.plan.name}، ${durationAdjective(choice.months)}، ${formatToman(choice.price.total)} تومان';
+    final away = plansAt;
     return Container(
       decoration: const BoxDecoration(
         color: Colors.white,
@@ -1312,47 +1372,63 @@ class _BuyBar extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Row(children: [
-              for (final (i, m) in durations.indexed) ...[
-                if (i > 0) const SizedBox(width: 6),
-                Expanded(
-                  child: _MonthChip(
-                    key: ValueKey('counseling-months-$m'),
-                    label: durationLabel(m),
-                    note: _chipNote(m),
-                    selected: m == months,
-                    onTap: () => onMonths(m),
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          child: away == null
+              ? Column(mainAxisSize: MainAxisSize.min, children: [
+                  SizedBox(width: double.infinity, child: _button('انتخاب مشاور و ادامه')),
+                  const SizedBox(height: 6),
+                  ReText(summary,
+                      key: const ValueKey('counseling-summary'),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: _faint,
+                      textAlign: TextAlign.center),
+                ])
+              : Row(children: [
+                  Expanded(
+                    child: GestureDetector(
+                      key: const ValueKey('counseling-bar-plan'),
+                      onTap: onPlans,
+                      child: Container(
+                        height: 52,
+                        padding: const EdgeInsetsDirectional.fromSTEB(14, 0, 8, 0),
+                        decoration: BoxDecoration(
+                            color: const Color(0xFFF5F5F9), borderRadius: BorderRadius.circular(26)),
+                        child: Row(children: [
+                          Expanded(
+                            child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  ReText(summary,
+                                      key: const ValueKey('counseling-summary'),
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: _muted,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis),
+                                  ReText('ماهی ${formatToman(choice.price.monthly)} تومان',
+                                      fontSize: 14.5, fontWeight: 1000, color: _ink),
+                                ]),
+                          ),
+                          Container(
+                            width: 28,
+                            height: 28,
+                            decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                            child: Icon(
+                                away == AxisDirection.up
+                                    ? Icons.keyboard_arrow_up_rounded
+                                    : Icons.keyboard_arrow_down_rounded,
+                                size: 20,
+                                color: _muted),
+                          ),
+                        ]),
+                      ),
+                    ),
                   ),
-                ),
-              ],
-            ]),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: ElevatedButton(
-                key: const ValueKey('counseling-continue'),
-                onPressed: onContinue,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  elevation: 0,
-                  shape: const StadiumBorder(),
-                ),
-                child: const ReText('انتخاب مشاور و ادامه',
-                    fontSize: 14.5, fontWeight: 1000, color: Colors.white),
-              ),
-            ),
-            const SizedBox(height: 6),
-            ReText(
-                '${choice.plan.name}، ${durationAdjective(choice.months)}، ${formatToman(choice.price.total)} تومان',
-                key: const ValueKey('counseling-summary'),
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: _faint,
-                textAlign: TextAlign.center),
-          ]),
+                  const SizedBox(width: 10),
+                  SizedBox(width: 120, child: _button('ادامه')),
+                ]),
         ),
       ),
     );
@@ -1380,7 +1456,7 @@ class _MonthChip extends StatelessWidget {
           duration: const Duration(milliseconds: 160),
           padding: const EdgeInsets.symmetric(vertical: 7),
           decoration: BoxDecoration(
-            color: selected ? const Color(0xFFFFF6F3) : const Color(0xFFF6F6F9),
+            color: selected ? const Color(0xFFFFF6F3) : Colors.white,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
                 color: selected ? AppColors.primary : Colors.transparent,

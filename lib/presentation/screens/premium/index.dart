@@ -12,7 +12,7 @@ import 'package:simo_learn/presentation/screens/consultants/payment_tab.dart';
 import 'package:simo_learn/presentation/screens/consultants/payment_tab_screen.dart';
 import 'package:simo_learn/presentation/screens/consultants/payment_webview_screen.dart';
 import 'package:simo_learn/presentation/screens/consultants/plans_sheet.dart'
-    show durationAdjective, durationLabel, formatToman;
+    show durationAdjective, formatToman;
 import 'package:simo_learn/presentation/screens/premium/premium_welcome_screen.dart';
 import 'package:simo_learn/presentation/screens/premium/sample_report.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart'
@@ -109,6 +109,34 @@ class _PremiumPlansScreenState extends State<PremiumPlansScreen> {
   /// selected plan (checked again when the plan changes).
   String? _code;
   PremiumDiscount? _discount;
+
+  /// The plan cards, to tell when they are scrolled out of sight; the bar then
+  /// says which plan the button pays for.
+  final _plansKey = GlobalKey();
+  final _listKey = GlobalKey();
+  final _scroll = ScrollController();
+  bool _plansAway = false;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _checkPlans() {
+    final plans = _plansKey.currentContext?.findRenderObject() as RenderBox?;
+    final list = _listKey.currentContext?.findRenderObject() as RenderBox?;
+    if (list == null) return;
+    // A card list the ListView has dropped is far above the screen.
+    final away = plans == null ||
+        !plans.attached ||
+        plans.localToGlobal(Offset(0, plans.size.height)).dy <
+            list.localToGlobal(Offset.zero).dy + 24;
+    if (away != _plansAway) setState(() => _plansAway = away);
+  }
+
+  void _showPlans() => _scroll.animateTo(0,
+      duration: const Duration(milliseconds: 350), curve: Curves.easeOutCubic);
 
   @override
   void initState() {
@@ -329,14 +357,14 @@ class _PremiumPlansScreenState extends State<PremiumPlansScreen> {
         body: body,
         bottomNavigationBar: status != null && status.enabled && plans.isNotEmpty
             ? _QuickBuyBar(
-                plans: plans,
-                selectedId: _selectedId,
+                selected: _selected,
+                showPlan: _plansAway,
+                onPlanTap: _showPlans,
                 active: status.active,
                 until: status.until,
                 buying: _buying,
                 discount: _discount?.valid == true ? _discount : null,
                 checkingCode: _code != null && _discount == null,
-                onSelect: _selectPlan,
                 onBuy: _buy,
                 onCode: widget.preview ? null : _openCodeSheet,
                 onClearCode: () => setState(() { _code = null; _discount = null; }),
@@ -350,7 +378,14 @@ class _PremiumPlansScreenState extends State<PremiumPlansScreen> {
     return RefreshIndicator(
       color: AppColors.primary,
       onRefresh: _load,
-      child: ListView(
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (_) {
+          _checkPlans();
+          return false;
+        },
+        child: ListView(
+        key: _listKey,
+        controller: _scroll,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         children: [
@@ -361,6 +396,28 @@ class _PremiumPlansScreenState extends State<PremiumPlansScreen> {
             _EndedCard(endedAt: status.endedAt!),
             const SizedBox(height: 18),
           ],
+          // Plans first: the user wants the price seen before the benefits.
+          if (status.enabled && status.plans.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            _Heading(status.active
+                ? 'تمدید اشتراک'
+                : 'یک دوره را انتخاب کنید'),
+            const SizedBox(height: 12),
+            Column(key: _plansKey, children: [
+              for (final plan in status.plans) ...[
+                _PlanTile(
+                  plan: plan,
+                  selected: plan.id == _selectedId,
+                  onTap: () => _selectPlan(plan.id),
+                ),
+                const SizedBox(height: 10),
+              ],
+            ]),
+          ] else ...[
+            const _Note(
+                'فروش اشتراک ویژه فعلاً بسته است. به‌زودی دوباره باز می‌شود.'),
+          ],
+          const SizedBox(height: 26),
           const _Heading('با اشتراک ویژه چه چیزهایی به دست می‌آورید؟'),
           const SizedBox(height: 12),
           const _Benefit(
@@ -398,25 +455,6 @@ class _PremiumPlansScreenState extends State<PremiumPlansScreen> {
           const _Heading('رایگان و ویژه کنار هم'),
           const SizedBox(height: 12),
           const _CompareTable(),
-          if (status.enabled && status.plans.isNotEmpty) ...[
-            const SizedBox(height: 26),
-            _Heading(status.active
-                ? 'تمدید اشتراک'
-                : 'یک دوره را انتخاب کنید'),
-            const SizedBox(height: 12),
-            for (final plan in status.plans) ...[
-              _PlanTile(
-                plan: plan,
-                selected: plan.id == _selectedId,
-                onTap: () => setState(() => _selectedId = plan.id),
-              ),
-              const SizedBox(height: 10),
-            ],
-          ] else if (!status.enabled || status.plans.isEmpty) ...[
-            const SizedBox(height: 20),
-            const _Note(
-                'فروش اشتراک ویژه فعلاً بسته است. به‌زودی دوباره باز می‌شود.'),
-          ],
           const SizedBox(height: 8),
           const _TrustLine(
             icon: SolarIconsOutline.lockKeyhole,
@@ -439,6 +477,7 @@ class _PremiumPlansScreenState extends State<PremiumPlansScreen> {
             a: 'روزهای باقی‌مانده از بین نمی‌رود و به دورهٔ جدید اضافه می‌شود.',
           ),
         ],
+      ),
       ),
     );
   }
@@ -885,10 +924,9 @@ class _PlanTile extends StatelessWidget {
     final badge = plan.badge;
     return GestureDetector(
       onTap: onTap,
-      child: Stack(clipBehavior: Clip.none, children: [
-        AnimatedContainer(
+      child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: selected ? const Color(0xFFFFF6F3) : Colors.white,
             borderRadius: BorderRadius.circular(18),
@@ -903,60 +941,59 @@ class _PlanTile extends StatelessWidget {
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ReText(durationAdjective(plan.durationMonths),
-                        fontSize: 15,
-                        fontWeight: FontWeight.w900,
-                        color: _ink,
-                        textAlign: TextAlign.right),
-                    if (plan.durationMonths > 1 || plan.discounted) ...[
+                    // A quiet line above the name, never a pill over the edge.
+                    if (badge != null) ...[
+                      Row(mainAxisSize: MainAxisSize.min, children: [
+                        const Icon(Icons.star_rounded, size: 14, color: AppColors.primary),
+                        const SizedBox(width: 3),
+                        ReText(badge,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w900,
+                            color: AppColors.primary),
+                      ]),
+                      const SizedBox(height: 3),
+                    ],
+                    Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          ReText(durationAdjective(plan.durationMonths),
+                              fontSize: 15,
+                              fontWeight: FontWeight.w900,
+                              color: _ink),
+                          if (plan.discounted)
+                            _DiscountChip(plan.discountPercent),
+                        ]),
+                    if (plan.durationMonths > 1) ...[
                       const SizedBox(height: 4),
                       Wrap(
                           spacing: 6,
-                          runSpacing: 4,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            if (plan.durationMonths > 1)
-                              ReText(
-                                  'ماهی ${formatToman(plan.monthlyPrice)} تومان',
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: _muted),
                             if (plan.discounted)
-                              _DiscountChip(plan.discountPercent),
+                              ReText(formatToman(plan.basePrice),
+                                  fontSize: 11.5,
+                                  color: const Color(0xFFA0A3B0),
+                                  decoration: TextDecoration.lineThrough),
+                            ReText('${formatToman(plan.price)} تومان یکجا',
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: _muted),
                           ]),
                     ],
                   ]),
             ),
             const SizedBox(width: 8),
+            // The monthly price is the number to compare; the total is above.
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              if (plan.discounted)
-                ReText(formatToman(plan.basePrice),
-                    fontSize: 11.5,
-                    color: const Color(0xFFA0A3B0),
-                    decoration: TextDecoration.lineThrough),
-              ReText(formatToman(plan.price),
-                  fontSize: 16, fontWeight: FontWeight.w900, color: _ink),
-              const ReText('تومان', fontSize: 11, color: _muted),
+              ReText(formatToman(plan.perMonth),
+                  fontSize: 19, fontWeight: FontWeight.w900, color: _ink),
+              const ReText('تومان در ماه',
+                  fontSize: 11, fontWeight: FontWeight.w700, color: _muted),
             ]),
           ]),
         ),
-        if (badge != null)
-          PositionedDirectional(
-            top: -10,
-            start: 16,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-              decoration: BoxDecoration(
-                color: selected ? AppColors.primary : _gold,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: ReText(badge,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w900,
-                  color: selected ? Colors.white : _goldInk),
-            ),
-          ),
-      ]),
     );
   }
 }
@@ -1189,13 +1226,60 @@ class _ErrorView extends StatelessWidget {
 
 /// Sticky bar: pick a length and pay without scrolling to the plans.
 class _QuickBuyBar extends StatelessWidget {
+  Widget _payButton(String label) => SizedBox(
+        height: 52,
+        child: ElevatedButton(
+          onPressed: buying || selected == null ? null : onBuy,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            disabledBackgroundColor: AppColors.primary.withAlpha(150),
+            elevation: 0,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          ),
+          child: buying
+              ? const ReDotsLoader(dotRadius: 4)
+              : ReText(label, fontSize: 15, fontWeight: FontWeight.w900, color: Colors.white),
+        ),
+      );
+
+  /// The code link, the applied code with «حذف», or «checking».
+  Widget _codeLine() {
+    final discount = this.discount;
+    if (discount != null) {
+      return Row(mainAxisSize: MainAxisSize.min, children: [
+        Flexible(
+          child: ReText('${formatToman(discount.discountAmount)} تومان تخفیف با کد \u2066${discount.code}\u2069',
+              key: const ValueKey('premium-code-applied'),
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              color: const Color(0xFF0F8A4B)),
+        ),
+        const SizedBox(width: 8),
+        GestureDetector(
+          onTap: onClearCode,
+          child: const ReText('حذف', fontSize: 11.5, fontWeight: FontWeight.w800, color: _muted),
+        ),
+      ]);
+    }
+    if (checkingCode) {
+      return const ReText('در حال بررسی کد تخفیف…', fontSize: 11.5, color: _muted);
+    }
+    if (onCode == null) return const SizedBox.shrink();
+    return GestureDetector(
+      key: const ValueKey('premium-code-open'),
+      onTap: onCode,
+      child: const ReText('کد تخفیف دارید؟', fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.primary),
+    );
+  }
+
   const _QuickBuyBar({
-    required this.plans,
-    required this.selectedId,
+    required this.selected,
+    required this.showPlan,
+    required this.onPlanTap,
     required this.active,
     required this.until,
     required this.buying,
-    required this.onSelect,
     required this.onBuy,
     this.discount,
     this.checkingCode = false,
@@ -1209,23 +1293,28 @@ class _QuickBuyBar extends StatelessWidget {
   /// Null hides «کد تخفیف دارید؟» (the preview).
   final VoidCallback? onCode;
   final VoidCallback? onClearCode;
-  final List<PremiumPlan> plans;
-  final String? selectedId;
+  final PremiumPlan? selected;
+
+  /// The plan cards are scrolled away: name the plan and its monthly price.
+  final bool showPlan;
+  final VoidCallback onPlanTap;
   final bool active;
   final DateTime? until;
   final bool buying;
-  final ValueChanged<String> onSelect;
   final VoidCallback onBuy;
 
   @override
   Widget build(BuildContext context) {
-    PremiumPlan? selected;
-    for (final p in plans) {
-      if (p.id == selectedId) selected = p;
-    }
+    final selected = this.selected;
     final end = selected == null
         ? null
         : premiumEndAfter(until, selected.durationMonths, DateTime.now());
+    final total = selected == null ? null : discount?.finalPrice ?? selected.price;
+    final monthly = selected == null
+        ? null
+        : discount == null
+            ? selected.perMonth
+            : (total! / selected.durationMonths.clamp(1, 1200)).round();
     return Container(
       decoration: const BoxDecoration(
         color: Colors.white,
@@ -1240,82 +1329,66 @@ class _QuickBuyBar extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Row(children: [
-              for (final (i, p) in plans.indexed) ...[
-                if (i > 0) const SizedBox(width: 8),
+            // Cards in sight: just the button. Scrolled away: the plan and its
+            // monthly price beside a short button; tapping it goes to the cards.
+            if (showPlan && selected != null)
+              Row(children: [
                 Expanded(
-                  child: _PlanChip(
-                    plan: p,
-                    selected: p.id == selectedId,
-                    onTap: () => onSelect(p.id),
+                  child: GestureDetector(
+                    key: const ValueKey('premium-bar-plan'),
+                    onTap: onPlanTap,
+                    child: Container(
+                      height: 52,
+                      padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 8, 0),
+                      decoration: BoxDecoration(
+                          color: const Color(0xFFF5F5F9), borderRadius: BorderRadius.circular(16)),
+                      child: Row(children: [
+                        Expanded(
+                          child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                ReText('${durationAdjective(selected.durationMonths)}، ${formatToman(total!)} تومان',
+                                    fontSize: 11, fontWeight: FontWeight.w700, color: _muted),
+                                ReText('ماهی ${formatToman(monthly!)} تومان',
+                                    fontSize: 14.5, fontWeight: FontWeight.w900, color: _ink),
+                              ]),
+                        ),
+                        Container(
+                          width: 28,
+                          height: 28,
+                          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                          child: const Icon(Icons.keyboard_arrow_up_rounded, size: 20, color: _muted),
+                        ),
+                      ]),
+                    ),
                   ),
                 ),
-              ],
-            ]),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: ElevatedButton(
-                onPressed: buying || selected == null ? null : onBuy,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  disabledBackgroundColor: AppColors.primary.withAlpha(150),
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16)),
-                ),
-                child: buying
-                    ? const ReDotsLoader(dotRadius: 4)
-                    : ReText(
-                        selected == null
-                            ? 'یک دوره را انتخاب کنید'
-                            : '${active ? 'تمدید' : 'پرداخت و فعال‌سازی'}، ${formatToman(discount?.finalPrice ?? selected.price)} تومان',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w900,
-                        color: Colors.white),
+                const SizedBox(width: 10),
+                SizedBox(width: 132, child: _payButton(active ? 'تمدید' : 'پرداخت')),
+              ])
+            else
+              SizedBox(
+                width: double.infinity,
+                child: _payButton(selected == null
+                    ? 'یک دوره را انتخاب کنید'
+                    : '${active ? 'تمدید' : 'پرداخت و فعال‌سازی'}، ${formatToman(total!)} تومان'),
               ),
-            ),
-            if (end != null) ...[
-              const SizedBox(height: 6),
-              ReText(
-                  'اشتراک شما تا ${jalaliDate(end)} فعال می‌ماند.',
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  color: _muted,
-                  textAlign: TextAlign.center),
-            ],
-            if (discount != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  ReText('${formatToman(discount!.discountAmount)} تومان تخفیف با کد \u2066${discount!.code}\u2069',
-                      key: const ValueKey('premium-code-applied'),
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
-                      color: const Color(0xFF0F8A4B)),
+            const SizedBox(height: 8),
+            // One small row: the discount code, and until when premium lasts.
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Row(children: [
+                Expanded(
+                  child: Align(alignment: AlignmentDirectional.centerStart, child: _codeLine()),
+                ),
+                if (end != null) ...[
                   const SizedBox(width: 8),
-                  GestureDetector(
-                    onTap: onClearCode,
-                    child: const ReText('حذف', fontSize: 11.5, fontWeight: FontWeight.w800, color: _muted),
-                  ),
-                ]),
-              )
-            else if (checkingCode)
-              const Padding(
-                padding: EdgeInsets.only(top: 6),
-                child: ReText('در حال بررسی کد تخفیف…', fontSize: 11.5, color: _muted, textAlign: TextAlign.center),
-              )
-            else if (onCode != null)
-              GestureDetector(
-                key: const ValueKey('premium-code-open'),
-                onTap: onCode,
-                child: const Padding(
-                  padding: EdgeInsets.only(top: 6),
-                  child: ReText('کد تخفیف دارید؟',
-                      fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.primary, textAlign: TextAlign.center),
-                ),
-              ),
+                  ReText('فعال تا ${jalaliDate(end)}',
+                      fontSize: 11.5, fontWeight: FontWeight.w600, color: _muted),
+                ],
+              ]),
+            ),
           ]),
         ),
       ),
@@ -1406,45 +1479,6 @@ class _CodeSheetState extends State<_CodeSheet> {
               ),
             ]),
           ),
-        ),
-      );
-}
-
-class _PlanChip extends StatelessWidget {
-  const _PlanChip(
-      {required this.plan, required this.selected, required this.onTap});
-  final PremiumPlan plan;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(vertical: 7),
-          decoration: BoxDecoration(
-            color: selected ? const Color(0xFFFFF1EC) : const Color(0xFFF5F5F9),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-                color: selected ? AppColors.primary : Colors.transparent,
-                width: 1.5),
-          ),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            ReText(durationLabel(plan.durationMonths),
-                fontSize: 13,
-                fontWeight: FontWeight.w900,
-                color: selected ? AppColors.primary : _ink,
-                textAlign: TextAlign.center),
-            ReText(
-                plan.discounted
-                    ? convertToPersianNumbers('${plan.discountPercent}٪ تخفیف')
-                    : '${formatToman(plan.price)} تومان',
-                fontSize: 10.5,
-                fontWeight: FontWeight.w700,
-                color: plan.discounted ? const Color(0xFF12924F) : _muted,
-                textAlign: TextAlign.center),
-          ]),
         ),
       );
 }
