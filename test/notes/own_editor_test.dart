@@ -7,6 +7,7 @@ import 'package:simo_learn/features/notes/notes_repository.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/features/notes/own_card_formats.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
+import 'package:simo_learn/presentation/screens/notes/own/box_draw_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_block_view.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_note_screen.dart';
 import 'package:simo_learn/presentation/widgets/re_button.dart';
@@ -56,11 +57,11 @@ OwnNote _note() {
   ]);
 }
 
-/// Taps (or long-presses) the [label] control right above [anchor] (each
-/// block has its card button above it, on the left).
+/// Taps (or long-presses) the [label] control of [anchor]'s block (each
+/// block has its card button beside its top, on the left).
 Future<void> tapAbove(WidgetTester tester, Finder anchor, Pattern label, {bool long = false}) async {
   final y = tester.getTopLeft(anchor.first).dy;
-  final spots = find.bySemanticsLabel(label).evaluate().map((e) => tester.getCenter(find.byWidget(e.widget))).where((c) => c.dy < y).toList()
+  final spots = find.bySemanticsLabel(label).evaluate().map((e) => tester.getCenter(find.byWidget(e.widget))).where((c) => c.dy < y + 30).toList()
     ..sort((a, b) => b.dy.compareTo(a.dy));
   long ? await tester.longPressAt(spots.first) : await tester.tapAt(spots.first);
   await tester.pumpAndSettle();
@@ -95,10 +96,11 @@ void main() {
     await openCardSheet(tester, 'کلروپلاست');
     await tester.tap(find.text('جای خالی'));
     await tester.pumpAndSettle();
-    // Same shape as every card: the input, the preview, «بساز».
-    expect(find.text('روی کلمه‌هایی که باید پوشیده شن بزن'), findsOneWidget);
-    expect(find.text('پیش‌نمایش کارت'), findsOneWidget);
-    final make = find.widgetWithText(ReButton, 'بساز');
+    // Same shape as «کارت تازه»: the words, the preview, «بذارش تو جعبه».
+    expect(find.text('روی کلمه‌ای که باید جای خالی بشه بزن'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^برگردوندن کارت')), findsOneWidget);
+    expect(find.text('یه کلمه انتخاب کن'), findsOneWidget);
+    final make = find.widgetWithText(ReButton, 'بذارش تو جعبه');
     expect(tester.widget<ReButton>(make).onPressed, isNull, reason: 'nothing chosen yet');
     final sheet = find.byType(BottomSheet);
     await tester.tap(find.descendant(of: sheet, matching: find.text('کلروپلاست')).first);
@@ -524,17 +526,25 @@ void main() {
     // The definition's card is on: off takes it out, «برگردون» brings it back.
     final def = note.blocks[1];
     final made = def.cards.single.id;
-    await tapAbove(tester, find.textContaining('گلیکولیز', findRichText: true), 'کارت، روشن');
+    await tapAbove(tester, find.textContaining('گلیکولیز', findRichText: true), RegExp('^کارت، روشن'));
     expect(def.cards, isEmpty);
     await tester.tap(find.text('برگردون'));
     await tester.pumpAndSettle();
     expect(def.cards.single.id, made, reason: 'the same card, with its history');
-    // Off and on again: the usual card straight away, no sheet.
-    await tapAbove(tester, find.textContaining('گلیکولیز', findRichText: true), 'کارت، روشن');
+    // Off and on again: the usual card straight away, no sheet, and a bar
+    // under the block offers another kind.
+    await tapAbove(tester, find.textContaining('گلیکولیز', findRichText: true), RegExp('^کارت، روشن'));
     await tester.pump(const Duration(seconds: 5));
     await tapAbove(tester, find.textContaining('گلیکولیز', findRichText: true), 'کارت، خاموش');
     expect(find.byType(BottomSheet), findsNothing);
     expect(def.cards, hasLength(1));
+    expect(find.text('رفت تو جعبه'), findsOneWidget);
+    await tester.tap(find.text('نوعش رو عوض کن'));
+    await tester.pumpAndSettle();
+    expect(find.text('از این تعریف کارت بساز'), findsOneWidget);
+    Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('رفت تو جعبه'), findsNothing, reason: 'the bar goes once the sheet opens');
     await tester.pump(const Duration(seconds: 6));
   });
 
@@ -542,14 +552,14 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     addTearDown(() => SharedPreferences.setMockInitialValues({}));
     await show(tester, _note(), editing: false);
-    expect(find.text('این دکمه کارتش می‌کنه'), findsOneWidget);
+    expect(find.text('دکمه‌ی جعبه‌ی کنار بلاک کارتش می‌کنه'), findsOneWidget);
     await tester.tap(find.text('فهمیدم'));
     await tester.pumpAndSettle();
-    expect(find.text('این دکمه کارتش می‌کنه'), findsNothing);
+    expect(find.text('دکمه‌ی جعبه‌ی کنار بلاک کارتش می‌کنه'), findsNothing);
     // Next time the note opens: no hint.
     await tester.pumpWidget(const SizedBox());
     await show(tester, _note(), editing: false);
-    expect(find.text('این دکمه کارتش می‌کنه'), findsNothing);
+    expect(find.text('دکمه‌ی جعبه‌ی کنار بلاک کارتش می‌کنه'), findsNothing);
   });
 
   testWidgets('writing: «کارت‌هاش» in the handle menu opens the flashcards', (tester) async {
@@ -613,14 +623,102 @@ void main() {
     expect(own.saves.last, contains('==متن=='));
   });
 
-  testWidgets('a card in the flashcards tab opens its block while reading, not writing', (tester) async {
+  testWidgets('a card in the flashcards tab flips to its answer; «برو سر بلاکش» is in «⋯»', (tester) async {
     await show(tester, _note(), editing: false);
     await tester.tap(find.text('فلش‌کارت‌ها'));
     await tester.pumpAndSettle();
+    expect(find.text('شکستن گلوکز تو سیتوپلاسم'), findsNothing, reason: 'the answer is on the back');
     await tester.tap(find.text('گلیکولیز یعنی چی؟'));
+    await tester.pumpAndSettle();
+    expect(find.text('شکستن گلوکز تو سیتوپلاسم'), findsOneWidget);
+    expect(find.text('جواب'), findsOneWidget);
+    expect(find.bySemanticsLabel('بیشتر'), findsWidgets, reason: 'still on the flashcards tab');
+    await tester.tap(find.text('شکستن گلوکز تو سیتوپلاسم'));
+    await tester.pumpAndSettle();
+    expect(find.text('گلیکولیز یعنی چی؟'), findsOneWidget);
+    // The block is one step away, in «⋯»; the note stays in reading.
+    await tester.tap(find.bySemanticsLabel('بیشتر').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('برو سر بلاکش'));
     await tester.pumpAndSettle();
     expect(find.text('ویرایش'), findsOneWidget);
     expect(find.text('تموم شد'), findsNothing);
     await tester.pump(const Duration(seconds: 2));
   });
+
+  testWidgets('the card sheet: «همه در یک کارت» makes one card with every blank', (tester) async {
+    final note = _note();
+    final tip = OwnBlock(type: OwnBlockType.tip, text: 'کربس دو دور می‌چرخه چون دو استیل ساخته میشه');
+    note.blocks.add(tip);
+    await show(tester, note, editing: false);
+    await tester.scrollUntilVisible(find.text('کربس دو دور می‌چرخه چون دو استیل ساخته میشه', findRichText: true), 200,
+        scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    await tapAbove(tester, find.text('کربس دو دور می‌چرخه چون دو استیل ساخته میشه', findRichText: true), 'کارت، خاموش');
+    final sheet = find.byType(BottomSheet);
+    expect(find.text('همه در یک کارت'), findsNothing, reason: 'only from two blanks on');
+    await tester.tap(find.descendant(of: sheet, matching: find.text('کربس')));
+    await tester.tap(find.descendant(of: sheet, matching: find.text('استیل')));
+    await tester.pumpAndSettle();
+    expect(find.text('۲ کارت بذار تو جعبه'), findsOneWidget);
+    expect(find.text('کارت ۱ از ۲'), findsOneWidget);
+    await tester.tap(find.text('همه در یک کارت'));
+    await tester.pumpAndSettle();
+    expect(find.text('کارت ۱ از ۲'), findsNothing);
+    await tester.tap(find.text('بذارش تو جعبه'));
+    await tester.pumpAndSettle();
+    expect(tip.cards, hasLength(1));
+    expect(tip.cards.single.cloze.where((p) => p.blank).map((p) => p.text), ['کربس', 'استیل']);
+    // A block with several cards: a tap on its green button opens the sheet
+    // (every card listed), never takes them all out at once.
+    tip.cards = makeCards(tip, formatsFor(tip.type).first, picks: ['کربس', 'استیل']);
+    await tester.pumpWidget(const SizedBox());
+    await show(tester, note, editing: false);
+    await tester.scrollUntilVisible(find.text('کربس دو دور می‌چرخه چون دو استیل ساخته میشه', findRichText: true), 200,
+        scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    await tapAbove(tester, find.text('کربس دو دور می‌چرخه چون دو استیل ساخته میشه', findRichText: true), RegExp('^کارت، روشن، ۲'));
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.text('تو جعبه: ۲ کارت'), findsOneWidget);
+    expect(tip.cards, hasLength(2));
+  });
+
+  testWidgets('reading: selected words → «جای خالیش کن» opens the sheet with them chosen', (tester) async {
+    final note = _note();
+    final tip = OwnBlock(type: OwnBlockType.tip, text: 'کربس دو دور می‌چرخه');
+    note.blocks.add(tip);
+    await show(tester, note, editing: false);
+    await tester.scrollUntilVisible(find.text('کربس دو دور می‌چرخه', findRichText: true), 200, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    final text = find.text('کربس دو دور می‌چرخه', findRichText: true);
+    // A long press selects the word under the finger (the right end is «کربس»).
+    await tester.longPressAt(tester.getTopRight(text) + const Offset(-14, 12));
+    await tester.pumpAndSettle();
+    expect(find.text('جای خالیش کن'), findsOneWidget);
+    await tester.tap(find.text('جای خالیش کن'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    final make = find.widgetWithText(ReButton, 'بذارش تو جعبه');
+    expect(tester.widget<ReButton>(make).onPressed, isNotNull, reason: 'the selected word is already chosen');
+    await tester.tap(make);
+    await tester.pumpAndSettle();
+    expect(tip.cards.single.answer, 'کربس');
+  });
+
+  testWidgets('a picture in a note reopened later (no upload address) still goes into the box', (tester) async {
+    final note = _note();
+    // As it comes back from the server: only the picture's key.
+    final pic = OwnBlock(type: OwnBlockType.figure, image: 'own/pic-1.jpg');
+    note.blocks.insert(0, pic);
+    await show(tester, note, editing: false);
+    await tester.tap(find.bySemanticsLabel('کارت، خاموش').first);
+    await tester.pumpAndSettle();
+    expect(find.text('از این عکس کارت بساز'), findsOneWidget);
+    await tester.tap(find.text('برچسب بچسبون').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(BoxDrawScreen), findsOneWidget, reason: 'the picture opens to put برچسب on it');
+    expect(tester.widget<BoxDrawScreen>(find.byType(BoxDrawScreen)).imageUrl, pic.pictureUrl);
+  });
 }
+

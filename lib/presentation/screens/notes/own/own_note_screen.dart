@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simo_learn/features/notes/card_limits.dart';
 import 'package:simo_learn/features/notes/notes_cache.dart';
+import 'package:simo_learn/features/notes/notes_models.dart' show ReviewKind;
 import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/features/notes/own_card_formats.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
@@ -102,6 +103,14 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
   String? _flash;
   Timer? _flashTimer;
   String? _hintFor;
+
+  /// The block whose card button was just turned on: a small bar under it
+  /// says so and offers another kind of card, for a few seconds.
+  String? _madeFor;
+  Timer? _madeTimer;
+
+  /// Text selected while reading a block (for «جای خالیش کن»).
+  String _selection = '';
   static const _hintKey = 'own_card_toggle_hint_seen';
 
   /// The empty text block showing the «/» menu, and what was typed after «/».
@@ -345,6 +354,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     }
     _autofocusTimer?.cancel();
     _flashTimer?.cancel();
+    _madeTimer?.cancel();
     NotesStore.instance.openOwnNotes.remove(widget.noteId);
     NotesStore.instance.removeListener(_storeChanged);
     _title.dispose();
@@ -797,7 +807,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
 
   // ---------------------------------------------------------------- cards
 
-  Future<void> _makeCards(OwnBlock b) async {
+  Future<void> _makeCards(OwnBlock b, {Set<int>? words}) async {
     if (b.type == OwnBlockType.h2) return;
     if (b.isEmpty) {
       showReToast(context, 'اول یه چیزی توش بنویس.', ReToastType.info);
@@ -805,7 +815,8 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     }
     FocusScope.of(context).unfocus();
     final removed = <String>{};
-    final choice = await showCardFormatSheet(context, b, heading: _heading(b), removed: removed);
+    _hideMade();
+    final choice = await showCardFormatSheet(context, b, heading: _heading(b), removed: removed, words: words, limits: _limitsNow());
     if (!mounted) return;
     if (removed.isNotEmpty) {
       setState(() => b.cards.removeWhere((c) => removed.contains(c.id)));
@@ -819,9 +830,9 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     switch (f.input) {
       // Every kind is filled in on the sheet; here it only becomes cards.
       case FormatInput.pick:
-        _setCards(b, f, makeCards(b, f, picks: choice.picks));
+        _setCards(b, f, makeCards(b, f, picks: choice.picks, together: choice.together));
       case FormatInput.boxes:
-        _setCards(b, f, makeCards(b, f, boxes: choice.boxes));
+        _setCards(b, f, makeCards(b, f, boxes: choice.boxes, together: choice.together));
       case FormatInput.question:
         _setCards(b, f, [...b.cards.where((c) => c.format == f.key), ...makeCards(b, f, question: choice.question)], replace: false);
       case FormatInput.none:
@@ -829,15 +840,40 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     }
   }
 
-  void _setCards(OwnBlock b, CardFormat f, List<OwnCard> cards, {bool replace = true}) {
-    if (!_roomFor(cards)) return;
+  bool _setCards(OwnBlock b, CardFormat f, List<OwnCard> cards, {bool replace = true, bool quiet = false}) {
+    if (!_roomFor(cards)) return false;
     setState(() {
       b.cards = [...b.cards.where((c) => c.format != f.key), ...cards];
       if (!replace) b.cards = {for (final c in b.cards) c.id: c}.values.toList();
     });
     HapticFeedback.mediumImpact();
     _changed();
-    showReToast(context, cards.length > 1 ? '${faNum(cards.length)} کارت رفت تو جعبه.' : 'کارتش رفت تو جعبه.', ReToastType.success);
+    if (!quiet) showReToast(context, cards.length > 1 ? '${faNum(cards.length)} کارت رفت تو جعبه.' : 'کارتش رفت تو جعبه.', ReToastType.success);
+    return true;
+  }
+
+  /// The bar under a block whose card was just made with one tap.
+  void _showMade(OwnBlock b) {
+    _madeTimer?.cancel();
+    setState(() => _madeFor = b.id);
+    _madeTimer = Timer(const Duration(seconds: 6), _hideMade);
+  }
+
+  void _hideMade() {
+    _madeTimer?.cancel();
+    if (_madeFor != null && mounted) setState(() => _madeFor = null);
+  }
+
+  /// «جای خالیش کن» on text selected while reading [b]: the card sheet opens
+  /// on «جای خالی» with those words chosen.
+  void _blankFromSelection(OwnBlock b) {
+    final words = selectedWords(pickText(b), _selection);
+    if (words.isEmpty) {
+      showReToast(context, 'این قسمت تو متن بلاک نیست؛ از خود متن انتخاب کن.', ReToastType.info);
+      return;
+    }
+    _hintSeen();
+    _makeCards(b, words: words);
   }
 
   /// A field of [b] lost focus: its cards follow the new text, and a block
@@ -859,7 +895,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
   }
 
   /// Can this block become a card at all?
-  bool _cardable(OwnBlock b) => b.type != OwnBlockType.h2 && formatsFor(b.type).isNotEmpty;
+  bool _cardable(OwnBlock b) => b.type != OwnBlockType.h2 && usableFormats(b, heading: _heading(b)).isNotEmpty;
 
   /// «کارتش کن» under a block: its usual card straight away when that needs
   /// nothing more, otherwise the card sheet to choose how.
@@ -868,11 +904,13 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
       showReToast(context, 'اول یه چیزی توش بنویس.', ReToastType.info);
       return;
     }
-    final f = formatsFor(b.type).first;
+    final usable = usableFormats(b, heading: _heading(b));
+    if (usable.isEmpty) return;
+    final f = usable.first;
     final made = f.input == FormatInput.none ? makeCards(b, f, heading: _heading(b)) : const <OwnCard>[];
     if (made.isNotEmpty) {
       FocusScope.of(context).unfocus();
-      _setCards(b, f, made);
+      if (_setCards(b, f, made, quiet: true)) _showMade(b);
     } else {
       await _makeCards(b);
     }
@@ -886,6 +924,13 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
       await _quickCard(b);
       return;
     }
+    // Several cards (and their review history) never go with one tap: the
+    // sheet lists them, each with its own «از جعبه درش بیار».
+    if (b.cards.length > 1) {
+      await _makeCards(b);
+      return;
+    }
+    _hideMade();
     final gone = [...b.cards];
     setState(() => b.cards = []);
     _changed();
@@ -1528,41 +1573,66 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
         _changed();
       },
     );
+    final reading = !_editing && _quiz == null;
+    final pill = reading && _cardable(b) && !b.isEmpty;
+    // Reading: text of a block that can hide words is selectable, with
+    // «جای خالیش کن» in the menu over it.
+    final Widget body = reading && usableFormats(b).any((f) => f.input == FormatInput.pick)
+        ? SelectionArea(
+            onSelectionChanged: (c) => _selection = c?.plainText ?? '',
+            contextMenuBuilder: (context, st) => kitSelectionMenu(context, st.contextMenuAnchors, [
+              KitMenuButton.text('جای خالیش کن', color: AppColors.primary, onTap: () {
+                st.hideToolbar();
+                _blankFromSelection(b);
+              }),
+              for (final i in st.contextMenuButtonItems)
+                if (i.type == ContextMenuButtonType.copy) KitMenuButton.text('کپی', onTap: i.onPressed),
+            ]),
+            child: view,
+          )
+        : view;
+    final row = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Expanded(
+        child: GestureDetector(
+          onTap: _editing ? () => setState(() => _selected = b.id) : null,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: const EdgeInsets.all(5),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: selected || _flash == b.id ? AppColors.primary : Colors.transparent, width: 2),
+            ),
+            child: body,
+          ),
+        ),
+      ),
+      // A column on the left of every block, the same width in both modes
+      // so the text never moves: writing, the handle of the block being
+      // worked on (tap = menu, hold and drag = move); reading, the Leitner
+      // button, level with the block's top, beside it and never over its text.
+      SizedBox(
+        width: 38,
+        child: working
+            ? (selected ? _BlockGrip(index: index, onTap: () => _blockMenu(b)) : null)
+            : pill
+                ? Align(
+                    alignment: Alignment.topCenter,
+                    child: _CardToggle(count: b.cards.length, onTap: () => _toggleCards(b), onLongPress: () => _makeCards(b)),
+                  )
+                : null,
+      ),
+    ]);
     Widget tile = Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        // Reading: the card button sits above the block, on the left, never
-        // over its text. Cards are only made while reading.
-        if (!_editing && _quiz == null && _cardable(b) && !b.isEmpty) ...[
-          Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: _CardToggle(count: b.cards.length, onTap: () => _toggleCards(b), onLongPress: () => _makeCards(b)),
+        // Cards are only made while reading, with the button beside the block.
+        row,
+        if (pill && _hintFor == b.id) _ToggleHint(onOk: _hintSeen),
+        if (pill && _madeFor == b.id && b.cards.isNotEmpty)
+          _MadeBar(
+            format: formatByKey(b.type, b.cards.first.format)?.label ?? '',
+            onChange: usableFormats(b, heading: _heading(b)).length > 1 ? () => _makeCards(b) : null,
           ),
-          if (_hintFor == b.id) _ToggleHint(onOk: _hintSeen),
-        ],
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(
-            child: GestureDetector(
-              onTap: _editing ? () => setState(() => _selected = b.id) : null,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                padding: const EdgeInsets.all(5),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: selected || _flash == b.id ? AppColors.primary : Colors.transparent, width: 2),
-                ),
-                child: view,
-              ),
-            ),
-          ),
-          // Writing: a gutter on the left; the block being worked on has its
-          // handle there, away from the text: tap = menu, hold and drag = move.
-          if (working)
-            SizedBox(
-              width: 34,
-              child: selected ? _BlockGrip(index: index, onTap: () => _blockMenu(b)) : null,
-            ),
-        ]),
         // Writing shows no card labels: the count is in the handle's menu.
         if (_slashFor == b.id && working)
           _SlashMenu(
@@ -1705,7 +1775,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
         child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           NText('هنوز کارتی نساختی', size: 15, weight: 900),
           SizedBox(height: 4),
-          NText('تو جزوه، دکمه‌ی «کارت» زیر هر بلاک رو روشن کن؛ کارتش خودش میاد این‌جا و تو جعبه لایتنر.',
+          NText('تو جزوه، دکمه‌ی جعبه کنار هر بلاک رو بزن؛ کارتش خودش میاد این‌جا و تو جعبه لایتنر.',
               size: 13, weight: 600, color: AppColors.gray, height: 1.8),
         ]),
       ));
@@ -1760,7 +1830,6 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
           block: b,
           card: c,
           due: states != null && due(c),
-          onOpen: () => _openBlock(b),
           onMore: () => _cardMenu(b, c),
         ));
       }
@@ -1799,9 +1868,9 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
   }
 }
 
-/// Under a block, while reading: a small round button, filled when the block
-/// is in the flashcards (and the Leitner box), white when it isn't. A long
-/// press picks another kind of card.
+/// Beside a block (left of its top), while reading: the Leitner box button, white
+/// when the block has no cards, green when it is in the flashcards (and the
+/// box). A long press picks another kind of card.
 class _CardToggle extends StatelessWidget {
   const _CardToggle({required this.count, required this.onTap, required this.onLongPress});
 
@@ -1812,12 +1881,11 @@ class _CardToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final on = count > 0;
-    const duration = Duration(milliseconds: 180);
     return Semantics(
       button: true,
       container: true,
       toggled: on,
-      label: on ? 'کارت، روشن' : 'کارت، خاموش',
+      label: on ? 'کارت، روشن، ${faNum(count)} کارت' : 'کارت، خاموش',
       excludeSemantics: true,
       child: GestureDetector(
         onTap: () {
@@ -1826,27 +1894,69 @@ class _CardToggle extends StatelessWidget {
         },
         onLongPress: onLongPress,
         behavior: HitTestBehavior.opaque,
-        // A 44 point target around a small round button: filled or white.
+        // A 44 point target around a 32 point round button: the box icon
+        // alone, white when off, green when the block is in the box.
         child: SizedBox(
-          width: 44,
-          height: 38,
+          width: 38,
+          height: 44,
           child: Center(
             child: AnimatedContainer(
-              duration: duration,
+              duration: const Duration(milliseconds: 180),
               width: 32,
               height: 32,
               decoration: BoxDecoration(
                 color: on ? kRightInk : Colors.white,
                 shape: BoxShape.circle,
-                border: Border.all(color: on ? kRightInk : const Color(0xFFDADAE2), width: 1.5),
+                boxShadow: const [BoxShadow(color: Color(0x1A23232B), blurRadius: 10, offset: Offset(0, 3))],
               ),
-              child: Center(child: BoxIcon(size: 15, color: on ? Colors.white : const Color(0xFFA9A9B2))),
+              child: Center(child: BoxIcon(size: 15, color: on ? Colors.white : const Color(0xFF8B8B95))),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+class _MadeBar extends StatelessWidget {
+  const _MadeBar({required this.format, required this.onChange});
+
+  final String format;
+  final VoidCallback? onChange;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Container(
+          height: 44,
+          padding: const EdgeInsetsDirectional.fromSTEB(14, 0, 6, 0),
+          decoration: BoxDecoration(
+            color: AppColors.black1,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: const [BoxShadow(color: Color(0x3323232B), blurRadius: 18, offset: Offset(0, 6))],
+          ),
+          child: Row(children: [
+            const Icon(Icons.check_circle_rounded, size: 18, color: Color(0xFF7FD9A2)),
+            const SizedBox(width: 7),
+            const NText('رفت تو جعبه', size: 13, weight: 900, color: Colors.white, maxLines: 1),
+            if (format.isNotEmpty) ...[
+              Container(
+                width: 4,
+                height: 4,
+                margin: const EdgeInsets.symmetric(horizontal: 7),
+                decoration: const BoxDecoration(color: Color(0xFF8B8B95), shape: BoxShape.circle),
+              ),
+              Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: FormatName(format, size: 12.5, weight: 700, color: const Color(0xFFB9B9C2)))),
+            ] else
+              const Spacer(),
+            if (onChange != null)
+              TextButton(
+                onPressed: onChange,
+                child: const NText('نوعش رو عوض کن', size: 12.5, weight: 900, color: Color(0xFFFFB599), maxLines: 1),
+              ),
+          ]),
+        ),
+      );
 }
 
 /// Shown once, under the first toggle: what the toggle does.
@@ -1862,7 +1972,7 @@ class _ToggleHint extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
         // A small arrow up to the toggle (at the end side, on the left).
         Padding(
-          padding: const EdgeInsets.only(left: 14),
+          padding: const EdgeInsets.only(left: 11),
           child: CustomPaint(size: const Size(16, 8), painter: _ArrowUp()),
         ),
         Container(
@@ -1875,8 +1985,8 @@ class _ToggleHint extends StatelessWidget {
           child: Row(children: [
             const Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                NText('این دکمه کارتش می‌کنه', size: 13.5, weight: 900, color: Colors.white),
-                NText('روشنش کنی این بلاک میره تو فلش‌کارت‌ها و جعبه لایتنر.', size: 11.5, weight: 600, color: Color(0xFFB9B9C2), height: 1.7),
+                NText('دکمه‌ی جعبه‌ی کنار بلاک کارتش می‌کنه', size: 13.5, weight: 900, color: Colors.white),
+                NText('بزنیش این بلاک میره تو فلش‌کارت‌ها و جعبه لایتنر. برای جای خالی، کلمه رو انتخاب کن و «جای خالیش کن» رو بزن.', size: 11.5, weight: 600, color: Color(0xFFB9B9C2), height: 1.7),
               ]),
             ),
             TextButton(onPressed: onOk, child: const NText('فهمیدم', size: 13, weight: 900, color: Color(0xFFFFB599))),
@@ -1983,18 +2093,33 @@ class _SlashMenu extends StatelessWidget {
   }
 }
 
-/// One card in the flashcards tab: its kind, the question and the answer.
-class _CardTile extends StatelessWidget {
-  const _CardTile({required this.block, required this.card, required this.due, required this.onOpen, required this.onMore});
+
+class _CardTile extends StatefulWidget {
+  const _CardTile({required this.block, required this.card, required this.due, required this.onMore});
 
   final OwnBlock block;
   final OwnCard card;
   final bool due;
-  final VoidCallback onOpen;
   final VoidCallback onMore;
 
   @override
+  State<_CardTile> createState() => _CardTileState();
+}
+
+/// A card in the flashcards tab, drawn as the card itself (as review shows
+/// it); a tap flips it to its answer. Its block in the note is in «⋯».
+class _CardTileState extends State<_CardTile> {
+  bool _flipped = false;
+
+  @override
+  void didUpdateWidget(_CardTile old) {
+    super.didUpdateWidget(old);
+    if (old.card.id != widget.card.id) _flipped = false;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final block = widget.block, card = widget.card;
     const tags = {
       OwnBlockType.def: (Kit.lilac, Kit.lilacInk),
       OwnBlockType.key: (Kit.yellow, Kit.yellowInk),
@@ -2009,27 +2134,60 @@ class _CardTile extends StatelessWidget {
           decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(100)),
           child: Center(widthFactor: 1, child: NText(text, size: 11.5, weight: 900, color: fg, maxLines: 1)),
         );
-    final answer = card.answer.replaceAll('\n', ' ').trim();
-    return GestureDetector(
-      onTap: onOpen,
-      child: Container(
-        padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 6, 14),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), boxShadow: notesSoftShadow),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
-            pill(block.type.label, fill, ink),
-            if (card.ask.isNotEmpty) ...[const SizedBox(width: 6), pill('سوال خودم', AppColors.gray1, const Color(0xFF4A4A52))],
-            if (due) ...[const SizedBox(width: 6), pill('امروز', AppColors.gray1, AppColors.black1)],
-            const Spacer(),
-            _RowIcon(label: 'بیشتر', icon: Icons.more_horiz_rounded, color: const Color(0xFF6B6B74), onTap: onMore),
+    final picture = card.kind == ReviewKind.occlusion && block.pictureUrl != null;
+    final face = Padding(
+      key: ValueKey(_flipped),
+      padding: const EdgeInsets.fromLTRB(4, 10, 10, 6),
+      child: picture
+          ? SizedBox(height: 190, child: Center(child: OwnCardFace(card: card, flipped: _flipped, pictureUrl: block.pictureUrl)))
+          : ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 64),
+              child: Center(child: OwnCardFace(card: card, flipped: _flipped, pictureUrl: block.pictureUrl, maxLines: 6)),
+            ),
+    );
+    return Semantics(
+      button: true,
+      label: _flipped ? 'برگرد به سوال' : 'برگردوندن کارت',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          setState(() => _flipped = !_flipped);
+        },
+        child: Container(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 6, 12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: _flipped ? kRightSoft : Colors.white, width: 2),
+            boxShadow: notesSoftShadow,
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              pill(block.type.label, fill, ink),
+              if (card.ask.isNotEmpty) ...[const SizedBox(width: 6), pill('سوال خودم', AppColors.gray1, const Color(0xFF4A4A52))],
+              if (widget.due) ...[const SizedBox(width: 6), pill('امروز', AppColors.gray1, AppColors.black1)],
+              const Spacer(),
+              Icon(Icons.flip_rounded, size: 15, color: _flipped ? kRightInk : AppColors.gray),
+              const SizedBox(width: 4),
+              NText(_flipped ? 'جواب' : 'بزن تا برگرده', size: 11.5, weight: 800, color: _flipped ? kRightInk : AppColors.gray, maxLines: 1),
+              _RowIcon(label: 'بیشتر', icon: Icons.more_horiz_rounded, color: const Color(0xFF6B6B74), onTap: widget.onMore),
+            ]),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 280),
+              transitionBuilder: (child, a) => AnimatedBuilder(
+                animation: a,
+                child: child,
+                builder: (context, child) => Transform(
+                  alignment: Alignment.center,
+                  transform: Matrix4.rotationX((1 - a.value) * math.pi / 2),
+                  child: child,
+                ),
+              ),
+              child: face,
+            ),
           ]),
-          const SizedBox(height: 4),
-          NText(card.question.replaceAll('\n', ' '), size: 15, weight: 900, maxLines: 3, height: 1.7),
-          if (answer.isNotEmpty) ...[
-            const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Divider(height: 1, color: Color(0xFFEDEDF2))),
-            NText(answer, size: 13.5, weight: 600, color: const Color(0xFF4A4A52), maxLines: 3, height: 1.8),
-          ],
-        ]),
+        ),
       ),
     );
   }

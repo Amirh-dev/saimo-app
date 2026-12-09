@@ -119,4 +119,64 @@ void main() {
     expect(b.cards.single.back, 'شکستن گلوکز تو سیتوپلاسم');
     expect(OwnCard.fromJson(b.cards.single.toJson()).ask, 'گلیکولیز کجا و چطوره؟');
   });
+
+  test('«همه در یک کارت»: picked words make one cloze card with every blank, which survives edits', () {
+    final b = OwnBlock(type: OwnBlockType.tip, text: 'کربس دو دور می‌چرخه چون دو استیل ساخته میشه');
+    final f = formatsFor(b.type).first;
+    final cards = makeCards(b, f, picks: ['دو دور', 'استیل'], together: true);
+    expect(cards, hasLength(1));
+    final c = cards.single;
+    expect(c.kind, ReviewKind.cloze);
+    expect(c.cloze.where((p) => p.blank).map((p) => p.text), ['دو دور', 'استیل']);
+    expect(c.question, 'کربس … می‌چرخه چون دو … ساخته میشه');
+    expect(c.param, contains(pickJoin));
+    b.cards = cards;
+    expect(cardsTogether(b, f), isTrue);
+    // The sheet shows both blanks picked again.
+    final words = wordsOf(pickText(b));
+    expect(wordsFromPicks(pickText(b), [c.param]).map((i) => words[i].word).toList()..sort(), ['استیل', 'دور', 'دو']..sort());
+    // An edit keeps the card; a blank whose word is gone drops out of it.
+    b.text = 'کربس دو دور می‌چرخه چون دو مولکول ساخته میشه';
+    b.cards = rebuildCards(b);
+    expect(b.cards.single.id, c.id);
+    expect(b.cards.single.cloze.where((p) => p.blank).map((p) => p.text), ['دو دور']);
+    // Off: one card per blank, as before.
+    expect(makeCards(b, f, picks: ['دو دور', 'مولکول']), hasLength(2));
+  });
+
+  test('«همه در یک کارت» on a picture: one card asking every برچسب', () {
+    final b = OwnBlock(type: OwnBlockType.figure, image: 'k1');
+    final f = formatsFor(b.type).first;
+    const boxes = [ReviewMask(x: 1, y: 1, w: 10, h: 10, label: 'هسته', target: false), ReviewMask(x: 50, y: 50, w: 10, h: 10, label: 'غشا', target: false)];
+    final one = makeCards(b, f, boxes: boxes, together: true);
+    expect(one, hasLength(1));
+    expect(one.single.masks.every((m) => m.target), isTrue);
+    b.cards = one;
+    expect(cardsTogether(b, f), isTrue);
+    final each = makeCards(b, f, boxes: boxes);
+    expect(each, hasLength(2));
+    expect(each.map((c) => c.masks.where((m) => m.target).length), [1, 1]);
+  });
+
+  test('selected text while reading maps to the words to hide', () {
+    const text = 'گلیکولیز از هر گلوکز دو ATP خالص می‌سازه.';
+    final words = wordsOf(text);
+    List<String> of(Set<int> s) => [for (final i in s.toList()..sort()) words[i].word];
+    expect(of(selectedWords(text, 'دو ATP')), ['دو', 'ATP']);
+    expect(of(selectedWords(text, 'سازه')), ['می‌سازه.'], reason: 'part of a word picks the word');
+    expect(of(selectedWords(text, 'گلیکولیز\nگلوکز')),['گلیکولیز', 'گلوکز'], reason: 'not found as is: word by word');
+    expect(selectedWords(text, 'میتوکندری'), isEmpty);
+    expect(selectedWords(text, '  '), isEmpty);
+  });
+
+  test('a kind the block has nothing for is not offered', () {
+    final steps = OwnBlock(type: OwnBlockType.steps, items: ['گلیکولیز', 'کربس']);
+    expect(usableFormats(steps).map((f) => f.key), ['next', 'order'], reason: 'no step has «:»');
+    steps.items = ['گلیکولیز: تو سیتوپلاسم', 'کربس'];
+    expect(usableFormats(steps).map((f) => f.key), ['next', 'order', 'each']);
+    final pic = OwnBlock(type: OwnBlockType.figure, image: 'k1');
+    expect(usableFormats(pic).map((f) => f.key), ['boxes'], reason: 'no caption yet');
+    expect(usableFormats(OwnBlock(type: OwnBlockType.figure)), isEmpty, reason: 'no picture: no card button at all');
+  });
 }
+

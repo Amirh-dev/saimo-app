@@ -66,11 +66,11 @@ class _Own implements OwnNotesRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// Taps (or long-presses) the [label] control right above [anchor] (each
-/// block has its card button above it, on the left).
+/// Taps (or long-presses) the [label] control of [anchor]'s block (each
+/// block has its card button beside its top, on the left).
 Future<void> tapAbove(WidgetTester tester, Finder anchor, Pattern label, {bool long = false}) async {
   final y = tester.getTopLeft(anchor.first).dy;
-  final spots = find.bySemanticsLabel(label).evaluate().map((e) => tester.getCenter(find.byWidget(e.widget))).where((c) => c.dy < y).toList()
+  final spots = find.bySemanticsLabel(label).evaluate().map((e) => tester.getCenter(find.byWidget(e.widget))).where((c) => c.dy < y + 30).toList()
     ..sort((a, b) => b.dy.compareTo(a.dy));
   long ? await tester.longPressAt(spots.first) : await tester.tapAt(spots.first);
   await tester.pumpAndSettle();
@@ -218,7 +218,7 @@ void main() {
     await tapAbove(tester, find.text('تعریف'), cardToggle, long: true);
     expect(find.bySemanticsLabel('واژه بعد معنی'), findsOneWidget);
     await shoot(tester, 'formats');
-    await tester.tap(find.text('بزن تا برگرده'));
+    await tester.tap(find.bySemanticsLabel(RegExp('^برگردوندن کارت')));
     await tester.pumpAndSettle();
     await shoot(tester, 'formats-flipped');
   });
@@ -310,7 +310,7 @@ void main() {
     await tester.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('«خالص»')));
     await tester.pumpAndSettle();
     await shoot(tester, 'pick');
-    await tester.tap(find.text('بساز'));
+    await tester.tap(find.text('بذارش تو جعبه'));
     await tester.pumpAndSettle();
     expect(warn.cards.where((c) => c.answer.contains('خالص')), hasLength(1));
   });
@@ -321,6 +321,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('۳ کارت امروز'), findsOneWidget);
     await shoot(tester, 'cards');
+    await tester.tap(find.text('تنفس یاخته‌ای یعنی چی؟'));
+    await tester.pumpAndSettle();
+    await shoot(tester, 'cards-flipped');
   });
 
   testWidgets('the new note sheet', (tester) async {
@@ -422,7 +425,34 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     addTearDown(() => SharedPreferences.setMockInitialValues({}));
     await show(tester, _filled());
-    expect(find.text('این دکمه کارتش می‌کنه'), findsOneWidget);
+    expect(find.text('دکمه‌ی جعبه‌ی کنار بلاک کارتش می‌کنه'), findsOneWidget);
     await shoot(tester, 'toggle-hint');
   });
+
+  testWidgets('one tap: the bar under the block; two blanks: «همه در یک کارت»; selected text: «جای خالیش کن»', (tester) async {
+    final note = _filled();
+    note.blocks[1].cards = [];
+    await show(tester, note);
+    await tapAbove(tester, find.text('تعریف'), cardToggle);
+    expect(find.text('رفت تو جعبه'), findsOneWidget);
+    await shoot(tester, 'made-bar');
+    await tester.pump(const Duration(seconds: 7));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.textContaining('ATP «خالص»'), 250, scrollable: find.byType(Scrollable).first);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -150));
+    await tester.pumpAndSettle();
+    final warn = find.textContaining('ATP «خالص»', findRichText: true);
+    await tester.longPressAt(tester.getTopRight(warn.first) + const Offset(-60, 14));
+    await tester.pumpAndSettle();
+    await shoot(tester, 'select-menu');
+    await tester.tap(find.text('جای خالیش کن'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('۴.')));
+    await tester.pumpAndSettle();
+    await shoot(tester, 'together-off');
+    await tester.tap(find.text('همه در یک کارت'));
+    await tester.pumpAndSettle();
+    await shoot(tester, 'together-on');
+  });
 }
+

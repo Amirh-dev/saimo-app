@@ -8,6 +8,7 @@ import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/features/notes/own_card_formats.dart' show wordsOf;
 import 'package:simo_learn/presentation/screens/notes/card_limit_sheet.dart';
+import 'package:simo_learn/presentation/screens/notes/card_sheet_parts.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/own/box_draw_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/own/formula_sheet.dart';
@@ -565,16 +566,16 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
         Wrap(spacing: 6, runSpacing: 10, children: [
           for (var i = 0; i < words.length; i++)
             if (groupOf[i] == null)
-              _Word(text: words[i], picked: false, onTap: () => toggle(i))
+              CardWord(text: words[i], picked: false, onTap: () => toggle(i))
             else if (groups[groupOf[i]!].$1 == i)
-              _WordGroup(
+              CardWordGroup(
                 words: [for (var j = i; j <= groups[groupOf[i]!].$2; j++) words[j]],
                 number: numbered ? groupOf[i]! + 1 : null,
                 onTap: (k) => toggle(i + k),
               ),
         ]),
         if (groups.length == 1)
-          _Hint(
+          SheetHint(
             groups.single.$1 == groups.single.$2 ? 'از دو جای خالی به بعد: یک کارت یا چند کارت' : 'کلمه‌های کنار هم با هم یه جای خالی می‌شن',
             icon: groups.single.$1 == groups.single.$2 ? Icons.info_outline_rounded : Icons.link_rounded,
           ),
@@ -652,7 +653,7 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
             height: 82,
             alignment: Alignment.center,
             decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(12)),
-            child: _MaskedPicture(url: p.url, masks: _masks, open: false, numbered: true),
+            child: MaskedPicture(url: p.url, masks: _masks, open: false, numbered: true),
           ),
         ),
       ]),
@@ -688,7 +689,8 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
               for (final p in parts)
                 p.blank
                     ? TextSpan(
-                        text: _flipped ? ' ${p.text} ' : (many && !_together ? ' ……${faNum(at + 1)} ' : ' …… '),
+                        // Right-to-left marks keep the numbered blank in its place beside Latin words.
+                        text: _flipped ? ' ${p.text} ' : (many && !_together ? ' $rlm……${faNum(at + 1)}$rlm ' : ' …… '),
                         style: const TextStyle(backgroundColor: Color(0xFFFFE9DF), color: AppColors.primary),
                       )
                     : TextSpan(children: mathSpans(p.text, _clozeStyle)),
@@ -703,7 +705,7 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
         face = p == null
             ? const NText('جاهایی از عکس که پوشیده می‌شن', size: 15, weight: 800, align: TextAlign.center, color: AppColors.gray, maxLines: 2)
             : drafts.isEmpty
-                ? _MaskedPicture(url: p.url, masks: _masks, open: _flipped)
+                ? MaskedPicture(url: p.url, masks: _masks, open: _flipped)
                 : OcclusionPicture(picture: NetImage(p.url, fit: BoxFit.contain), masks: drafts[at].masks, open: _flipped, radius: 12);
     }
     if (many) label = 'کارت ${faNum(at + 1)} از ${faNum(drafts.length)}';
@@ -718,7 +720,7 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
         onTap: () => setState(() => _flipped = !_flipped),
         child: Opacity(
           opacity: hint ? 0.55 : 1,
-          child: _CardStack(
+          child: CardStack(
             behind: many ? math.min(drafts.length - 1, 2) : 0,
             height: _kind == FreeCardKind.picture && _picture != null ? 210 : 140,
             child: Container(
@@ -729,9 +731,9 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
                 Row(children: [
                   Container(width: 22, height: 5, decoration: BoxDecoration(color: Kit.blueInk, borderRadius: BorderRadius.circular(9))),
                   const Spacer(),
-                  if (many) _PageArrow(icon: Icons.chevron_left_rounded, label: 'کارت قبلی', onTap: at > 0 ? () => go(-1) : null),
+                  if (many) CardPageArrow(icon: Icons.chevron_left_rounded, label: 'کارت قبلی', onTap: at > 0 ? () => go(-1) : null),
                   NText(label, size: many ? 12 : 11, weight: many ? 900 : 800, color: many ? AppColors.black1 : AppColors.gray, maxLines: 1),
-                  if (many) _PageArrow(icon: Icons.chevron_right_rounded, label: 'کارت بعدی', onTap: at < drafts.length - 1 ? () => go(1) : null),
+                  if (many) CardPageArrow(icon: Icons.chevron_right_rounded, label: 'کارت بعدی', onTap: at < drafts.length - 1 ? () => go(1) : null),
                   const SizedBox(width: 4),
                   const Icon(Icons.flip_rounded, size: 15, color: AppColors.gray),
                 ]),
@@ -752,38 +754,13 @@ class _KindBar extends StatelessWidget {
   final ValueChanged<FreeCardKind> onChanged;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(100)),
-        child: Row(children: [
+  Widget build(BuildContext context) => CardKindBar(
+        items: [
           for (final k in FreeCardKind.values)
-            Expanded(
-              child: Semantics(
-                button: true,
-                selected: k == kind,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onChanged(k),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    height: 40,
-                    decoration: BoxDecoration(color: k == kind ? AppColors.black1 : Colors.transparent, borderRadius: BorderRadius.circular(100)),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          Icon(k.icon, size: 16, color: k == kind ? Colors.white : AppColors.gray),
-                          const SizedBox(width: 5),
-                          NText(k.label, size: 12.5, weight: 900, color: k == kind ? Colors.white : AppColors.gray, maxLines: 1),
-                        ]),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ]),
+            (icon: k.icon, name: k.label, label: (Color c) => NText(k.label, size: 12.5, weight: 900, color: c, maxLines: 1)),
+        ],
+        index: kind.index,
+        onChanged: (i) => onChanged(FreeCardKind.values[i]),
       );
 }
 
@@ -864,30 +841,6 @@ class _Field extends StatelessWidget {
   }
 }
 
-class _Word extends StatelessWidget {
-  const _Word({required this.text, required this.picked, required this.onTap});
-  final String text;
-  final bool picked;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
-        selected: picked,
-        child: GestureDetector(
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: picked ? const Color(0xFFFFE9DF) : Colors.white,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: picked ? AppColors.primary : const Color(0xFFDADDE3), width: picked ? 1.8 : 1),
-            ),
-            child: NText(text, size: 14, weight: picked ? 900 : 700, color: picked ? AppColors.primary : AppColors.black1, maxLines: 1),
-          ),
-        ),
-      );
-}
 
 class _SubjectChip extends StatelessWidget {
   const _SubjectChip({required this.label, required this.on, required this.onTap, this.icon});
@@ -958,44 +911,6 @@ class _Button extends StatelessWidget {
   }
 }
 
-/// The picture with its places covered (or, flipped, shown with a frame).
-class _MaskedPicture extends StatelessWidget {
-  const _MaskedPicture({required this.url, required this.masks, required this.open, this.numbered = false});
-  final String url;
-  final List<ReviewMask> masks;
-  final bool open;
-  final bool numbered;
-
-  @override
-  Widget build(BuildContext context) => ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: Stack(children: [
-          NetImage(url, fit: BoxFit.contain),
-          Positioned.fill(
-            child: LayoutBuilder(
-              builder: (context, c) => Stack(children: [
-                for (final (i, m) in masks.indexed)
-                  Positioned(
-                    left: m.x / 100 * c.maxWidth,
-                    top: m.y / 100 * c.maxHeight,
-                    width: m.w / 100 * c.maxWidth,
-                    height: m.h / 100 * c.maxHeight,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: open ? Colors.transparent : AppColors.primary,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: AppColors.primary, width: 2),
-                      ),
-                      alignment: Alignment.center,
-                      child: numbered && !open ? FittedBox(child: NText(faNum(i + 1), size: 10, weight: 1000, color: Colors.white, maxLines: 1)) : null,
-                    ),
-                  ),
-              ]),
-            ),
-          ),
-        ]),
-      );
-}
 
 class _Link extends StatelessWidget {
   const _Link({required this.label, required this.onTap, this.gray = false});
@@ -1017,137 +932,9 @@ class _Link extends StatelessWidget {
       );
 }
 
-/// «کارت قبلی» / «کارت بعدی» in the preview, when it shows several cards.
-class _PageArrow extends StatelessWidget {
-  const _PageArrow({required this.icon, required this.label, required this.onTap});
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
 
-  @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: label,
-        enabled: onTap != null,
-        excludeSemantics: true,
-        child: GestureDetector(
-          onTap: onTap ?? () {}, // a disabled arrow still mustn't flip the card
-          behavior: HitTestBehavior.opaque,
-          child: Container(
-            width: 34,
-            height: 30,
-            alignment: Alignment.center,
-            child: Container(
-              width: 26,
-              height: 26,
-              decoration: BoxDecoration(color: onTap == null ? AppColors.gray1 : AppColors.black1, shape: BoxShape.circle),
-              child: Icon(icon, size: 18, color: onTap == null ? AppColors.gray2 : Colors.white),
-            ),
-          ),
-        ),
-      );
-}
 
-/// Picked neighbouring words as one orange piece, each word still tappable;
-/// [number] is its card when there are several.
-class _WordGroup extends StatelessWidget {
-  const _WordGroup({required this.words, required this.number, required this.onTap});
-  final List<String> words;
-  final int? number;
-  final ValueChanged<int> onTap;
 
-  @override
-  Widget build(BuildContext context) => Stack(clipBehavior: Clip.none, children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
-          decoration: BoxDecoration(
-            color: const Color(0xFFFFE9DF),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: AppColors.primary, width: 1.8),
-          ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            for (final (k, w) in words.indexed) ...[
-              if (k > 0) Container(width: 1, height: 16, color: const Color(0x55F04E23)),
-              Semantics(
-                button: true,
-                selected: true,
-                child: GestureDetector(
-                  onTap: () => onTap(k),
-                  behavior: HitTestBehavior.opaque,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-                    child: NText(w, size: 14, weight: 900, color: AppColors.primary, maxLines: 1),
-                  ),
-                ),
-              ),
-            ],
-          ]),
-        ),
-        if (number != null)
-          PositionedDirectional(
-            top: -8,
-            start: -8,
-            child: Container(
-              width: 19,
-              height: 19,
-              decoration: BoxDecoration(color: AppColors.black1, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
-              child: Center(child: NText(faNum(number!), size: 9.5, weight: 1000, color: Colors.white, maxLines: 1)),
-            ),
-          ),
-      ]);
-}
-
-class _Hint extends StatelessWidget {
-  const _Hint(this.text, {required this.icon});
-  final String text;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
-        child: Row(children: [
-          Icon(icon, size: 15, color: AppColors.gray),
-          const SizedBox(width: 5),
-          Expanded(child: NText(text, size: 11.5, weight: 700, color: AppColors.gray, maxLines: 2)),
-        ]),
-      );
-}
-
-/// The preview with [behind] more cards peeking out under it.
-class _CardStack extends StatelessWidget {
-  const _CardStack({required this.behind, required this.height, required this.child});
-  final int behind;
-  final double height;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    if (behind == 0) return child;
-    return SizedBox(
-      height: height + 14.0 * behind,
-      child: Stack(children: [
-        for (var i = behind; i > 0; i--)
-          Positioned(
-            top: 14.0 * i,
-            left: 12.0 * i,
-            right: 0,
-            child: Transform.rotate(
-              angle: 0.04 * i,
-              child: Container(
-                height: height,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(22),
-                  border: Border.all(color: const Color(0xFFD6E4FF), width: 3),
-                ),
-              ),
-            ),
-          ),
-        Positioned(top: 0, left: 0, right: 12.0 * behind, child: child),
-      ]),
-    );
-  }
-}
 
 /// «اسم درس» for a subject not in the list. It owns its text controller, so
 /// the controller lives until the dialog has finished closing (disposing it

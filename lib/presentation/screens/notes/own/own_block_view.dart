@@ -373,51 +373,24 @@ class OwnBlockViewState extends State<OwnBlockView> {
               ContextMenuButtonType.selectAll => 'همه',
               _ => null,
             };
-        final anchors = st.contextMenuAnchors;
-        // Same placement as the platform menu: above the selection, or
-        // below it when there is no room up top.
-        final above = MediaQuery.paddingOf(context).top + 8;
-        final shift = Offset(8, above);
-        final fitsAbove = anchors.primaryAnchor.dy - 8 - above >= 44;
-        return Padding(
-          padding: EdgeInsets.fromLTRB(8, above, 8, 8),
-          child: CustomSingleChildLayout(
-            delegate: TextSelectionToolbarLayoutDelegate(
-              anchorAbove: anchors.primaryAnchor - shift - const Offset(0, 8),
-              anchorBelow: (anchors.secondaryAnchor ?? anchors.primaryAnchor) - shift + const Offset(0, 8),
-              fitsAbove: fitsAbove,
+        return kitSelectionMenu(context, st.contextMenuAnchors, [
+          if (picked) ...[
+            KitMenuButton(
+              key: const ValueKey('menu-bold'),
+              label: 'پررنگ',
+              onTap: () => mark('**'),
+              child: const NText('B', size: 16, weight: 900, color: Colors.white, maxLines: 1),
             ),
-            child: Material(
-              color: AppColors.black1,
-              elevation: 8,
-              shadowColor: const Color(0x5523232B),
-              borderRadius: BorderRadius.circular(14),
-              clipBehavior: Clip.antiAlias,
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(mainAxisSize: MainAxisSize.min, textDirection: TextDirection.rtl, children: [
-            if (picked) ...[
-              _MenuButton(
-                key: const ValueKey('menu-bold'),
-                label: 'پررنگ',
-                onTap: () => mark('**'),
-                child: const NText('B', size: 16, weight: 900, color: Colors.white, maxLines: 1),
-              ),
-              _MenuButton(
-                key: const ValueKey('menu-highlight'),
-                label: 'هایلایت',
-                onTap: () => mark('=='),
-                child: Container(width: 20, height: 14, decoration: BoxDecoration(color: Kit.yellowBrush, borderRadius: BorderRadius.circular(4))),
-              ),
-            ],
-            for (final i in st.contextMenuButtonItems)
-              if (name(i) case final label?)
-                _MenuButton(label: label, onTap: i.onPressed, child: NText(label, size: 13, weight: 800, color: Colors.white, maxLines: 1)),
-                ]),
-              ),
+            KitMenuButton(
+              key: const ValueKey('menu-highlight'),
+              label: 'هایلایت',
+              onTap: () => mark('=='),
+              child: Container(width: 20, height: 14, decoration: BoxDecoration(color: Kit.yellowBrush, borderRadius: BorderRadius.circular(4))),
             ),
-          ),
-        );
+          ],
+          for (final i in st.contextMenuButtonItems)
+            if (name(i) case final label?) KitMenuButton.text(label, onTap: i.onPressed),
+        ]);
       },
       // The line being typed stays above the tools bar on the keyboard.
       scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 110),
@@ -1246,12 +1219,46 @@ class _QuizForgot extends StatelessWidget {
 }
 
 /// One button of the menu over selected text.
-class _MenuButton extends StatelessWidget {
-  const _MenuButton({super.key, required this.label, required this.onTap, required this.child});
+/// The dark menu over selected text, in the editor and while reading: above
+/// the selection, or below it when there is no room up top.
+Widget kitSelectionMenu(BuildContext context, TextSelectionToolbarAnchors anchors, List<Widget> buttons) {
+  final above = MediaQuery.paddingOf(context).top + 8;
+  final shift = Offset(8, above);
+  final fitsAbove = anchors.primaryAnchor.dy - 8 - above >= 44;
+  return Padding(
+    padding: EdgeInsets.fromLTRB(8, above, 8, 8),
+    child: CustomSingleChildLayout(
+      delegate: TextSelectionToolbarLayoutDelegate(
+        anchorAbove: anchors.primaryAnchor - shift - const Offset(0, 8),
+        anchorBelow: (anchors.secondaryAnchor ?? anchors.primaryAnchor) - shift + const Offset(0, 8),
+        fitsAbove: fitsAbove,
+      ),
+      child: Material(
+        color: AppColors.black1,
+        elevation: 8,
+        shadowColor: const Color(0x5523232B),
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(mainAxisSize: MainAxisSize.min, textDirection: TextDirection.rtl, children: buttons),
+        ),
+      ),
+    ),
+  );
+}
+
+class KitMenuButton extends StatelessWidget {
+  const KitMenuButton({super.key, required this.label, required this.onTap, required this.child, this.color});
+
+  /// A button that is only its [label]; [color] fills it (the main action).
+  KitMenuButton.text(this.label, {super.key, required this.onTap, this.color})
+      : child = NText(label, size: 13, weight: 800, color: Colors.white, maxLines: 1);
 
   final String label;
   final VoidCallback? onTap;
   final Widget child;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -1262,6 +1269,7 @@ class _MenuButton extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Container(
+          color: color,
           height: 44,
           constraints: const BoxConstraints(minWidth: 44),
           padding: const EdgeInsets.symmetric(horizontal: 12),

@@ -60,6 +60,20 @@ List<CardFormat> formatsFor(OwnBlockType type) => switch (type) {
       OwnBlockType.h2 => const [],
     };
 
+/// The formats that can make a card from [b] as it is now: a kind the block
+/// has nothing for (steps without «:», a picture without a caption, …) is
+/// left out, so it is never offered.
+List<CardFormat> usableFormats(OwnBlock b, {String heading = ''}) => [
+      for (final f in formatsFor(b.type))
+        if (switch (f.input) {
+          FormatInput.pick => wordsOf(pickText(b)).isNotEmpty,
+          FormatInput.question => plainText(b.text).isNotEmpty,
+          FormatInput.boxes => b.image.isNotEmpty,
+          FormatInput.none => makeCards(b, f, heading: heading).isNotEmpty,
+        })
+          f,
+    ];
+
 CardFormat? formatByKey(OwnBlockType type, String key) {
   for (final f in formatsFor(type)) {
     if (f.key == key) return f;
@@ -157,7 +171,7 @@ List<String> picksFromWords(String text, Set<int> selected) {
 Set<int> wordsFromPicks(String text, Iterable<String> params) {
   final words = wordsOf(text);
   final out = <int>{};
-  for (final p in params) {
+  for (final p in params.expand(splitPicks)) {
     final pick = parsePick(p);
     final at = nthIndexOf(text, pick.phrase, pick.nth);
     if (at < 0) continue;
@@ -169,23 +183,35 @@ Set<int> wordsFromPicks(String text, Iterable<String> params) {
   return out;
 }
 
-/// A cloze card hiding the blank [param] (see [pickParam]) of [text].
+/// Between the blanks of one card that hides several («همه در یک کارت»).
+const pickJoin = '';
+
+/// The single blanks a card's [param] holds (one, or several joined).
+List<String> splitPicks(String param) => param.split(pickJoin).where((p) => p.isNotEmpty).toList();
+
+/// A cloze card hiding the blank(s) [param] (see [pickParam], [pickJoin]) of
+/// [text].
 OwnCard? _cloze(String id, String format, String text, String param) {
-  final pick = parsePick(param);
-  final hidden = pick.phrase;
-  final at = nthIndexOf(text, hidden, pick.nth);
-  if (hidden.trim().isEmpty || at < 0) return null;
-  return OwnCard(
-    id: id,
-    format: format,
-    param: param,
-    kind: ReviewKind.cloze,
-    cloze: [
-      if (at > 0) ReviewClozePart(text: text.substring(0, at), blank: false),
-      ReviewClozePart(text: hidden, blank: true),
-      if (at + hidden.length < text.length) ReviewClozePart(text: text.substring(at + hidden.length), blank: false),
-    ],
-  );
+  final spans = <(int, int)>[];
+  for (final one in splitPicks(param)) {
+    final pick = parsePick(one);
+    final at = nthIndexOf(text, pick.phrase, pick.nth);
+    if (pick.phrase.trim().isEmpty || at < 0) continue;
+    final end = at + pick.phrase.length;
+    if (spans.any((s) => at < s.$2 && end > s.$1)) continue;
+    spans.add((at, end));
+  }
+  if (spans.isEmpty) return null;
+  spans.sort((a, b) => a.$1.compareTo(b.$1));
+  final parts = <ReviewClozePart>[];
+  var i = 0;
+  for (final (a, e) in spans) {
+    if (a > i) parts.add(ReviewClozePart(text: text.substring(i, a), blank: false));
+    parts.add(ReviewClozePart(text: text.substring(a, e), blank: true));
+    i = e;
+  }
+  if (i < text.length) parts.add(ReviewClozePart(text: text.substring(i), blank: false));
+  return OwnCard(id: id, format: format, param: param, kind: ReviewKind.cloze, cloze: parts);
 }
 
 OwnCard? _basic(String id, String format, String param, String front, String back, {String image = ''}) {
@@ -345,6 +371,14 @@ extension on OwnCard {
   OwnCard copyWithParam(String p) => copyWith(param: p);
 }
 
+/// The param of the one card that asks every box on a picture.
+const boxesTogether = 'all';
+
+/// Whether [b]'s cards of [format] are one card asking all its blanks or
+/// boxes («همه در یک کارت»).
+bool cardsTogether(OwnBlock b, CardFormat format) => b.cards.any((c) =>
+    c.format == format.key && (format.input == FormatInput.boxes ? c.param == boxesTogether : c.param.contains(pickJoin)));
+
 /// The cards [format] makes from [b] now. [picks] are the hidden words (pick),
 /// [question] the student's question (qa), [boxes] the boxes on the picture
 /// (in percents). Ids are reused where the block already had the same card.
@@ -355,11 +389,17 @@ List<OwnCard> makeCards(
   List<String> picks = const [],
   String question = '',
   List<ReviewMask> boxes = const [],
+  bool together = false,
 }) {
   final old = {for (final c in b.cards.where((c) => c.format == format.key)) c.param: c.id};
   String idFor(String param) => old[param] ?? newOwnId();
   switch (format.input) {
     case FormatInput.pick:
+      if (together && picks.length > 1) {
+        final all = picks.join(pickJoin);
+        final c = _cloze(idFor(all), format.key, pickText(b), all);
+        return c == null ? const [] : [c];
+      }
       return [
         for (final w in picks)
           if (_cloze(idFor(w), format.key, pickText(b), w) case final c?) c,
@@ -369,6 +409,18 @@ List<OwnCard> makeCards(
       return c == null ? const [] : [c];
     case FormatInput.boxes:
       if (b.image.isEmpty || boxes.isEmpty) return const [];
+      if (together && boxes.length > 1) {
+        return [
+          OwnCard(
+            id: idFor(boxesTogether),
+            format: format.key,
+            param: boxesTogether,
+            kind: ReviewKind.occlusion,
+            image: b.image,
+            masks: [for (final m in boxes) ReviewMask(x: m.x, y: m.y, w: m.w, h: m.h, label: m.label, target: true)],
+          ),
+        ];
+      }
       return [
         for (var i = 0; i < boxes.length; i++)
           OwnCard(
@@ -486,6 +538,35 @@ List<OwnBlock> blocksFromPaste(String text) {
     }
     current = kind == OwnBlockType.p ? OwnBlock(type: kind, text: content) : OwnBlock(type: kind, items: [content]);
     out.add(current);
+  }
+  return out;
+}
+
+/// The word positions of [text] that [selection] (text selected on the
+/// screen while reading) covers: the whole piece where it is found as is,
+/// else each selected word on its own. Empty when nothing matches.
+Set<int> selectedWords(String text, String selection) {
+  final sel = selection.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (sel.isEmpty) return {};
+  final words = wordsOf(text);
+  final flat = text.replaceAll(RegExp(r'\s'), ' ');
+  final at = flat.indexOf(sel);
+  if (at >= 0) {
+    final end = at + sel.length;
+    return {
+      for (var i = 0; i < words.length; i++)
+        if (words[i].start < end && words[i].end > at) i
+    };
+  }
+  String bare(String w) => w.split('').where((c) => !_punct.contains(c)).join();
+  final out = <int>{};
+  for (final piece in sel.split(' ').map(bare).where((p) => p.isNotEmpty)) {
+    for (var i = 0; i < words.length; i++) {
+      if (!out.contains(i) && bare(words[i].word) == piece) {
+        out.add(i);
+        break;
+      }
+    }
   }
   return out;
 }
