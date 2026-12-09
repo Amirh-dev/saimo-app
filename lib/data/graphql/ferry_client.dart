@@ -1,6 +1,7 @@
 import 'package:ferry/ferry.dart';
 import 'package:gql_http_link/gql_http_link.dart';
 import 'package:simo_learn/data/auth/token_storage.dart';
+import 'package:simo_learn/data/http/app_http_client.dart';
 
 import '../../graphql/__generated__/schema.schema.gql.dart'
     show possibleTypesMap;
@@ -30,7 +31,7 @@ Client createFerryClient({
     return forward!(updatedRequest);
   });
 
-  final httpLink = HttpLink(endpoint);
+  final httpLink = HttpLink(endpoint, httpClient: appHttpClient);
 
   return Client(
     link: authLink.concat(httpLink),

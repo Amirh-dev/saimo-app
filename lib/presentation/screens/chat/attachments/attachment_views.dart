@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
+import 'package:simo_learn/data/http/app_http_client.dart';
 import 'package:simo_learn/presentation/widgets/_widgets.dart';
 import 'package:simo_learn/presentation/widgets/net_image.dart';
 import 'package:simo_learn/utils/_utils.dart';
@@ -29,7 +30,7 @@ final ImageDiskCache chatImageCache = ImageDiskCache(
   fetch: (key, onProgress) async {
     final url = _chatFileLinks[key];
     if (url == null) throw StateError('no link for $key');
-    final response = await http.Client().send(http.Request('GET', Uri.parse(url)));
+    final response = await appHttpClient.send(http.Request('GET', Uri.parse(url)));
     if (response.statusCode != 200) throw http.ClientException('HTTP ${response.statusCode}');
     final total = response.contentLength;
     final bytes = BytesBuilder(copy: false);

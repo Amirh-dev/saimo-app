@@ -12,16 +12,13 @@ import 'chat_media_api.dart' show ChatUploadException;
 /// sends, so its progress would jump to the end at once.
 const bool browserUploads = true;
 
-/// Not used in the browser (uploads go through [browserUpload]).
-http.Client uploadClient() => http.Client();
-
 /// Posts [body] with XMLHttpRequest and reports the bytes that have left.
 Future<http.Response> browserUpload({
   required Uri url,
   required Map<String, String> headers,
   required Uint8List body,
   required void Function(int sent) onSent,
-  required void Function(void Function() abort) onAbortable,
+  required Future<void> abortTrigger,
 }) {
   final done = Completer<http.Response>();
   final xhr = web.XMLHttpRequest()..open('POST', url.toString());
@@ -41,7 +38,7 @@ Future<http.Response> browserUpload({
   xhr.onerror = fail.toJS;
   xhr.onabort = fail.toJS;
   xhr.ontimeout = fail.toJS;
-  onAbortable(() => xhr.abort());
+  unawaited(abortTrigger.then((_) => xhr.abort()));
   xhr.send(body.toJS);
   return done.future;
 }

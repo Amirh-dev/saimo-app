@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:simo_learn/data/graphql/graphql_endpoints.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
+import 'package:simo_learn/data/http/app_http_client.dart';
 
 import '../chat_models.dart';
 import 'chat_upload_transport.dart';
@@ -27,9 +28,8 @@ class ChatUploadException implements Exception {
 /// One upload in progress: watch [progress] (0-1), await [done] for the
 /// attachment id, or [cancel] it.
 class ChatUpload {
-  ChatUpload._(this._client);
+  ChatUpload._();
 
-  final http.Client _client;
   final _progress = StreamController<double>.broadcast();
   final _done = Completer<String>();
   bool _cancelled = false;
@@ -43,7 +43,6 @@ class ChatUpload {
     if (_cancelled || _done.isCompleted) return;
     _cancelled = true;
     _abort?.call();
-    _client.close();
     _done.completeError(const ChatUploadException('لغو شد'));
     _progress.close();
   }
@@ -53,12 +52,12 @@ class ChatUpload {
 /// search. Uses raw GraphQL: the generated Ferry documents predate these
 /// fields.
 class ChatMediaApi {
-  ChatMediaApi(this._graphql, {http.Client Function()? clientFactory})
-      : _clientFactory = clientFactory ?? uploadClient,
-        _browser = browserUploads && clientFactory == null;
+  ChatMediaApi(this._graphql, {http.Client? client})
+      : _client = client ?? appHttpClient,
+        _browser = browserUploads && client == null;
 
   final GraphQLRepository _graphql;
-  final http.Client Function() _clientFactory;
+  final http.Client _client;
   final bool _browser;
 
   static Uri _endpoint(String path) => Uri.parse(GraphQLEndpoints.http).replace(path: path, query: null);
@@ -73,19 +72,17 @@ class ChatMediaApi {
     Duration? duration,
     List<int> waveform = const [],
   }) {
-    final client = _clientFactory();
-    final upload = ChatUpload._(client);
+    final upload = ChatUpload._();
     if (bytes.length > chatAttachmentMaxBytes) {
       upload._done.completeError(const ChatUploadException('حجم فایل بیشتر از ۱۵ مگابایته.'));
       return upload;
     }
-    unawaited(_send(upload, client, chatID, bytes, fileName, kind, duration, waveform));
+    unawaited(_send(upload, chatID, bytes, fileName, kind, duration, waveform));
     return upload;
   }
 
   Future<void> _send(
     ChatUpload upload,
-    http.Client client,
     String chatID,
     Uint8List bytes,
     String fileName,
@@ -93,9 +90,10 @@ class ChatMediaApi {
     Duration? duration,
     List<int> waveform,
   ) async {
+    var authRetried = false, connectionRetried = false;
     try {
-      for (var attempt = 0; attempt < 2; attempt += 1) {
-        final token = await _graphql.ensureValidAccessToken(forceRefresh: attempt > 0);
+      while (true) {
+        final token = await _graphql.ensureValidAccessToken(forceRefresh: authRetried);
         if (token == null || token.isEmpty) {
           throw const ChatUploadException('لطفاً دوباره وارد حسابت شو.');
         }
@@ -119,30 +117,50 @@ class ChatMediaApi {
           upload._progress.add(math.min(.95, sent / body.length));
         }
 
-        // Progress counts the bytes the connection has taken, not the ones
-        // handed to it: otherwise the ring is full long before the file is.
+        // Cancel and the time limit stop only this request: the connection
+        // is shared with the rest of the app.
+        final stop = Completer<void>();
+        void abort() {
+          if (!stop.isCompleted) stop.complete();
+        }
+
+        upload._abort = abort;
+        if (upload.isCancelled) return;
+        final limit = Timer(const Duration(minutes: 10), abort);
         final http.Response response;
-        if (_browser) {
-          response = await browserUpload(
-            url: form.url,
-            headers: headers,
-            body: body,
-            onSent: sentSoFar,
-            onAbortable: (abort) => upload._abort = abort,
-          ).timeout(const Duration(minutes: 10));
-        } else {
-          final request = _PulledUpload(form.url, body, sentSoFar)..headers.addAll(headers);
-          response = await http.Response.fromStream(
-            await client.send(request).timeout(const Duration(minutes: 10)),
-          );
+        try {
+          // Progress counts the bytes the connection has taken, not the ones
+          // handed to it: otherwise the ring is full long before the file is.
+          response = _browser
+              ? await browserUpload(
+                  url: form.url,
+                  headers: headers,
+                  body: body,
+                  onSent: sentSoFar,
+                  abortTrigger: stop.future,
+                )
+              : await http.Response.fromStream(
+                  await _client.send(_PulledUpload(form.url, body, sentSoFar, stop.future)..headers.addAll(headers)),
+                );
+        } catch (_) {
+          // A kept-open connection the network dropped fails before any
+          // answer: try once more, on a new one.
+          if (stop.isCompleted || connectionRetried) rethrow;
+          connectionRetried = true;
+          continue;
+        } finally {
+          limit.cancel();
         }
         if (upload.isCancelled) return;
-        if (response.statusCode == 401 && attempt == 0) continue;
+        if (response.statusCode == 401) {
+          if (authRetried) throw const ChatUploadException('لطفاً دوباره وارد حسابت شو.');
+          authRetried = true;
+          continue;
+        }
         final id = _uploadedID(response);
         if (!upload._done.isCompleted) upload._done.complete(id);
         return;
       }
-      throw const ChatUploadException('لطفاً دوباره وارد حسابت شو.');
     } catch (error) {
       if (upload._done.isCompleted) return;
       upload._done.completeError(error is ChatUploadException
@@ -150,7 +168,6 @@ class ChatMediaApi {
           : const ChatUploadException('فرستادن فایل ناموفق بود. دوباره امتحان کن.'));
     } finally {
       if (!upload._progress.isClosed) unawaited(upload._progress.close());
-      client.close();
     }
   }
 
@@ -305,10 +322,13 @@ query SearchChat(\$chatID: UUID!, \$query: String!) {
 
 /// A request body handed over in pieces only as fast as the connection takes
 /// them, so [onSent] follows the bytes that have really left.
-class _PulledUpload extends http.BaseRequest {
-  _PulledUpload(Uri url, this._body, this._onSent) : super('POST', url) {
+class _PulledUpload extends http.BaseRequest with http.Abortable {
+  _PulledUpload(Uri url, this._body, this._onSent, this.abortTrigger) : super('POST', url) {
     contentLength = _body.length;
   }
+
+  @override
+  final Future<void> abortTrigger;
 
   static const int _piece = 32 * 1024;
 

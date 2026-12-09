@@ -483,7 +483,7 @@ void main() {
     final gate = Completer<void>();
     final media = ChatMediaApi(
       graphql,
-      clientFactory: () => MockClient.streaming((request, stream) async {
+      client: MockClient.streaming((request, stream) async {
         var read = 0;
         await for (final piece in stream) {
           read += piece.length;

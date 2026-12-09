@@ -460,34 +460,64 @@ void main() {
   });
 
   group('photo work', () {
-    test('pen strokes are drawn into the picture', () {
-      final white = img.Image(width: 100, height: 50)..clear(img.ColorRgb8(255, 255, 255));
-      final bytes = Uint8List.fromList(img.encodePng(white));
-      final r = renderChatPhoto((
-        bytes,
-        [(0xFFE5383B, 0.06, [(0.1, 0.5), (0.9, 0.5)])],
-        2048,
-        95,
-      ));
-      expect((r.$2, r.$3), (100, 50));
-      final out = img.decodeJpg(r.$1)!;
-      final p = out.getPixel(50, 25);
-      expect(p.r, greaterThan(180));
-      expect(p.g, lessThan(110));
-      final corner = out.getPixel(2, 2);
-      expect(corner.g, greaterThan(230));
+    // Picture work runs in the engine: real async, outside the fake clock.
+    Future<T> real<T>(WidgetTester tester, Future<T> Function() job) async => (await tester.runAsync(job)) as T;
+
+    Uint8List png(img.Image image) => Uint8List.fromList(img.encodePng(image));
+
+    testWidgets('a camera photo is read upright, at full size', (tester) async {
+      final photo = img.Image(width: 40, height: 10)..clear(img.ColorRgb8(255, 0, 0));
+      photo.exif.imageIfd.orientation = 6; // taken with the phone turned
+      final image = await real(tester, () => decodeChatPhoto(Uint8List.fromList(img.encodeJpg(photo))));
+      expect((image.width, image.height), (10, 40));
+      image.dispose();
     });
 
-    test('rotate turns the picture a quarter', () {
-      final bytes = Uint8List.fromList(img.encodePng(img.Image(width: 30, height: 10)));
-      final r = rotateChatPhoto(bytes);
-      expect((r.$2, r.$3), (10, 30));
+    testWidgets('huge photos are read at 4096 on the long side', (tester) async {
+      final image = await real(tester, () => decodeChatPhoto(png(img.Image(width: 6000, height: 3000))));
+      expect((image.width, image.height), (4096, 2048));
+      image.dispose();
     });
 
-    test('big pictures shrink to 2048 on the long side', () {
-      final bytes = Uint8List.fromList(img.encodePng(img.Image(width: 3000, height: 1500)));
-      final r = normalizeChatPhoto(bytes);
-      expect((r.$2, r.$3), (2048, 1024));
+    testWidgets('rotate turns the picture a quarter left', (tester) async {
+      final pic = img.Image(width: 30, height: 10)..clear(img.ColorRgb8(255, 255, 255));
+      pic.setPixelRgb(0, 0, 255, 0, 0); // top left
+      final out = await real(tester, () async {
+        final image = await decodeChatPhoto(png(pic));
+        final turned = await renderChatPhoto(image, rotateLeft: true);
+        final bytes = (await turned.toByteData())!.buffer.asUint8List();
+        return (turned.width, turned.height, bytes);
+      });
+      expect((out.$1, out.$2), (10, 30));
+      // Top left goes to bottom left.
+      const bottomLeft = (29 * 10) * 4;
+      expect(out.$3.sublist(bottomLeft, bottomLeft + 3), [255, 0, 0]);
+    });
+
+    testWidgets('the photo sent has the pen lines, on white, at most 2048 wide', (tester) async {
+      final pic = img.Image(width: 3000, height: 1500, numChannels: 4); // see-through PNG
+      final (bytes, w, h) = await real(tester, () async {
+        final image = await decodeChatPhoto(png(pic));
+        final stroke = PenStroke(color: 0xFFE5383B, width: 0.06)
+          ..points.addAll(const [Offset(0.1, 0.5), Offset(0.9, 0.5)]);
+        return encodeChatPhoto(image, [stroke]);
+      });
+      expect((w, h), (2048, 1024));
+      final out = img.decodeJpg(bytes)!;
+      expect((out.width, out.height), (2048, 1024));
+      final line = out.getPixel(1024, 512);
+      expect(line.r, greaterThan(180));
+      expect(line.g, lessThan(110));
+      final corner = out.getPixel(4, 4);
+      expect([corner.r, corner.g, corner.b], everyElement(greaterThan(240)));
+    });
+
+    testWidgets('small photos are not made bigger', (tester) async {
+      final (_, w, h) = await real(tester, () async {
+        final image = await decodeChatPhoto(png(img.Image(width: 300, height: 200)));
+        return encodeChatPhoto(image, const []);
+      });
+      expect((w, h), (300, 200));
     });
   });
 }
@@ -512,7 +542,7 @@ void uploadTests() {
     late String body;
     final api = ChatMediaApi(
       _TokenGraphql(storage),
-      clientFactory: () => MockClient.streaming((request, stream) async {
+      client: MockClient.streaming((request, stream) async {
         contentType = request.headers['content-type'] ?? '';
         body = latin1.decode(await stream.toBytes());
         return http.StreamedResponse(
@@ -539,6 +569,28 @@ void uploadTests() {
     expect(body, contains('filename="voice.m4a"'));
   });
 
+  test('a connection dropped before the answer is tried once more', () async {
+    SharedPreferences.setMockInitialValues({});
+    final storage = await TokenStorage.create();
+    var calls = 0;
+    Future<String> send(int failures) async {
+      calls = 0;
+      final api = ChatMediaApi(
+        _TokenGraphql(storage),
+        client: MockClient((request) async {
+          if (++calls <= failures) throw http.ClientException('Connection closed before full header was received');
+          return http.Response('{"success":true,"data":{"id":"att-3","kind":"FILE"}}', 200);
+        }),
+      );
+      return api.upload(chatID: 'chat-1', bytes: Uint8List(10), fileName: 'a.pdf', kind: ChatAttachmentKind.file).done;
+    }
+
+    expect(await send(1), 'att-3');
+    expect(calls, 2);
+    await expectLater(send(2), throwsA(isA<ChatUploadException>()));
+    expect(calls, 2, reason: 'only one more try');
+  });
+
   test('progress follows the bytes the connection has taken, not the ones queued', () async {
     SharedPreferences.setMockInitialValues({});
     final storage = await TokenStorage.create();
@@ -546,7 +598,7 @@ void uploadTests() {
     final seenWhileSlow = <double>[];
     final api = ChatMediaApi(
       _TokenGraphql(storage),
-      clientFactory: () => MockClient.streaming((request, stream) async {
+      client: MockClient.streaming((request, stream) async {
         // A slow connection: each piece takes a while to leave.
         await for (final _ in stream) {
           await Future<void>.delayed(const Duration(milliseconds: 5));

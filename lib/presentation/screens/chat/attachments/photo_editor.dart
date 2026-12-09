@@ -2,6 +2,7 @@
 
 import 'dart:io' show Directory, File, Platform;
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -11,7 +12,18 @@ import 'package:path_provider/path_provider.dart';
 import 'package:simo_learn/presentation/widgets/_widgets.dart';
 import 'package:simo_learn/utils/_utils.dart';
 
-/// A photo ready to send: JPEG, at most 2048 on its long side.
+/// The long side a photo is sent at, at most.
+const int chatPhotoMaxSide = 2048;
+
+/// Photos are edited at full size up to this long side: twice what is sent,
+/// so a crop keeps its detail, and a size every phone can draw. Bigger ones
+/// (48 MP cameras) are shrunk to it when they are read.
+const int chatPhotoEditMaxSide = 4096;
+
+/// Earlier pictures kept for undo; each is tens of megabytes.
+const int _undoPictures = 3;
+
+/// A photo ready to send: JPEG, at most [chatPhotoMaxSide] on its long side.
 class EditedPhoto {
   const EditedPhoto({required this.bytes, required this.width, required this.height, this.caption});
 
@@ -57,11 +69,16 @@ class ChatPhotoEditor extends StatefulWidget {
 
 class _ChatPhotoEditorState extends State<ChatPhotoEditor> {
   final _caption = TextEditingController();
-  Uint8List? _bytes;
-  int _w = 1, _h = 1;
 
-  /// Earlier pictures, for undo after a crop or rotate.
-  final List<(Uint8List, int, int)> _snapshots = [];
+  /// The picture being edited: upright, full size.
+  ui.Image? _image;
+
+  /// The file [_image] was read from, until rotate or pen change it: the
+  /// cropper gets it as it is instead of a new one.
+  Uint8List? _file;
+
+  /// Earlier pictures, for undo after a crop, rotate or pen.
+  final List<(ui.Image, Uint8List?)> _snapshots = [];
   final List<PenStroke> _strokes = [];
 
   /// What undo takes back, most recent last: a stroke or a snapshot.
@@ -73,22 +90,36 @@ class _ChatPhotoEditorState extends State<ChatPhotoEditor> {
   @override
   void initState() {
     super.initState();
-    _run(() async {
-      final r = await compute(normalizeChatPhoto, widget.bytes);
-      _set(r);
-    }, failed: () => Navigator.of(context).pop());
+    _run(() async => _replace(await decodeChatPhoto(widget.bytes), widget.bytes),
+        failed: () => Navigator.of(context).pop());
   }
 
   @override
   void dispose() {
     _caption.dispose();
+    _image?.dispose();
+    for (final (image, _) in _snapshots) {
+      image.dispose();
+    }
     super.dispose();
   }
 
-  void _set((Uint8List, int, int) r) {
-    _bytes = r.$1;
-    _w = r.$2;
-    _h = r.$3;
+  /// Shows [image] in place of the current picture, which undo keeps.
+  void _replace(ui.Image image, Uint8List? file) {
+    if (!mounted) {
+      image.dispose();
+      return;
+    }
+    if (_image case final before?) {
+      _snapshots.add((before, _file));
+      _undoIsStroke.add(false);
+      if (_snapshots.length > _undoPictures) {
+        _snapshots.removeAt(0).$1.dispose();
+        _undoIsStroke.remove(false);
+      }
+    }
+    _image = image;
+    _file = file;
   }
 
   Future<void> _run(Future<void> Function() job, {VoidCallback? failed}) async {
@@ -108,32 +139,26 @@ class _ChatPhotoEditorState extends State<ChatPhotoEditor> {
   /// Draws the pen lines into the picture, so crop and rotate keep them.
   Future<void> _bake() async {
     if (_strokes.isEmpty) return;
-    final r = await compute(renderChatPhoto, (_bytes!, _strokesData(), 4096, 92));
-    _snapshots.add((_bytes!, _w, _h));
-    _undoIsStroke
-      ..removeWhere((s) => s)
-      ..add(false);
+    final baked = await renderChatPhoto(_image!, strokes: _strokes);
+    _undoIsStroke.removeWhere((s) => s);
     _strokes.clear();
-    _set(r);
+    _replace(baked, null);
   }
 
   void _rotate() => _run(() async {
         await _bake();
-        final before = (_bytes!, _w, _h);
-        final r = await compute(rotateChatPhoto, _bytes!);
-        _snapshots.add(before);
-        _undoIsStroke.add(false);
-        _set(r);
+        _replace(await renderChatPhoto(_image!, rotateLeft: true), null);
       });
 
   void _crop() => _run(() async {
         await _bake();
-        final source = await _cropSource(_bytes!);
+        final source = await _cropSource(_file ?? await _png(_image!));
         if (!mounted) return;
         final cropped = await ImageCropper().cropImage(
           sourcePath: source,
           compressFormat: ImageCompressFormat.jpg,
-          compressQuality: 92,
+          // As good as lossless: the photo is really encoded once, when sent.
+          compressQuality: 100,
           uiSettings: [
             AndroidUiSettings(
               toolbarTitle: 'برش عکس',
@@ -164,11 +189,11 @@ class _ChatPhotoEditorState extends State<ChatPhotoEditor> {
         );
         if (cropped == null) return;
         final bytes = await cropped.readAsBytes();
-        final r = await compute(normalizeChatPhoto, bytes);
-        _snapshots.add((_bytes!, _w, _h));
-        _undoIsStroke.add(false);
-        _set(r);
+        _replace(await decodeChatPhoto(bytes), bytes);
       });
+
+  static Future<Uint8List> _png(ui.Image image) async =>
+      (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
 
   static Future<String> _cropSource(Uint8List bytes) async {
     if (kIsWeb) return Uri.dataFromBytes(bytes, mimeType: 'image/jpeg').toString();
@@ -181,29 +206,27 @@ class _ChatPhotoEditorState extends State<ChatPhotoEditor> {
   void _undo() {
     if (_undoIsStroke.isEmpty) return;
     setState(() {
-      final isStroke = _undoIsStroke.removeLast();
-      if (isStroke) {
+      if (_undoIsStroke.removeLast()) {
         if (_strokes.isNotEmpty) _strokes.removeLast();
       } else if (_snapshots.isNotEmpty) {
-        _set(_snapshots.removeLast());
+        final (image, file) = _snapshots.removeLast();
+        _image!.dispose();
+        _image = image;
+        _file = file;
         _strokes.clear();
       }
     });
   }
 
-  List<(int, double, List<(double, double)>)> _strokesData() => [
-        for (final s in _strokes) (s.color, s.width, [for (final p in s.points) (p.dx, p.dy)]),
-      ];
-
   Future<void> _send() async {
     await _run(() async {
-      final r = await compute(renderChatPhoto, (_bytes!, _strokesData(), 2048, 85));
+      final (bytes, width, height) = await encodeChatPhoto(_image!, _strokes);
       if (!mounted) return;
       final caption = _caption.text.trim();
       Navigator.of(context).pop(EditedPhoto(
-        bytes: r.$1,
-        width: r.$2,
-        height: r.$3,
+        bytes: bytes,
+        width: width,
+        height: height,
         caption: caption.isEmpty ? null : caption,
       ));
     });
@@ -361,13 +384,13 @@ class _ChatPhotoEditorState extends State<ChatPhotoEditor> {
   }
 
   Widget _canvas() {
-    final bytes = _bytes;
-    if (bytes == null) {
+    final image = _image;
+    if (image == null) {
       return const Center(child: CircularProgressIndicator(color: Colors.white));
     }
     return LayoutBuilder(builder: (context, box) {
-      final scale = math.min(box.maxWidth / _w, box.maxHeight / _h);
-      final size = Size(_w * scale, _h * scale);
+      final scale = math.min(box.maxWidth / image.width, box.maxHeight / image.height);
+      final size = Size(image.width * scale, image.height * scale);
       Offset norm(Offset local) => Offset(
             (local.dx / size.width).clamp(0.0, 1.0),
             (local.dy / size.height).clamp(0.0, 1.0),
@@ -393,7 +416,7 @@ class _ChatPhotoEditorState extends State<ChatPhotoEditor> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                Image.memory(bytes, fit: BoxFit.fill, gaplessPlayback: true),
+                RawImage(image: image, fit: BoxFit.fill, filterQuality: FilterQuality.medium),
                 CustomPaint(painter: _StrokePainter(_strokes, _strokes.fold(0, (n, s) => n + s.points.length))),
                 if (_busy) const ColoredBox(color: Colors.black38),
               ],
@@ -412,26 +435,7 @@ class _StrokePainter extends CustomPainter {
   final int pointCount;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    for (final s in strokes) {
-      final paint = Paint()
-        ..color = Color(s.color)
-        ..strokeWidth = s.width * size.width
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..style = PaintingStyle.stroke;
-      final pts = [for (final p in s.points) Offset(p.dx * size.width, p.dy * size.height)];
-      if (pts.length == 1) {
-        canvas.drawCircle(pts.first, paint.strokeWidth / 2, paint..style = PaintingStyle.fill);
-        continue;
-      }
-      final path = Path()..moveTo(pts.first.dx, pts.first.dy);
-      for (final p in pts.skip(1)) {
-        path.lineTo(p.dx, p.dy);
-      }
-      canvas.drawPath(path, paint);
-    }
-  }
+  void paint(Canvas canvas, Size size) => _paintStrokes(canvas, size, strokes);
 
   @override
   bool shouldRepaint(_StrokePainter old) => true;
@@ -497,55 +501,98 @@ class _Tool extends StatelessWidget {
   }
 }
 
-// Picture work, run off the main thread with compute.
-
-img.Image _decode(Uint8List bytes) {
-  final decoded = img.decodeImage(bytes);
-  if (decoded == null) throw const FormatException('not an image');
-  return img.bakeOrientation(decoded);
-}
-
-img.Image _fit(img.Image image, int maxSide) {
-  if (math.max(image.width, image.height) <= maxSide) return image;
-  return image.width >= image.height
-      ? img.copyResize(image, width: maxSide, interpolation: img.Interpolation.average)
-      : img.copyResize(image, height: maxSide, interpolation: img.Interpolation.average);
-}
-
-/// Turned upright (camera orientation), at most 2048 wide, as JPEG.
-(Uint8List, int, int) normalizeChatPhoto(Uint8List bytes) {
-  final image = _fit(_decode(bytes), 2048);
-  return (Uint8List.fromList(img.encodeJpg(image, quality: 92)), image.width, image.height);
-}
-
-/// A quarter turn to the left.
-(Uint8List, int, int) rotateChatPhoto(Uint8List bytes) {
-  final image = img.copyRotate(_decode(bytes), angle: -90);
-  return (Uint8List.fromList(img.encodeJpg(image, quality: 92)), image.width, image.height);
-}
-
-/// Draws pen strokes (color, width share, 0-1 points) into the picture,
-/// shrinks it to [maxSide] and encodes it as JPEG at [quality].
-(Uint8List, int, int) renderChatPhoto(
-  (Uint8List, List<(int, double, List<(double, double)>)>, int, int) job,
-) {
-  final (bytes, strokes, maxSide, quality) = job;
-  var image = _decode(bytes);
-  for (final (color, width, points) in strokes) {
-    final c = img.ColorRgb8((color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF);
-    final thickness = math.max(1.0, width * image.width);
-    final radius = math.max(1, (thickness / 2).round());
-    (int, int)? last;
-    for (final (x, y) in points) {
-      final p = ((x * (image.width - 1)).round(), (y * (image.height - 1)).round());
-      img.fillCircle(image, x: p.$1, y: p.$2, radius: radius, color: c, antialias: true);
-      if (last != null) {
-        img.drawLine(image,
-            x1: last.$1, y1: last.$2, x2: p.$1, y2: p.$2, color: c, thickness: thickness, antialias: true);
-      }
-      last = p;
+/// Draws pen lines over a picture [size] big; the same on screen and in
+/// the photo sent.
+void _paintStrokes(Canvas canvas, Size size, List<PenStroke> strokes) {
+  for (final s in strokes) {
+    final paint = Paint()
+      ..color = Color(s.color)
+      ..strokeWidth = s.width * size.width
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..style = PaintingStyle.stroke;
+    final pts = [for (final p in s.points) Offset(p.dx * size.width, p.dy * size.height)];
+    if (pts.length == 1) {
+      canvas.drawCircle(pts.first, paint.strokeWidth / 2, paint..style = PaintingStyle.fill);
+      continue;
     }
+    final path = Path()..moveTo(pts.first.dx, pts.first.dy);
+    for (final p in pts.skip(1)) {
+      path.lineTo(p.dx, p.dy);
+    }
+    canvas.drawPath(path, paint);
   }
-  image = _fit(image, maxSide);
-  return (Uint8List.fromList(img.encodeJpg(image, quality: quality)), image.width, image.height);
+}
+
+/// Reads a photo upright (the camera's rotation applied) at full size, or
+/// shrunk to [chatPhotoEditMaxSide] on its long side when bigger.
+Future<ui.Image> decodeChatPhoto(Uint8List bytes) async {
+  final codec = await ui.instantiateImageCodecWithSize(
+    await ui.ImmutableBuffer.fromUint8List(bytes),
+    getTargetSize: (w, h) => math.max(w, h) <= chatPhotoEditMaxSide
+        ? const ui.TargetImageSize()
+        : w >= h
+            ? const ui.TargetImageSize(width: chatPhotoEditMaxSide)
+            : const ui.TargetImageSize(height: chatPhotoEditMaxSide),
+  );
+  try {
+    return (await codec.getNextFrame()).image;
+  } finally {
+    codec.dispose();
+  }
+}
+
+/// A new picture: [image] on white (for see-through PNGs) with [strokes]
+/// on top, turned a quarter left when [rotateLeft], and shrunk to [maxSide]
+/// on its long side when bigger.
+Future<ui.Image> renderChatPhoto(
+  ui.Image image, {
+  List<PenStroke> strokes = const [],
+  bool rotateLeft = false,
+  int? maxSide,
+}) async {
+  var scale = 1.0;
+  if (maxSide != null) scale = math.min(1.0, maxSide / math.max(image.width, image.height));
+  final w = math.max(1, (image.width * scale).round()), h = math.max(1, (image.height * scale).round());
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  if (rotateLeft) {
+    canvas
+      ..translate(0, w.toDouble())
+      ..rotate(-math.pi / 2);
+  }
+  final area = Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble());
+  canvas
+    ..drawRect(area, Paint()..color = Colors.white)
+    ..drawImageRect(
+      image,
+      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      area,
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+  _paintStrokes(canvas, area.size, strokes);
+  final picture = recorder.endRecording();
+  try {
+    return await (rotateLeft ? picture.toImage(h, w) : picture.toImage(w, h));
+  } finally {
+    picture.dispose();
+  }
+}
+
+/// The photo as it is sent: pen lines drawn in, at most [chatPhotoMaxSide]
+/// on its long side, JPEG. The only time the photo is encoded.
+Future<(Uint8List, int, int)> encodeChatPhoto(ui.Image image, List<PenStroke> strokes) async {
+  final out = await renderChatPhoto(image, strokes: strokes, maxSide: chatPhotoMaxSide);
+  try {
+    final rgba = (await out.toByteData())!.buffer.asUint8List();
+    return (await compute(_jpeg, (rgba, out.width, out.height)), out.width, out.height);
+  } finally {
+    out.dispose();
+  }
+}
+
+Uint8List _jpeg((Uint8List, int, int) p) {
+  final (rgba, width, height) = p;
+  final image = img.Image.fromBytes(width: width, height: height, bytes: rgba.buffer, numChannels: 4);
+  return img.encodeJpg(image, quality: 85);
 }

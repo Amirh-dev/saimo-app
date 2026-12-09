@@ -133,13 +133,11 @@ class PickedChatFile {
   final String name;
 }
 
-/// A photo from the camera or gallery, already no wider than 2048.
+/// A photo from the camera or gallery as it was taken: the editor works on
+/// it at full size and shrinks it once, when it is sent.
 Future<Uint8List?> pickChatPhoto(ChatAttachSource source) async {
   final file = await ImagePicker().pickImage(
     source: source == ChatAttachSource.camera ? ImageSource.camera : ImageSource.gallery,
-    maxWidth: 2048,
-    maxHeight: 2048,
-    imageQuality: 92,
   );
   return file?.readAsBytes();
 }

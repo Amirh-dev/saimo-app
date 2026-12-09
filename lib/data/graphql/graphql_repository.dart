@@ -8,6 +8,7 @@ import 'package:gql_http_link/gql_http_link.dart';
 import 'package:http/http.dart' as http;
 import 'package:simo_learn/data/auth/token_storage.dart';
 import 'package:simo_learn/data/graphql/graphql_console_logger.dart';
+import 'package:simo_learn/data/http/app_http_client.dart';
 import 'package:simo_learn/graphql/mutations/__generated__/refresh_token.req.gql.dart';
 
 class UnauthorizedException implements Exception {
@@ -42,10 +43,13 @@ class GraphQLRepository {
     this._client, {
     required TokenStorage tokenStorage,
     required GraphQLConsoleLogger logger,
+    http.Client? httpClient,
   })  : _tokenStorage = tokenStorage,
-        _logger = logger;
+        _logger = logger,
+        _http = httpClient ?? appHttpClient;
 
   final Client _client;
+  final http.Client _http;
   final TokenStorage _tokenStorage;
   final GraphQLConsoleLogger _logger;
   Future<String?>? _refreshFuture;
@@ -194,7 +198,7 @@ class GraphQLRepository {
       late final http.Response response;
       late final Object? decoded;
       try {
-        response = await http.post(
+        response = await _http.post(
           Uri.parse(_logger.endpoint),
           headers: {
             'Content-Type': 'application/json',

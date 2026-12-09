@@ -88,7 +88,7 @@ void main() {
   });
 
   group('saving the major after the account is created', () {
-    Future<_AuthHarness> registeredHarness() => _createHarness(
+    Future<_AuthHarness> registeredHarness(http.Client client) => _createHarness(
           Link.function((request, [forward]) async* {
             if (request.operation.operationName == 'Register') {
               yield _dataResponse({
@@ -104,6 +104,7 @@ void main() {
               yield _verifyResponse();
             }
           }),
+          httpClient: client,
         );
 
     Future<void> register(_AuthHarness harness) async {
@@ -122,17 +123,14 @@ void main() {
     }
 
     test('sends the chosen major as its server value', () async {
-      final harness = await registeredHarness();
-      addTearDown(harness.authCubit.close);
       Map<String, dynamic>? sent;
+      final harness = await registeredHarness(MockClient((request) async {
+        sent = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response('{"data":{"updateProfile":{"id":"new-user"}}}', 200);
+      }));
+      addTearDown(harness.authCubit.close);
 
-      await http.runWithClient(
-        () => register(harness),
-        () => MockClient((request) async {
-          sent = jsonDecode(request.body) as Map<String, dynamic>;
-          return http.Response('{"data":{"updateProfile":{"id":"new-user"}}}', 200);
-        }),
-      );
+      await register(harness);
 
       expect(sent?['variables'], {
         'input': {'major': 'ART'},
@@ -141,13 +139,10 @@ void main() {
     });
 
     test('a failed save does not fail the registration', () async {
-      final harness = await registeredHarness();
+      final harness = await registeredHarness(MockClient((_) async => throw http.ClientException('offline')));
       addTearDown(harness.authCubit.close);
 
-      await http.runWithClient(
-        () => register(harness),
-        () => MockClient((_) async => throw http.ClientException('offline')),
-      );
+      await register(harness);
 
       expect(harness.authCubit.state, isA<AuthAuthenticated>());
     });
@@ -278,13 +273,14 @@ Response _verifyResponse({int expiresInSeconds = 900}) {
   });
 }
 
-Future<_AuthHarness> _createHarness(Link link) async {
+Future<_AuthHarness> _createHarness(Link link, {http.Client? httpClient}) async {
   SharedPreferences.setMockInitialValues({});
   final tokenStorage = await TokenStorage.create();
   final repository = GraphQLRepository(
     Client(link: link),
     tokenStorage: tokenStorage,
     logger: GraphQLConsoleLogger(endpoint: 'https://example.invalid/graphql'),
+    httpClient: httpClient,
   );
   return _AuthHarness(
     AuthCubit(graphQLRepository: repository, tokenStorage: tokenStorage),
