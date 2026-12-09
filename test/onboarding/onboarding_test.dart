@@ -19,7 +19,6 @@ void main() {
     test('starts only at registration, then walks through the steps', () {
       final store = OnboardingStore.forTest();
       expect(store.showWelcome, isFalse);
-      expect(store.showChecklist, isFalse);
 
       // Steps done before registration count for nothing.
       store.markPlanned();
@@ -28,27 +27,23 @@ void main() {
       store.start();
       expect(store.showWelcome, isTrue);
       expect(store.showTaskHint, isTrue);
-      expect(store.showChecklist, isTrue);
-      expect(store.doneCount, 0);
 
       store.markWelcomeSeen();
       expect(store.showWelcome, isFalse);
 
       store.markPlanned();
       expect(store.showTaskHint, isFalse);
-      expect(store.doneCount, 1);
 
       store.markStudied();
       store.markGoalSet();
-      expect(store.isComplete, isTrue);
-      expect(store.showChecklist, isFalse);
+      expect(store.studied, isTrue);
+      expect(store.goalSet, isTrue);
     });
 
     test('a finished task also counts as a plan', () {
       final store = OnboardingStore.forTest()..start();
       store.markStudied();
       expect(store.planned, isTrue);
-      expect(store.doneCount, 2);
     });
 
     test('the counselor offer is made once', () {
@@ -75,7 +70,7 @@ void main() {
     test('signing out ends it', () async {
       final store = OnboardingStore.forTest()..start();
       store.reset();
-      expect(store.showChecklist, isFalse);
+      expect(store.showTaskHint, isFalse);
       await store.saved;
 
       final next = OnboardingStore.forTest();
@@ -88,7 +83,6 @@ void main() {
       await store.load();
       expect(store.showWelcome, isFalse);
       expect(store.showTaskHint, isFalse);
-      expect(store.showChecklist, isFalse);
     });
   });
 
@@ -148,44 +142,6 @@ void main() {
       await tester.tap(_key('onboarding-welcome-later'));
       await tester.pumpAndSettle();
       expect(results, [false]);
-    });
-  });
-
-  group('home checklist', () {
-    testWidgets('shows progress and a button on the next step',
-        (tester) async {
-      final store = OnboardingStore.forTest()..start();
-      store.markPlanned();
-      final taps = <String>[];
-      await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-          body: Directionality(
-            textDirection: TextDirection.rtl,
-            child: StartChecklistCard(
-              store: store,
-              onPlan: () => taps.add('plan'),
-              onStudy: () => taps.add('study'),
-              onGoal: () => taps.add('goal'),
-            ),
-          ),
-        ),
-      ));
-      await tester.pumpAndSettle();
-
-      expect(find.text('شروع با سایمو'), findsOneWidget);
-      expect(find.text('۱ از ۳ انجام شد'), findsOneWidget);
-      // Only the next step has a button.
-      expect(find.text('تسک‌ها'), findsOneWidget);
-      expect(find.text('ساختن'), findsNothing);
-      expect(find.text('هدف خودتو مشخص کن'), findsOneWidget);
-      expect(find.text('با مشاورها آشنا شو'), findsNothing);
-
-      await tester.tap(_key('onboarding-step-study'));
-      await tester.tap(_key('onboarding-step-goal'));
-      // A done step does nothing.
-      await tester.tap(_key('onboarding-step-plan'));
-      await tester.pumpAndSettle();
-      expect(taps, ['study', 'goal']);
     });
   });
 

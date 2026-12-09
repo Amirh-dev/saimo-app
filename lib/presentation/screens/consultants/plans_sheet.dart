@@ -144,7 +144,7 @@ final List<ConsultationPlan> kPlans = [
     icon: SolarIconsBold.userSpeakRounded,
     features: const [
       'برنامه هفتگی شخصی با متد سایمو',
-      'جدول مرور هوشمند درس‌ها',
+      'زمان‌بندی مرور درس‌ها',
       '۱ تماس در هفته با مشاور',
       'بررسی روزانه گزارش کار',
     ],

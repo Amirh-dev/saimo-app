@@ -846,7 +846,7 @@ class _PlanTable extends StatelessWidget {
   // a string is shown as is.
   static const _rows = <(String, List<Object>)>[
     ('برنامهٔ هفتگی و گزارش روزانه', [true, true, true]),
-    ('جدول مرور هوشمند', [true, true, true]),
+    ('زمان‌بندی مرور درس‌ها', [true, true, true]),
     ('تماس در هفته', ['۱', '۲', '۲']),
     ('چت هر روز', [false, true, true]),
     ('تحلیل آزمون', [false, true, true]),

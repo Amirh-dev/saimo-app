@@ -47,18 +47,8 @@ class OnboardingStore extends ChangeNotifier {
   /// The hint at the tasks screen's add button, until the first task exists.
   bool get showTaskHint => _active && !_planned;
 
-  /// The home checklist, until every step is done.
-  bool get showChecklist => _active && !isComplete;
-
   /// The counselor offer after the first finished task, once.
   bool get shouldOfferCounselor => _active && !_offerShown;
-
-  int get doneCount =>
-      (_planned ? 1 : 0) + (_studied ? 1 : 0) + (_goalSet ? 1 : 0);
-
-  static const int stepCount = 3;
-
-  bool get isComplete => doneCount == stepCount;
 
   /// Reads the saved progress; later calls wait for the first read.
   Future<void> load() => _loading ??= _read();

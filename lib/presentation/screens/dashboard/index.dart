@@ -279,26 +279,6 @@ class _DashboardContent extends StatelessWidget {
                       onBack: cubit.load,
                     ),
                   ),
-                  // A new student's first steps, above everything else
-                  // until they are done.
-                  ListenableBuilder(
-                    listenable: OnboardingStore.instance,
-                    builder: (context, _) {
-                      final onboarding = OnboardingStore.instance;
-                      if (!onboarding.showChecklist) {
-                        return const SizedBox.shrink();
-                      }
-                      return Padding(
-                        padding: const EdgeInsets.only(top: 12, bottom: 24),
-                        child: StartChecklistCard(
-                          store: onboarding,
-                          onPlan: () => TasksScreen.openToday(context),
-                          onStudy: () => TasksScreen.openToday(context),
-                          onGoal: () => openGoals(context),
-                        ),
-                      );
-                    },
-                  ),
                   // Today's plan: the second way to start, a planned task.
                   const SizedBox(height: 28),
                   _DashboardSection(

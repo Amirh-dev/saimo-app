@@ -136,7 +136,7 @@ Future<void> _closeHome(WidgetTester tester, DashboardCubit cubit) async {
 void main() {
   setUpAll(loadAppFonts);
 
-  testWidgets('a new student is welcomed once, then guided from the home',
+  testWidgets('a new student is welcomed once, with no checklist after',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
     final onboarding = OnboardingStore.instance;
@@ -150,9 +150,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('onboarding-welcome-later')));
     await tester.pumpAndSettle();
     expect(onboarding.showWelcome, isFalse);
-    expect(find.byKey(const ValueKey('onboarding-checklist')), findsOneWidget);
-    expect(find.text('برنامه‌ی امروزتو بچین'), findsOneWidget);
-    expect(find.text('۰ از ۳ انجام شد'), findsOneWidget);
+    expect(find.byKey(const ValueKey('onboarding-checklist')), findsNothing);
+    expect(find.text('برنامه‌ی امروزتو بچین'), findsNothing);
 
     await _closeHome(tester, cubit);
   });
@@ -168,7 +167,6 @@ void main() {
     final cubit = await _pumpHome(tester, [_task('bio', 'زیست', 45)]);
     await tester.pump();
     expect(onboarding.planned, isTrue);
-    expect(find.text('۱ از ۳ انجام شد'), findsOneWidget);
 
     await _closeHome(tester, cubit);
   });
