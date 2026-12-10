@@ -74,10 +74,8 @@ void main() {
   }
 
   Future<void> toggleDef(WidgetTester tester) async {
-    final y = tester.getTopLeft(find.textContaining('گلیکولیز', findRichText: true).first).dy;
-    final spots = find.bySemanticsLabel('کارت از این بخش').evaluate().map((e) => tester.getCenter(find.byWidget(e.widget))).where((c) => c.dy > y).toList()
-      ..sort((a, b) => a.dy.compareTo(b.dy));
-    await tester.tapAt(spots.first);
+    // A block goes into the box with a swipe to the left.
+    await tester.drag(find.byKey(ValueKey('swipe-card-${def.id}')), const Offset(-140, 0));
     await tester.pumpAndSettle();
   }
 

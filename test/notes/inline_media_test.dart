@@ -146,9 +146,9 @@ void main() {
       expect(find.byType(InlinePhotoBlock), findsOneWidget);
       expect(find.byType(InlinePhotoThumb), findsOneWidget);
       expect(find.textContaining('[[', findRichText: true), findsNothing);
-      // The page is grid paper; a block's cards are a mark in its corner.
+      // The page is grid paper; a block not in the box has no card mark.
       expect(find.byKey(const ValueKey('paper-plain')), findsNothing);
-      expect(find.bySemanticsLabel('کارت از این بخش'), findsWidgets);
+      expect(find.bySemanticsLabel('کارت از این بخش'), findsNothing);
       await shoot(tester, 'read');
       // A tap on the small photo opens it big.
       await tester.tap(find.byType(InlinePhotoThumb));
@@ -179,7 +179,7 @@ void main() {
       final n = note();
       await show(tester, n, editing: true);
       expect(find.byKey(const ValueKey('paper-plain')), findsOneWidget);
-      expect(find.text('تمام'), findsOneWidget);
+      expect(find.byKey(const ValueKey('own-done')), findsOneWidget);
       expect(find.text('در حال نوشتن'), findsOneWidget);
       expect(find.bySemanticsLabel('کارت از این بخش'), findsNothing);
       final steps = n.blocks[2];

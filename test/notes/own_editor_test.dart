@@ -60,6 +60,17 @@ OwnNote _note() {
 /// Taps (or long-presses) the [label] control of [anchor]'s block (each
 /// block has its card button beside its top, on the left).
 Future<void> tapAbove(WidgetTester tester, Finder anchor, Pattern label, {bool long = false}) async {
+  // A block not yet in the box has no mark: it goes in with a swipe to the
+  // left (the same as the old empty mark's tap).
+  if (label == 'کارت از این بخش') {
+    final block = find.ancestor(
+      of: anchor.first,
+      matching: find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('swipe-card-')),
+    );
+    await tester.drag(block.first, const Offset(-140, 0));
+    await tester.pumpAndSettle();
+    return;
+  }
   final y = tester.getTopLeft(anchor.first).dy;
   // The card mark sits in the block's lower corner: the first one below
   // the anchor's top.
@@ -73,7 +84,20 @@ Future<void> tapAbove(WidgetTester tester, Finder anchor, Pattern label, {bool l
 final cardToggle = RegExp('کارت از این بخش\$');
 
 /// Reading a note: a long press on a block's card toggle opens its card sheet.
-Future<void> openCardSheet(WidgetTester tester, String text) => tapAbove(tester, find.textContaining(text), cardToggle, long: true);
+Future<void> openCardSheet(WidgetTester tester, String text) async {
+  final anchor = find.textContaining(text, findRichText: true);
+  final y = tester.getTopLeft(anchor.first).dy;
+  final hasMark = find.bySemanticsLabel(cardToggle).evaluate().any((e) => tester.getCenter(find.byWidget(e.widget)).dy > y);
+  // Not in the box yet: a swipe puts it in (or opens the sheet when words
+  // must be picked); then the mark's long press opens the sheet.
+  if (!hasMark) {
+    await tapAbove(tester, anchor, 'کارت از این بخش');
+    if (find.byType(BottomSheet).evaluate().isNotEmpty) return;
+    await tester.pump(const Duration(seconds: 7));
+    await tester.pumpAndSettle();
+  }
+  await tapAbove(tester, anchor, cardToggle, long: true);
+}
 
 void main() {
   setUpAll(loadAppFonts);
@@ -147,7 +171,7 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
     expect(own.saves.last, contains('متن دوم'));
     expect(find.text('در حال نوشتن'), findsOneWidget);
-    await tester.tap(find.text('تمام'));
+    await tester.tap(find.byKey(const ValueKey('own-done')));
     await tester.pump(const Duration(seconds: 2));
   });
 
@@ -227,6 +251,42 @@ void main() {
     await tester.tap(find.byTooltip('یه قدم برگرد'));
     await tester.pumpAndSettle();
     expect(note.blocks.first.text, 'متن اول');
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('holding the handle still opens the same menu; holding and moving drags the block', (tester) async {
+    final note = _note();
+    await show(tester, note);
+    await tester.tap(find.text('متن اول'));
+    await tester.pumpAndSettle();
+    final grip = find.bySemanticsLabel('کارهای این بلاک');
+    await tester.longPress(grip);
+    await tester.pumpAndSettle();
+    expect(find.text('پاکش کن'), findsOneWidget);
+    await tester.tapAt(const Offset(200, 40));
+    await tester.pumpAndSettle();
+    expect(find.text('پاکش کن'), findsNothing);
+    // Hold, then move down: the block moves, no menu.
+    final g = await tester.startGesture(tester.getCenter(grip));
+    await tester.pump(const Duration(milliseconds: 700));
+    for (var i = 0; i < 10; i++) {
+      await g.moveBy(const Offset(0, 25));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await g.up();
+    await tester.pumpAndSettle();
+    expect(find.text('پاکش کن'), findsNothing);
+    expect(note.blocks.first.text, isNot('متن اول'));
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('back while writing ends writing and stays on the note; back again leaves', (tester) async {
+    await show(tester, _note());
+    expect(find.byKey(const ValueKey('own-done')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('own-done')), findsNothing);
+    expect(find.bySemanticsLabel('ویرایش'), findsOneWidget, reason: 'reading the same note');
     await tester.pump(const Duration(seconds: 2));
   });
 
@@ -427,7 +487,9 @@ void main() {
   testWidgets('«مرتب کردن بلاک‌ها» shows one line per block to drag', (tester) async {
     final note = _note();
     await show(tester, note);
-    await tester.tap(find.byTooltip('بیشتر'));
+    await tester.tap(find.byType(OwnBlockView).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('کارهای این بلاک'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('مرتب کردن بلاک‌ها'));
     await tester.pumpAndSettle();
@@ -479,10 +541,10 @@ void main() {
   testWidgets('the note and flashcards switch shows only while reading', (tester) async {
     await show(tester, _note());
     expect(find.text('فلش‌کارت‌ها'), findsNothing);
-    await tester.tap(find.text('تمام'));
+    await tester.tap(find.byKey(const ValueKey('own-done')));
     await tester.pumpAndSettle();
     expect(find.text('فلش‌کارت‌ها'), findsOneWidget);
-    await tester.tap(find.text('ویرایش'));
+    await tester.tap(find.bySemanticsLabel('ویرایش'));
     await tester.pumpAndSettle();
     expect(find.text('فلش‌کارت‌ها'), findsNothing);
     // A block's «کارت‌هاش» opens the cards; the switch is there to come back.
@@ -517,7 +579,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('بستن کیبورد'));
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('کارت'), findsNothing, reason: 'nor on the block bar');
-    await tester.tap(find.text('تمام'));
+    await tester.tap(find.byKey(const ValueKey('own-done')));
     await tester.pumpAndSettle();
     // Reading: each block's card mark sits in its lower corner. A tip's
     // card needs words picked: its mark opens the card sheet.
@@ -666,8 +728,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('برو سر بلاکش'));
     await tester.pumpAndSettle();
-    expect(find.text('ویرایش'), findsOneWidget);
-    expect(find.text('تمام'), findsNothing);
+    expect(find.bySemanticsLabel('ویرایش'), findsOneWidget);
+    expect(find.byKey(const ValueKey('own-done')), findsNothing);
     await tester.pump(const Duration(seconds: 2));
   });
 
@@ -736,7 +798,7 @@ void main() {
     final pic = OwnBlock(type: OwnBlockType.figure, image: 'own/pic-1.jpg');
     note.blocks.insert(0, pic);
     await show(tester, note, editing: false);
-    await tester.tap(find.bySemanticsLabel('کارت از این بخش').first);
+    await tester.drag(find.byKey(ValueKey('swipe-card-${pic.id}')), const Offset(-140, 0));
     await tester.pumpAndSettle();
     expect(find.text('از این عکس کارت بساز'), findsOneWidget);
     await tester.tap(find.text('برچسب بچسبون').last);

@@ -17,6 +17,8 @@ import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/features/auth/cubit/auth_cubit.dart';
 import 'package:simo_learn/features/dashboard/cubit/dashboard_cubit.dart';
+import 'package:simo_learn/features/dashboard/dashboard_repository.dart' show DashboardGoal;
+import 'package:simo_learn/presentation/screens/goals/index.dart' show openGoals;
 import 'package:simo_learn/features/auth/username_repository.dart';
 import 'package:simo_learn/features/profile/avatar_uploader.dart';
 import 'package:simo_learn/features/profile/profile_cubit.dart';
@@ -753,6 +755,18 @@ class _ProfileAccountMenu extends StatelessWidget {
             onTap: onPremium,
           ),
           const SizedBox(height: 10),
+          // Goals left the tab bar; their page opens from here (and from
+          // the home's goal strip).
+          _ProfileAccountMenuTile(
+            key: const ValueKey('open-goals'),
+            title: 'اهداف من',
+            subtitle: _goalLine(context.select((DashboardCubit c) => c.state.goals)),
+            icon: SolarIconsOutline.flag,
+            iconColor: AppColors.primary,
+            iconBackground: const Color(0xFFFFE9E2),
+            onTap: () => openGoals(context),
+          ),
+          const SizedBox(height: 10),
           _ProfileAccountMenuTile(
             key: const ValueKey('open-account-details'),
             title: 'مشخصات حساب',
@@ -802,17 +816,33 @@ class _ProfileAccountMenu extends StatelessWidget {
   }
 }
 
+/// Under «اهداف من»: the first running goal and its days left.
+String? _goalLine(List<DashboardGoal>? goals) {
+  if (goals == null) return null;
+  final running = goals.where((g) => g.isRunning).toList();
+  if (running.isEmpty) return 'هنوز هدفی نذاشتی';
+  final g = running.first;
+  final date = g.targetDate;
+  if (date == null) return g.title;
+  final now = DateTime.now();
+  final days = DateTime(date.year, date.month, date.day).difference(DateTime(now.year, now.month, now.day)).inDays;
+  final when = days > 0 ? '${toPersianNumber(days.toString())} روز مانده' : (days == 0 ? 'امروز' : 'موعدش گذشته');
+  return '${g.title} · $when';
+}
+
 class _ProfileAccountMenuTile extends StatelessWidget {
   const _ProfileAccountMenuTile({
     super.key,
     required this.title,
     required this.icon,
     required this.onTap,
+    this.subtitle,
     this.iconColor = AppColors.secondary,
     this.iconBackground = const Color(0xFFEEF0FF),
   });
 
   final String title;
+  final String? subtitle;
   final IconData icon;
   final VoidCallback onTap;
   final Color iconColor;
@@ -837,11 +867,17 @@ class _ProfileAccountMenuTile extends StatelessWidget {
               size: 13,
               color: AppColors.secondary,
             ),
-            const Spacer(),
-            ReText(
-              title,
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  ReText(title, fontSize: 15, fontWeight: FontWeight.w800, maxLines: 1),
+                  if (subtitle != null)
+                    ReText(subtitle!, fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.gray, maxLines: 1, overflow: TextOverflow.ellipsis),
+                ],
+              ),
             ),
             const SizedBox(width: 12),
             Container(

@@ -274,7 +274,7 @@ class MediaLimitSheet extends StatelessWidget {
           NText(
               kind == OwnMediaKind.block
                   ? 'بدون اشتراک، تو همه‌ی جزوه‌هات روی هم ${faNum(limit)} تا بلاک می‌تونی داشته باشی؛ تیتر و متن حساب نمی‌شن و همیشه آزادن. با اشتراک ویژه هر چقدر بخوای بلاک بذار.'
-                  : 'بدون اشتراک، تو همه‌ی جزوه‌هات روی هم ${faNum(limit)} تا $what می‌تونی داشته باشی. با اشتراک ویژه هر چقدر بخوای $what بذار.',
+                  : 'بدون اشتراک، تو همه‌ی جزوه‌هات روی هم ${faNum(limit)} تا $what می‌تونی داشته باشی؛ چه بلاک جدا باشه چه وسط متن. با اشتراک ویژه هر چقدر بخوای $what بذار.',
               size: 13.5, weight: 700, color: AppColors.gray, align: TextAlign.center, maxLines: 4),
           const SizedBox(height: 12),
           Row(children: [

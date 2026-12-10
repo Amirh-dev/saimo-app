@@ -69,6 +69,17 @@ class _Own implements OwnNotesRepository {
 /// Taps (or long-presses) the [label] control of [anchor]'s block (each
 /// block has its card button beside its top, on the left).
 Future<void> tapAbove(WidgetTester tester, Finder anchor, Pattern label, {bool long = false}) async {
+  // A block not yet in the box has no mark: it goes in with a swipe to the
+  // left (the same as the old empty mark's tap).
+  if (label == 'کارت از این بخش') {
+    final block = find.ancestor(
+      of: anchor.first,
+      matching: find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('swipe-card-')),
+    );
+    await tester.drag(block.first, const Offset(-140, 0));
+    await tester.pumpAndSettle();
+    return;
+  }
   final y = tester.getTopLeft(anchor.first).dy;
   // The card mark sits in the block's lower corner: the first one below
   // the anchor's top.
@@ -82,7 +93,20 @@ Future<void> tapAbove(WidgetTester tester, Finder anchor, Pattern label, {bool l
 final cardToggle = RegExp('کارت از این بخش\$');
 
 /// Reading a note: a long press on a block's card toggle opens its card sheet.
-Future<void> openCardSheet(WidgetTester tester, String text) => tapAbove(tester, find.textContaining(text), cardToggle, long: true);
+Future<void> openCardSheet(WidgetTester tester, String text) async {
+  final anchor = find.textContaining(text, findRichText: true);
+  final y = tester.getTopLeft(anchor.first).dy;
+  final hasMark = find.bySemanticsLabel(cardToggle).evaluate().any((e) => tester.getCenter(find.byWidget(e.widget)).dy > y);
+  // Not in the box yet: a swipe puts it in (or opens the sheet when words
+  // must be picked); then the mark's long press opens the sheet.
+  if (!hasMark) {
+    await tapAbove(tester, anchor, 'کارت از این بخش');
+    if (find.byType(BottomSheet).evaluate().isNotEmpty) return;
+    await tester.pump(const Duration(seconds: 7));
+    await tester.pumpAndSettle();
+  }
+  await tapAbove(tester, anchor, cardToggle, long: true);
+}
 
 void main() {
   setUpAll(loadAppFonts);
@@ -169,7 +193,7 @@ void main() {
 
   testWidgets('reading a note', (tester) async {
     await show(tester, _filled());
-    expect(find.text('ویرایش'), findsOneWidget);
+    expect(find.bySemanticsLabel('ویرایش'), findsOneWidget);
     expect(find.textContaining('کارت'), findsWidgets);
     await shoot(tester, 'read');
   });
@@ -275,9 +299,11 @@ void main() {
     await shoot(tester, 'added-after');
   });
 
-  testWidgets('sections live in «⋯»', (tester) async {
+  testWidgets('sections live in the block menu (⋮)', (tester) async {
     await show(tester, _filled(), editing: true);
-    await tester.tap(find.byTooltip('بیشتر'));
+    await tester.tap(find.byType(OwnBlockView).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('کارهای این بلاک'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('بخش‌های جزوه'));
     await tester.pumpAndSettle();
@@ -286,9 +312,11 @@ void main() {
     await shoot(tester, 'sections');
   });
 
-  testWidgets('«مرتب کردن بلاک‌ها» from «⋯»', (tester) async {
+  testWidgets('«مرتب کردن بلاک‌ها» from the block menu (⋮)', (tester) async {
     await show(tester, _filled(), editing: true);
-    await tester.tap(find.byTooltip('بیشتر'));
+    await tester.tap(find.byType(OwnBlockView).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('کارهای این بلاک'));
     await tester.pumpAndSettle();
     await shoot(tester, 'more');
     await tester.tap(find.text('مرتب کردن بلاک‌ها'));
@@ -415,7 +443,7 @@ void main() {
     await tester.enterText(find.byType(TextField).at(2), 'گلیکولیز');
     await tester.enterText(find.byType(TextField).at(3), 'شکستن گلوکز');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('تمام'));
+    await tester.tap(find.byKey(const ValueKey('own-done')));
     await tester.pumpAndSettle();
     await shoot(tester, 'card-button');
     await tapAbove(tester, find.textContaining('گلیکولیز شکستن گلوکز', findRichText: true), 'کارت از این بخش');
@@ -435,7 +463,7 @@ void main() {
     final note = _filled();
     note.blocks[1].cards = [];
     await show(tester, note);
-    await tapAbove(tester, find.text('تعریف'), cardToggle);
+    await tapAbove(tester, find.text('تعریف'), 'کارت از این بخش');
     expect(find.text('رفت تو جعبه'), findsOneWidget);
     await shoot(tester, 'made-bar');
     await tester.pump(const Duration(seconds: 7));

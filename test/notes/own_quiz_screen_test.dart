@@ -83,7 +83,7 @@ void main() {
     // Meaning, two highlights, formula, trap.
     expect(find.text('۰ از ۵'), findsOneWidget);
     expect(find.text('بیرون'), findsOneWidget);
-    expect(find.text('ویرایش'), findsNothing);
+    expect(find.bySemanticsLabel('ویرایش'), findsNothing);
     expect(find.bySemanticsLabel('پوشیده؛ بزن تا ببینی'), findsNWidgets(3));
     expect(find.bySemanticsLabel('جای خالی؛ بزن تا ببینی'), findsNWidgets(2));
     expect(find.textContaining('تغییر سرعت تقسیم'), findsNothing);
@@ -124,7 +124,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('خودت رو بسنج'), findsOneWidget);
-    expect(find.text('ویرایش'), findsOneWidget);
+    expect(find.bySemanticsLabel('ویرایش'), findsOneWidget);
     final p = note.blocks[2], key = note.blocks[3], def = note.blocks[1];
     expect(p.cards.single.kind, ReviewKind.cloze);
     expect(p.cards.single.cloze.firstWhere((c) => c.blank).text, 'تندشونده');

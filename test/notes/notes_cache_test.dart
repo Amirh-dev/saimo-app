@@ -209,7 +209,7 @@ void main() {
     await tester.tap(find.text('تنفس یاخته‌ای').last);
     await tester.pumpAndSettle();
     expect(find.text('متن جزوه'), findsOneWidget);
-    expect(find.text('ویرایش'), findsOneWidget);
+    expect(find.bySemanticsLabel('ویرایش'), findsOneWidget);
     expect(find.byType(OwnNoteScreen), findsOneWidget);
   });
 }

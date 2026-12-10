@@ -3,7 +3,16 @@ import 'dart:async';
 import 'package:ferry/ferry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../tasks/support/app_fonts.dart';
+import 'package:simo_learn/features/goals/cubit/goals_cubit.dart';
+import 'package:simo_learn/features/goals/cubit/goals_cubit.dart';
+import 'package:simo_learn/features/goals/goals_repository.dart';
+import 'package:simo_learn/presentation/screens/goals/index.dart' show GoalScreen;
 // gql_exec is exposed by Ferry for the in-memory test link.
 // ignore: depend_on_referenced_packages
 import 'package:gql_exec/gql_exec.dart';
@@ -253,6 +262,34 @@ void main() {
     expect(find.byKey(const ValueKey('purchase-premium-plan')), findsNothing);
   });
 
+  testWidgets('«اهداف من» in the account menu opens the goals page', (tester) async {
+    if (const String.fromEnvironment('SHOT_DIR').isNotEmpty) await loadAppFonts();
+    SharedPreferences.setMockInitialValues({});
+    final storage = await TokenStorage.create();
+    final repository = _ProfileGraphQLRepository(storage);
+
+    await tester.pumpWidget(_profileTestApp(repository, const ProfileScreen()));
+    await tester.pumpAndSettle();
+
+    final goals = find.byKey(const ValueKey('open-goals'));
+    await tester.ensureVisible(goals);
+    const shotDir = String.fromEnvironment('SHOT_DIR');
+    if (shotDir.isNotEmpty) {
+      await tester.pumpAndSettle();
+      final boundary = tester.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+      final bytes = await tester.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 2);
+        final data = await image.toByteData(format: ui.ImageByteFormat.png);
+        return data!.buffer.asUint8List();
+      });
+      File('$shotDir/profile-goals.png').writeAsBytesSync(bytes!);
+    }
+    expect(find.text('اهداف من'), findsOneWidget);
+    await tester.tap(goals);
+    await tester.pumpAndSettle();
+    expect(find.byType(GoalScreen), findsOneWidget);
+  });
+
   testWidgets('reopening profile reuses the session-cached getMe response',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
@@ -491,6 +528,7 @@ Widget _profileTestApp(
         BlocProvider(
           create: (_) => DashboardCubit(DashboardRepository(repository)),
         ),
+        BlocProvider(create: (_) => GoalsCubit(GoalsRepository(repository))),
       ],
       child: MaterialApp(home: home),
     ),

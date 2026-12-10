@@ -235,7 +235,7 @@ void main() {
       expect(n.blocks.single.text, startsWith('مرحله دوم تنفس یاخته‌ای. [[ویس ۰:۰۱|v:u1/new.m4a:1:'));
       await shoot(tester, 'voice-added');
       // Reading: a small pill in the line.
-      await tester.tap(find.text('تمام'));
+      await tester.tap(find.byKey(const ValueKey('own-done')));
       await tester.pumpAndSettle();
       expect(find.byType(InlineVoiceChip), findsOneWidget);
       expect(find.textContaining('[['), findsNothing);

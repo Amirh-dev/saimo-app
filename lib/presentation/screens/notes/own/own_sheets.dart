@@ -915,21 +915,8 @@ Future<void> showSectionsSheet(BuildContext context,
   });
 }
 
-/// The editor's «⋯»: 0 the note's sections, 2 reorder the blocks.
-Future<int?> showMoreSheet(BuildContext context) => _sheet<int>(
-      context,
-      (context) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const _Grab(),
-          _ActionRow(icon: Icons.format_list_bulleted_rounded, label: 'بخش‌های جزوه', onTap: () => Navigator.of(context).pop(0)),
-          _ActionRow(icon: Icons.swap_vert_rounded, label: 'مرتب کردن بلاک‌ها', onTap: () => Navigator.of(context).pop(2)),
-        ]),
-      ),
-    );
-
 /// What the block handle's menu can do.
-enum BlockAction { addAfter, duplicate, up, down, copy, delete, cards }
+enum BlockAction { addAfter, duplicate, up, down, copy, delete, cards, sections, reorder }
 
 /// The block handle's menu: everything about one block, in one place, so
 /// nothing has to be found by long-pressing its text.
@@ -964,7 +951,7 @@ Future<BlockAction?> showBlockMenuSheet(BuildContext context, OwnBlock block, {r
           const _Grab(),
           NText('بلاک «${block.type.label}»', size: 16, weight: 900, maxLines: 1),
           const SizedBox(height: 2),
-          NText(cards > 0 ? '${faNum(cards)} کارت تو جعبه داره. برای جابه‌جایی، دستگیره‌ش رو نگه دار و بکش.' : 'برای جابه‌جایی، دستگیره‌ش رو نگه دار و بکش.',
+          NText(cards > 0 ? '${faNum(cards)} کارت تو جعبه داره. برای جابه‌جایی، دکمهٔ سه‌نقطهٔ کنارش رو نگه دار و بکش.' : 'برای جابه‌جایی، دکمهٔ سه‌نقطهٔ کنارش رو نگه دار و بکش.',
               size: 12, weight: 600, color: AppColors.gray, maxLines: 2),
           const SizedBox(height: 12),
           Row(children: [
@@ -977,6 +964,9 @@ Future<BlockAction?> showBlockMenuSheet(BuildContext context, OwnBlock block, {r
           _ActionRow(icon: Icons.library_add_outlined, label: 'یکی مثل این', onTap: () => pick(BlockAction.duplicate)),
           if (!block.isEmpty) _ActionRow(icon: Icons.copy_rounded, label: 'کپی متن', onTap: () => pick(BlockAction.copy)),
           if (cards > 0) _ActionRow(icon: Icons.style_outlined, label: 'کارت‌هاش', onTap: () => pick(BlockAction.cards)),
+          // The whole note (the editor's bar has no menu of its own).
+          _ActionRow(icon: Icons.format_list_bulleted_rounded, label: 'بخش‌های جزوه', onTap: () => pick(BlockAction.sections)),
+          _ActionRow(icon: Icons.swap_vert_rounded, label: 'مرتب کردن بلاک‌ها', onTap: () => pick(BlockAction.reorder)),
           _ActionRow(
             icon: Icons.delete_outline_rounded,
             label: cards > 0 ? 'پاکش کن، با ${faNum(cards)} کارتش' : 'پاکش کن',

@@ -793,6 +793,10 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
         _delete(b);
       case BlockAction.cards:
         _openCards();
+      case BlockAction.sections:
+        _openSections();
+      case BlockAction.reorder:
+        await _reorder();
     }
   }
 
@@ -801,8 +805,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
   void _backspaceDelete(OwnBlock b) {
     final i = _blocks.indexOf(b);
     if (i < 0 || _blocks.length < 2) return;
-    final near =
-        [..._blocks.sublist(0, i).reversed, ..._blocks.sublist(i + 1)].where((x) => x.type != OwnBlockType.figure && x.type != OwnBlockType.voice).firstOrNull;
+    final near = [..._blocks.sublist(0, i).reversed, ..._blocks.sublist(i + 1)].where((x) => x.type != OwnBlockType.figure && x.type != OwnBlockType.voice).firstOrNull;
     _delete(b);
     if (near == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1123,8 +1126,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     final parts = <String>[
       if (b.term.trim().isNotEmpty) '${b.term.trim()}:',
       if (b.text.trim().isNotEmpty) b.text.trim(),
-      for (final (i, it) in b.items.where((x) => x.trim().isNotEmpty).indexed)
-        b.type == OwnBlockType.steps ? '${faNum(i + 1)}. ${it.trim()}' : '- ${it.trim()}',
+      for (final (i, it) in b.items.where((x) => x.trim().isNotEmpty).indexed) b.type == OwnBlockType.steps ? '${faNum(i + 1)}. ${it.trim()}' : '- ${it.trim()}',
       for (final r in b.rows) r.join(' | '),
       for (final c in b.cols) [c.title, c.text].where((x) => x.trim().isNotEmpty).join(': '),
       if (b.sub.trim().isNotEmpty) b.sub.trim(),
@@ -1272,34 +1274,41 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
           selectionHandleColor: AppColors.primary,
         ),
       ),
-      child: Scaffold(
-        backgroundColor: _editing && _tab == 0 ? Colors.white : Kit.paper,
-        body: Directionality(
-          textDirection: TextDirection.rtl,
-          child: SafeArea(
-            bottom: false,
-            child: _failed
-                ? NMessage(title: 'جزوه باز نشد', body: 'اینترنتت رو چک کن.', action: 'دوباره امتحان کن', onAction: _load)
-                : note == null
-                    ? const Center(child: ReDotsLoader(color: AppColors.black1))
-                    : Stack(children: [
-                        Positioned.fill(
-                          child: Column(children: [
-                            _top(note),
-                            // Writing is one page: the switch to the cards shows only when reading
-                            // (or after a block's card count opened the cards, to get back).
-                            if (_quiz != null) _quizProgress() else if (!_editing || _tab != 0) _segment(note),
-                            // While typing the page ends above the tools bar, not under it.
-                            Expanded(
-                              child: Padding(
-                                padding: EdgeInsets.only(bottom: _field != null ? _toolsBarHeight : 0),
-                                child: _tab == 0 ? _noteTab(note) : _cardsTab(note),
+      // Back while writing ends writing (like the ✓), it does not leave the note.
+      child: PopScope(
+        canPop: !(_editing && _tab == 0),
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && _editing) _finishWriting();
+        },
+        child: Scaffold(
+          backgroundColor: _editing && _tab == 0 ? Colors.white : Kit.paper,
+          body: Directionality(
+            textDirection: TextDirection.rtl,
+            child: SafeArea(
+              bottom: false,
+              child: _failed
+                  ? NMessage(title: 'جزوه باز نشد', body: 'اینترنتت رو چک کن.', action: 'دوباره امتحان کن', onAction: _load)
+                  : note == null
+                      ? const Center(child: ReDotsLoader(color: AppColors.black1))
+                      : Stack(children: [
+                          Positioned.fill(
+                            child: Column(children: [
+                              _top(note),
+                              // Writing is one page: the switch to the cards shows only when reading
+                              // (or after a block's card count opened the cards, to get back).
+                              if (_quiz != null) _quizProgress() else if (!_editing || _tab != 0) _segment(note),
+                              // While typing the page ends above the tools bar, not under it.
+                              Expanded(
+                                child: Padding(
+                                  padding: EdgeInsets.only(bottom: _field != null ? _toolsBarHeight : 0),
+                                  child: _tab == 0 ? _noteTab(note) : _cardsTab(note),
+                                ),
                               ),
-                            ),
-                          ]),
-                        ),
-                        ..._bottom(note),
-                      ]),
+                            ]),
+                          ),
+                          ..._bottom(note),
+                        ]),
+            ),
           ),
         ),
       ),
@@ -1308,13 +1317,22 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
 
   Widget _top(OwnNote note) {
     final (IconData? icon, String status, Color color) = switch (_save) {
-      // Writing: says so (it saves on its own as it goes).
-      _Save.saved when _editing && _tab == 0 => (null, 'در حال نوشتن', AppColors.gray),
       _Save.saved => (Icons.check_rounded, 'ذخیره شد', kRightInk),
       _Save.saving => (null, 'ذخیره…', AppColors.gray),
       _Save.failed => (Icons.cloud_off_rounded, 'فقط رو گوشیت', Kit.yellowInk),
     };
-    final canUndo = _undo.isNotEmpty || (_snapTimer?.isActive ?? false);
+    final writing = _editing && _tab == 0;
+    final statusLine = Semantics(
+      liveRegion: true,
+      child: Row(children: [
+        if (icon != null) ...[Icon(icon, size: 13, color: color), const SizedBox(width: 3)],
+        Flexible(child: NText(status, size: 11.5, weight: 700, color: color, maxLines: 1)),
+      ]),
+    );
+    // Writing: the right-hand button (where «برگشت» sits when reading) is
+    // «تمام», in orange: it ends writing. The page's title is right under
+    // the bar, so the bar says what is going on instead.
+    if (writing) return _writingTop(statusLine);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
       child: Row(children: [
@@ -1322,14 +1340,8 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
         const SizedBox(width: 10),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            NText(_editing ? (_title.text.trim().isEmpty ? 'جزوه بی‌اسم' : _title.text.trim()) : note.title, size: 15, weight: 900, maxLines: 1),
-            Semantics(
-              liveRegion: true,
-              child: Row(children: [
-                if (icon != null) ...[Icon(icon, size: 13, color: color), const SizedBox(width: 3)],
-                Flexible(child: NText(status, size: 11.5, weight: 700, color: color, maxLines: 1)),
-              ]),
-            ),
+            NText(note.title, size: 15, weight: 900, maxLines: 1),
+            statusLine,
           ]),
         ),
         if (_quiz != null)
@@ -1361,95 +1373,92 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
             child: Pressable(
               onTap: _startEditing,
               child: Container(
+                width: 44,
                 height: 44,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
+                alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(100),
                   border: Border.all(color: const Color(0xFFDDDDE6), width: 1.5),
                 ),
-                child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.edit_outlined, size: 17, color: AppColors.black1),
-                  SizedBox(width: 6),
-                  NText('ویرایش', size: 13, weight: 900, maxLines: 1),
-                ]),
+                child: const Icon(Icons.edit_outlined, size: 20, color: AppColors.black1, semanticLabel: 'ویرایش'),
               ),
             ),
           ),
-        if (_editing && _tab == 0) ...[
-          // Undo and redo point the way they do everywhere, not mirrored.
-          Directionality(
-            textDirection: TextDirection.ltr,
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              IconButton(
-                tooltip: 'دوباره',
-                constraints: const BoxConstraints(minWidth: 36, minHeight: 44),
-                padding: EdgeInsets.zero,
-                onPressed: _redo.isEmpty ? null : _redoStep,
-                icon: Icon(Icons.redo_rounded, color: _redo.isEmpty ? AppColors.gray2 : AppColors.black1),
-              ),
-              IconButton(
-                tooltip: 'یه قدم برگرد',
-                constraints: const BoxConstraints(minWidth: 36, minHeight: 44),
-                padding: EdgeInsets.zero,
-                onPressed: canUndo ? _undoStep : null,
-                icon: Icon(Icons.undo_rounded, color: canUndo ? AppColors.black1 : AppColors.gray2),
-              ),
-            ]),
-          ),
-          IconButton(
-            constraints: const BoxConstraints(minWidth: 36, minHeight: 44),
-            padding: EdgeInsets.zero,
-            tooltip: 'بیشتر',
-            onPressed: _more,
-            icon: const Icon(Icons.more_horiz_rounded, color: AppColors.black1),
-          ),
-          Semantics(
-            button: true,
-            child: Pressable(
-              onTap: () {
-                FocusScope.of(context).unfocus();
-                setState(() {
-                  _editing = false;
-                  _selected = null;
-                  _slashFor = null;
-                });
-                _saveTimer?.cancel();
-                _flush();
-              },
-              child: Container(
-                height: 44,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.black1,
-                  borderRadius: BorderRadius.circular(100),
-                  boxShadow: const [BoxShadow(color: Color(0xFF000000), offset: Offset(0, 3))],
-                ),
-                child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.check_rounded, size: 17, color: Colors.white),
-                  SizedBox(width: 5),
-                  NText('تمام', size: 13, weight: 900, color: Colors.white, maxLines: 1),
-                ]),
-              ),
-            ),
-          ),
-        ],
       ]),
     );
   }
 
-  /// «⋯»: the note's sections, and reordering the blocks.
-  Future<void> _more() async {
+  void _finishWriting() {
     FocusScope.of(context).unfocus();
-    final choice = await showMoreSheet(context);
-    if (!mounted || choice == null) return;
-    switch (choice) {
-      case 2:
-        await _reorder();
-      case 0:
-        _openSections();
-    }
+    setState(() {
+      _editing = false;
+      _selected = null;
+      _slashFor = null;
+    });
+    _saveTimer?.cancel();
+    _flush();
+  }
+
+  Widget _writingTop(Widget statusLine) {
+    final canUndo = _undo.isNotEmpty || (_snapTimer?.isActive ?? false);
+    final canRedo = _redo.isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+      child: Row(children: [
+        Semantics(
+          button: true,
+          container: true,
+          label: 'تمام؛ بیرون رفتن از نوشتن',
+          excludeSemantics: true,
+          child: Pressable(
+            key: const ValueKey('own-done'),
+            onTap: _finishWriting,
+            child: Container(
+              width: 44,
+              height: 44,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(
+                color: AppColors.primary,
+                shape: BoxShape.circle,
+                boxShadow: [BoxShadow(color: Color(0xFFB8361A), offset: Offset(0, 3))],
+              ),
+              child: const Icon(Icons.check_rounded, size: 24, color: Colors.white),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const NText('در حال نوشتن', size: 14, weight: 900, maxLines: 1),
+            statusLine,
+          ]),
+        ),
+        // Undo and redo together in one pill: the usable one dark, the
+        // other a gray that still reads. Right to left like the page.
+        Container(
+          height: 44,
+          decoration: BoxDecoration(color: const Color(0xFFF2F2F6), borderRadius: BorderRadius.circular(100)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(
+              tooltip: 'یه قدم برگرد',
+              constraints: const BoxConstraints(minWidth: 42, minHeight: 44),
+              padding: EdgeInsets.zero,
+              onPressed: canUndo ? _undoStep : null,
+              icon: Icon(Icons.undo_rounded, size: 21, color: canUndo ? AppColors.black1 : const Color(0xFFB9BBC7)),
+            ),
+            Container(width: 1, height: 20, color: const Color(0xFFDDDEE6)),
+            IconButton(
+              tooltip: 'دوباره',
+              constraints: const BoxConstraints(minWidth: 42, minHeight: 44),
+              padding: EdgeInsets.zero,
+              onPressed: canRedo ? _redoStep : null,
+              icon: Icon(Icons.redo_rounded, size: 21, color: canRedo ? AppColors.black1 : const Color(0xFFB9BBC7)),
+            ),
+          ]),
+        ),
+      ]),
+    );
   }
 
   /// «مرتب کردن»: every block as one line, to drag around. Moves apply
@@ -1558,12 +1567,8 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
                 textDirection: TextDirection.rtl,
                 style: Kit.style(size: 27, weight: 1000, height: 1.5),
                 maxLength: 80,
-                decoration: InputDecoration(
-                    border: InputBorder.none,
-                    isCollapsed: true,
-                    counterText: '',
-                    hintText: 'عنوان',
-                    hintStyle: Kit.style(size: 27, weight: 1000, color: Kit.ghost, height: 1.5)),
+                decoration:
+                    InputDecoration(border: InputBorder.none, isCollapsed: true, counterText: '', hintText: 'عنوان', hintStyle: Kit.style(size: 27, weight: 1000, color: Kit.ghost, height: 1.5)),
                 onChanged: (_) => _changed(),
               ))
             : Text(note.title, style: Kit.style(size: 27, weight: 1000, height: 1.5)),
@@ -1600,6 +1605,8 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
                     child: Material(color: Colors.transparent, elevation: 14 * a.value, shadowColor: const Color(0x5523232B), child: child),
                   ),
                 ),
+                // A lifted block takes no typing; its field lets go of the keyboard.
+                onReorderStart: (_) => FocusScope.of(context).unfocus(),
                 onReorderItem: (from, to) {
                   HapticFeedback.mediumImpact();
                   setState(() {
@@ -1695,18 +1702,25 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
             child: view,
           )
         : view;
+    // Writing: every other block has a faint dashed outline with its kind
+    // on the edge, so each one's start and end show.
+    final faint = working && !selected && _flash != b.id;
     final stack = Stack(clipBehavior: Clip.none, children: [
       Padding(
         // Reading: room under the block for its card mark.
         padding: EdgeInsets.only(bottom: pill ? 10 : 0),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.all(5),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: selected || _flash == b.id ? AppColors.primary : Colors.transparent, width: 2),
+        child: CustomPaint(
+          key: faint ? ValueKey('faint-block-${b.id}') : null,
+          foregroundPainter: faint ? _FaintOutline(b.type.label) : null,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: const EdgeInsets.all(5),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: selected || _flash == b.id ? AppColors.primary : Colors.transparent, width: 2),
+            ),
+            child: body,
           ),
-          child: body,
         ),
       ),
       // Where the student stopped reading last time.
@@ -1726,8 +1740,9 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
           ),
         ),
       // Reading: the block's cards, small in its lower left corner (where a
-      // right-to-left line leaves room), never a column of its own.
-      if (pill)
+      // right-to-left line leaves room), never a column of its own. Only a
+      // block already in the box has one; a swipe to the left puts it there.
+      if (pill && b.cards.isNotEmpty)
         PositionedDirectional(
           end: 0,
           bottom: 0,
@@ -1921,11 +1936,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
                 onTap: () => _blockMenu(current),
                 child: const Icon(Icons.more_vert_rounded, size: 22, color: AppColors.black1),
               ),
-            _Tool(
-                label: 'بستن کیبورد',
-                background: AppColors.black1,
-                onTap: () => FocusScope.of(context).unfocus(),
-                child: const Icon(Icons.keyboard_hide_outlined, size: 20, color: Colors.white)),
+            _Tool(label: 'بستن کیبورد', background: AppColors.black1, onTap: () => FocusScope.of(context).unfocus(), child: const Icon(Icons.keyboard_hide_outlined, size: 20, color: Colors.white)),
           ]);
         },
       );
@@ -1975,8 +1986,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
         child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           NText('هنوز کارتی نساختی', size: 15, weight: 900),
           SizedBox(height: 4),
-          NText('تو جزوه، دکمه‌ی جعبه کنار هر بلاک رو بزن؛ کارتش خودش میاد این‌جا و تو جعبه لایتنر.',
-              size: 13, weight: 600, color: AppColors.gray, height: 1.8),
+          NText('تو جزوه، دکمه‌ی جعبه کنار هر بلاک رو بزن؛ کارتش خودش میاد این‌جا و تو جعبه لایتنر.', size: 13, weight: 600, color: AppColors.gray, height: 1.8),
         ]),
       ));
     } else {
@@ -1994,8 +2004,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
                 height: 40,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 decoration: BoxDecoration(color: on ? AppColors.black1 : Colors.white, borderRadius: BorderRadius.circular(100)),
-                child: Center(
-                    widthFactor: 1, child: NText('$label ${faNum(n)}', size: 13.5, weight: 900, color: on ? Colors.white : AppColors.black1, maxLines: 1)),
+                child: Center(widthFactor: 1, child: NText('$label ${faNum(n)}', size: 13.5, weight: 900, color: on ? Colors.white : AppColors.black1, maxLines: 1)),
               ),
             ),
           );
@@ -2011,8 +2020,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
       if (shown.isEmpty) {
         children.add(Padding(
           padding: const EdgeInsets.symmetric(vertical: 24),
-          child: NText(_filter == 1 ? 'امروز کارتی از این جزوه نوبتش نیست.' : 'کارت سختی نداری. آفرین!',
-              size: 13.5, weight: 700, color: AppColors.gray, align: TextAlign.center),
+          child: NText(_filter == 1 ? 'امروز کارتی از این جزوه نوبتش نیست.' : 'کارت سختی نداری. آفرین!', size: 13.5, weight: 700, color: AppColors.gray, align: TextAlign.center),
         ));
       }
       String? last;
@@ -2390,7 +2398,6 @@ class _SlashMenu extends StatelessWidget {
   }
 }
 
-
 class _CardTile extends StatefulWidget {
   const _CardTile({required this.block, required this.card, required this.due, required this.onMore});
 
@@ -2656,13 +2663,61 @@ class _Fab extends StatelessWidget {
   }
 }
 
-/// The handle beside the block being worked on: tap for its menu, hold and
+/// Writing: a block's faint dashed outline, with its kind («متن», «تیتر»)
+/// cut into the top edge on the left. Painted, not a text widget, so it
+/// takes no taps and is not read out.
+class _FaintOutline extends CustomPainter {
+  _FaintOutline(this.label);
+
+  final String label;
+
+  static const _line = Color(0xFFD5D7E0);
+  static const _word = Color(0xFFA3A6B4);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final word = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: TextStyle(fontFamily: AppFonts.iranSansVar, fontVariations: AppFonts.fontVariations(900), fontSize: 9.5, height: 1.2, color: _word),
+      ),
+      textDirection: TextDirection.rtl,
+    )..layout();
+    // The gap in the top edge for the word, on the left.
+    const left = 16.0;
+    final gap = (left - 4, left + word.width + 4);
+    final r = RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(18)).deflate(1);
+    final paint = Paint()
+      ..color = _line
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+    for (final m in (Path()..addRRect(r)).computeMetrics()) {
+      var d = 0.0;
+      while (d < m.length) {
+        final seg = m.extractPath(d, math.min(d + 5, m.length));
+        final b = seg.getBounds();
+        // Skip the dashes along the top edge where the word sits.
+        if (!(b.top < 2 && b.right > gap.$1 && b.left < gap.$2)) canvas.drawPath(seg, paint);
+        d += 9;
+      }
+    }
+    word.paint(canvas, Offset(left, -word.height / 2));
+  }
+
+  @override
+  bool shouldRepaint(_FaintOutline old) => old.label != label;
+}
+
+/// The «⋮» beside the block being worked on: tap for its menu, hold and
 /// drag to move it. It sits in the gutter, so the text keeps its own taps.
 class _BlockGrip extends StatelessWidget {
   const _BlockGrip({required this.index, required this.onTap});
 
   final int index;
   final VoidCallback onTap;
+
+  // Where the finger went down, until it moves away.
+  static Offset? _down;
 
   @override
   Widget build(BuildContext context) {
@@ -2673,8 +2728,19 @@ class _BlockGrip extends StatelessWidget {
       excludeSemantics: true,
       child: ReorderableDelayedDragStartListener(
         index: index,
-        child: GestureDetector(
-          onTap: () {
+        // A tap, or a hold let go where it started, opens the menu; a hold
+        // that moves drags the block. Raw pointer events, because the drag
+        // wins the gesture arena once the hold is long enough.
+        child: Listener(
+          onPointerDown: (e) => _down = e.position,
+          onPointerMove: (e) {
+            final d = _down;
+            if (d != null && (e.position - d).distance > 10) _down = null;
+          },
+          onPointerCancel: (_) => _down = null,
+          onPointerUp: (_) {
+            if (_down == null) return;
+            _down = null;
             HapticFeedback.selectionClick();
             onTap();
           },
@@ -2691,7 +2757,7 @@ class _BlockGrip extends StatelessWidget {
                   BoxShadow(color: Color(0x1F19192D), blurRadius: 10, offset: Offset(0, 3)),
                 ],
               ),
-              child: const Icon(Icons.drag_indicator_rounded, size: 20, color: AppColors.black1),
+              child: const Icon(Icons.more_vert_rounded, size: 22, color: AppColors.black1),
             ),
           ),
         ),
@@ -2768,8 +2834,7 @@ class _SwipeToCardState extends State<_SwipeToCard> with TickerProviderStateMixi
   bool _demoPlayed = false;
 
   /// Two small slides to the left and back, as if a finger did it.
-  late final AnimationController _demo = AnimationController(vsync: this, duration: const Duration(milliseconds: 2500))
-    ..addListener(() => setState(() => _dx = _demoPath.evaluate(_demo)));
+  late final AnimationController _demo = AnimationController(vsync: this, duration: const Duration(milliseconds: 2500))..addListener(() => setState(() => _dx = _demoPath.evaluate(_demo)));
   static final Animatable<double> _demoPath = TweenSequence<double>([
     TweenSequenceItem(tween: ConstantTween(0), weight: 700),
     TweenSequenceItem(tween: Tween(begin: 0.0, end: -48.0).chain(CurveTween(curve: Curves.easeOut)), weight: 280),
@@ -2880,22 +2945,25 @@ class _SwipeToCardState extends State<_SwipeToCard> with TickerProviderStateMixi
                 opacity: progress,
                 child: Padding(
                   padding: const EdgeInsets.only(right: 6),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 120),
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: progress >= 1 ? Kit.ink : Colors.white,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Kit.ink, width: 1.5),
+                  // A one-line block is shorter than the icon and its word.
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 120),
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: progress >= 1 ? Kit.ink : Colors.white,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Kit.ink, width: 1.5),
+                        ),
+                        child: Icon(widget.inBox ? Icons.check_rounded : Icons.style_outlined, size: 18, color: progress >= 1 ? Colors.white : Kit.ink),
                       ),
-                      child: Icon(widget.inBox ? Icons.check_rounded : Icons.style_outlined,
-                          size: 18, color: progress >= 1 ? Colors.white : Kit.ink),
-                    ),
-                    const SizedBox(height: 4),
-                    NText(label, size: 10.5, weight: 900, color: Kit.ink),
-                  ]),
+                      const SizedBox(height: 4),
+                      NText(label, size: 10.5, weight: 900, color: Kit.ink),
+                    ]),
+                  ),
                 ),
               ),
             ),
