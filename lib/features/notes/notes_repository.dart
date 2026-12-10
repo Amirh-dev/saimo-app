@@ -180,10 +180,16 @@ query NotePackages(\$subject: String, \$search: String) {
   Future<NoteDetail> detail(String id) async {
     Map<String, dynamic> data;
     try {
-      data = await _q(NoteDetail.queryV2, {'id': id});
+      data = await _q(NoteDetail.queryV3, {'id': id});
     } catch (e) {
       if (!_oldServer(e)) rethrow;
-      data = await _q(NoteDetail.query, {'id': id});
+      try {
+        // A server from before binder notes (Dec 2026).
+        data = await _q(NoteDetail.queryV2, {'id': id});
+      } catch (e) {
+        if (!_oldServer(e)) rethrow;
+        data = await _q(NoteDetail.query, {'id': id});
+      }
     }
     _cache.put('detail:$id', data);
     return NoteDetail.fromJson(data['noteDetail'] as Map<String, dynamic>);

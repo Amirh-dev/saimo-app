@@ -371,8 +371,15 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                   trailing: '${faNum(d.pretestCount)} سوال',
                   onTap: note.owned ? () => _startTest(NoteTestKind.pretest) : null,
                 ),
-              for (var i = 0; i < d.sections.length; i++)
-                _SectionRow(index: i, section: d.sections[i], owned: note.owned, onTap: () => _openSection(d.sections[i])),
+              if (d.chapters case final chapters?)
+                for (final c in chapters) ...[
+                  _ChapterHeading(title: c.chapter, count: c.sections.length),
+                  for (final i in c.sections)
+                    _SectionRow(index: i, section: d.sections[i], owned: note.owned, onTap: () => _openSection(d.sections[i])),
+                ]
+              else
+                for (var i = 0; i < d.sections.length; i++)
+                  _SectionRow(index: i, section: d.sections[i], owned: note.owned, onTap: () => _openSection(d.sections[i])),
               if (d.examCount > 0)
                 _ContentRow(
                   icon: SolarIconsOutline.stopwatch,
@@ -530,6 +537,27 @@ class _ContentRow extends StatelessWidget {
           if (onTap != null) const Icon(Icons.chevron_right_rounded, color: AppColors.gray, size: 20),
         ]),
       ),
+    );
+  }
+}
+
+/// A binder note's chapter, above its topics.
+class _ChapterHeading extends StatelessWidget {
+  const _ChapterHeading({required this.title, required this.count});
+
+  final String title;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 14, bottom: 4),
+      child: Row(children: [
+        const Icon(SolarIconsOutline.folderOpen, size: 18, color: AppColors.gray),
+        const SizedBox(width: 8),
+        Expanded(child: NText(title.isEmpty ? 'بدون فصل' : title, size: 14, weight: 800, maxLines: 1)),
+        NText('${faNum(count)} موضوع', size: 12, weight: 600, color: AppColors.gray, maxLines: 1),
+      ]),
     );
   }
 }

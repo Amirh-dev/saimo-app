@@ -248,12 +248,15 @@ class NoteSectionLink {
 }
 
 class NoteSection {
-  const NoteSection({required this.key, required this.title, required this.free, required this.read, required this.locked});
+  const NoteSection({required this.key, required this.title, required this.free, required this.read, required this.locked, this.chapter = ''});
   final String key;
   final String title;
   final bool free;
   final bool read;
   final bool locked;
+
+  /// A binder note (chapters → topics): the title of this topic's chapter; '' otherwise.
+  final String chapter;
 
   factory NoteSection.fromJson(Map<String, dynamic> j) => NoteSection(
         key: j['key'] as String,
@@ -261,6 +264,7 @@ class NoteSection {
         free: j['free'] as bool? ?? false,
         read: j['read'] as bool? ?? false,
         locked: j['locked'] as bool? ?? true,
+        chapter: (j['chapter'] as String? ?? '').trim(),
       );
 }
 
@@ -345,6 +349,22 @@ query NoteDetail(\$id: ID!) {
     cardPreview { key sectionKey sectionTitle kind front back }
   }
 }''';
+
+  /// [queryV2] with each section's chapter (binder notes); older servers refuse it.
+  static String queryV3 = queryV2.replaceFirst('sections { key title free read locked }', 'sections { key title free read locked chapter }');
+
+  /// A binder note: its sections grouped by chapter, in order. Null when no
+  /// section has a chapter (a note of one topic).
+  List<({String chapter, List<int> sections})>? get chapters {
+    if (!sections.any((s) => s.chapter.isNotEmpty)) return null;
+    final out = <({String chapter, List<int> sections})>[];
+    for (var i = 0; i < sections.length; i++) {
+      final c = sections[i].chapter;
+      if (out.isEmpty || out.last.chapter != c) out.add((chapter: c, sections: <int>[]));
+      out.last.sections.add(i);
+    }
+    return out;
+  }
 
   factory NoteDetail.fromJson(Map<String, dynamic> j) {
     final pre = j['lastPretest'];
