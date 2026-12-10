@@ -116,7 +116,7 @@ void main() {
       final draft = drafts.single;
       expect(draft.title, 'تمرین ریاضی');
       expect(draft.timedMinutes, 60);
-      expect(draft.tags, ['ریاضی']);
+      expect(draft.tags, ['ریاضی', 'مطالعه']);
       expect(ymd(draft.day), ymd(testToday));
       // Closed: the next step is on the tasks screen.
       expect(_key('quick-add-sheet'), findsNothing);
@@ -165,12 +165,14 @@ void main() {
 
       await tester.enterText(_key('quick-add-title'), 'تست فصل ۲');
       await _waitForSuggestions(tester);
-      await tester.tap(_key('quick-add-type-timed'));
+      await _tapInSheet(tester, 'quick-add-type-timed');
       await tester.pumpAndSettle();
       await _tapInSheet(tester, 'quick-add-minutes-60');
       await _tapInSheet(
           tester, 'quick-add-tag-ریاضی'); // suggested, off: turn on
-      await tester.tap(_key('week-day-chip-4'));
+      await tester.drag(find.descendant(of: _key('quick-add-sheet'), matching: find.byType(Scrollable)).first, const Offset(0, -300));
+      await tester.pumpAndSettle();
+      await tester.tap(_key('week-day-chip-4').hitTestable().first);
       await tester.pump();
       await tester.tap(_key('quick-add-submit'));
       await tester.pumpAndSettle();
@@ -179,7 +181,7 @@ void main() {
       expect(draft.title, 'تست فصل ۲');
       expect(ymd(draft.day), [1405, 7, 22]);
       expect(draft.timedMinutes, 60);
-      expect(draft.tags, ['ریاضی']);
+      expect(draft.tags, ['ریاضی', 'مطالعه']);
 
       expect(_key('quick-add-sheet'), findsOneWidget);
       expect(tester.widget<TextField>(_key('quick-add-title')).controller!.text,
@@ -203,7 +205,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(drafts.single.timedMinutes, 45);
-      expect(drafts.single.tags, isEmpty);
+      expect(drafts.single.tags, ['مطالعه']);
       expect(ymd(drafts.single.day), [1405, 7, 20]);
     });
 
@@ -273,7 +275,7 @@ void main() {
     testWidgets('offers up to two hours, and checklist tasks', (tester) async {
       await openQuickAdd(tester);
 
-      await tester.tap(_key('quick-add-minutes-120'));
+      await _tapInSheet(tester, 'quick-add-minutes-120');
       await tester.enterText(_key('quick-add-title'), 'آزمون جامع');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
@@ -373,7 +375,7 @@ void main() {
       expect(ymd(draft.day), [1405, 7, 23]);
       expect(draft.title, 'پروژه');
       expect(draft.timedMinutes, 90);
-      expect(draft.tags, ['ریاضی']);
+      expect(draft.tags, ['ریاضی', 'مطالعه']);
     });
 
     testWidgets('offers the server\'s tags for the title, and custom tags',
@@ -412,7 +414,7 @@ void main() {
 
       await tester.tap(_key('quick-add-submit'));
       await tester.pumpAndSettle();
-      expect(drafts.single.tags, ['فیزیک', 'ریاضی', 'فصل ۳']);
+      expect(drafts.single.tags, ['فیزیک', 'ریاضی', 'فصل ۳', 'مطالعه']);
 
       // The next task starts with no tags again.
       expect(_key('quick-add-tags-hint'), findsOneWidget);
@@ -445,7 +447,7 @@ void main() {
 
       await tester.tap(_key('quick-add-submit'));
       await tester.pumpAndSettle();
-      expect(drafts.single.tags, ['ریاضی', 'حسابان']);
+      expect(drafts.single.tags, ['ریاضی', 'حسابان', 'مطالعه']);
     });
     testWidgets('a vague title asks for a fuller one instead of guessing',
         (tester) async {
@@ -472,7 +474,7 @@ void main() {
 
       await tester.tap(_key('quick-add-submit'));
       await tester.pumpAndSettle();
-      expect(drafts.single.tags, ['ریاضی', 'فیزیک']);
+      expect(drafts.single.tags, ['ریاضی', 'فیزیک', 'مطالعه']);
     });
 
     testWidgets('a fixed typo keeps the tags the user turned off',
@@ -487,7 +489,7 @@ void main() {
 
       await tester.tap(_key('quick-add-submit'));
       await tester.pumpAndSettle();
-      expect(drafts.single.tags, ['فیزیک']);
+      expect(drafts.single.tags, ['فیزیک', 'مطالعه']);
     });
 
     testWidgets('timed comes first, and the sheet can start on checklist',

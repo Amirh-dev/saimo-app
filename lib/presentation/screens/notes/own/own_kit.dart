@@ -1,7 +1,9 @@
+import 'package:simo_learn/features/notes/inline_media.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
+import 'package:simo_learn/presentation/screens/notes/own/own_inline.dart';
 import 'package:simo_learn/utils/_utils.dart';
 
 /// The published-note look (simo-backend internal/noteskit/assets/kit.css,
@@ -52,12 +54,16 @@ class Kit {
 
 /// Grid paper behind the note.
 class KitPaper extends StatelessWidget {
-  const KitPaper({super.key, required this.child});
+  const KitPaper({super.key, required this.child, this.plain = false});
 
   final Widget child;
 
+  /// Plain white, no grid: the page while writing.
+  final bool plain;
+
   @override
   Widget build(BuildContext context) {
+    if (plain) return ColoredBox(key: const ValueKey('paper-plain'), color: Colors.white, child: child);
     return CustomPaint(painter: _GridPainter(), child: child);
   }
 }
@@ -219,7 +225,88 @@ class KitTextController extends TextEditingController {
   /// apps: backspace beside one takes the letter past it, not the mark, and
   /// the caret never rests between a mark's two characters.
   @override
-  set value(TextEditingValue newValue) => super.value = stickyCaret(_offMarks(_keepMarks(super.value, newValue)));
+  set value(TextEditingValue newValue) {
+    final old = super.value;
+    super.value = stickyCaret(_wholeMedia(old, _offMarks(_keepMarks(old, newValue))));
+  }
+
+  /// Where the voices and photos sit in [t].
+  static List<({int start, int end, InlineMedia media})> mediaIn(String t) => [
+        if (t.contains('[['))
+          for (final p in inlineParts(t))
+            if (p.media != null) (start: p.start, end: p.end, media: p.media!),
+      ];
+
+  /// A voice or photo is one piece: a backspace beside it takes all of it,
+  /// and a caret put inside it (a tap on it) selects it.
+  static TextEditingValue _wholeMedia(TextEditingValue old, TextEditingValue v) {
+    if (!v.text.contains('[[') && !old.text.contains('[[')) return v;
+    if (v.text.length == old.text.length - 1) {
+      var i = 0;
+      while (i < v.text.length && old.text.codeUnitAt(i) == v.text.codeUnitAt(i)) {
+        i++;
+      }
+      if (old.text.substring(0, i) + old.text.substring(i + 1) == v.text) {
+        for (final m in mediaIn(old.text)) {
+          if (i >= m.start && i < m.end) {
+            return TextEditingValue(text: old.text.replaceRange(m.start, m.end, ''), selection: TextSelection.collapsed(offset: m.start));
+          }
+        }
+      }
+    }
+    final s = v.selection;
+    if (!s.isValid) return v;
+    final media = mediaIn(v.text);
+    if (media.isEmpty) return v;
+    if (s.isCollapsed) {
+      for (final m in media) {
+        if (s.baseOffset > m.start && s.baseOffset < m.end) {
+          return v.copyWith(selection: TextSelection(baseOffset: m.start, extentOffset: m.end));
+        }
+      }
+      return v;
+    }
+    var start = s.start, end = s.end;
+    for (final m in media) {
+      if (start > m.start && start < m.end) start = m.start;
+      if (end > m.start && end < m.end) end = m.end;
+    }
+    if (start == s.start && end == s.end) return v;
+    return v.copyWith(selection: TextSelection(baseOffset: start, extentOffset: end));
+  }
+
+  /// The voice or photo that is selected now, if any.
+  ({TextRange range, InlineMedia media})? get selectedMedia {
+    final s = selection;
+    if (!s.isValid || s.isCollapsed) return null;
+    for (final m in mediaIn(text)) {
+      if (m.start == s.start && m.end == s.end) return (range: TextRange(start: m.start, end: m.end), media: m.media);
+    }
+    return null;
+  }
+
+  /// Puts a voice or photo at the caret, apart from the words around it.
+  void putMedia(InlineMedia media) {
+    final s = selection.isValid ? selection : TextSelection.collapsed(offset: text.length);
+    final before = text.substring(0, s.start), after = text.substring(s.end);
+    final padBefore = before.isNotEmpty && !before.endsWith(' ') && !before.endsWith('\n') ? ' ' : '';
+    final padAfter = after.isNotEmpty && !after.startsWith(' ') && !after.startsWith('\n') ? ' ' : '';
+    final put = '$padBefore${media.token}$padAfter';
+    super.value = TextEditingValue(text: '$before$put$after', selection: TextSelection.collapsed(offset: s.start + put.length - padAfter.length));
+    onEdited?.call();
+  }
+
+  /// Changes the voice or photo at [range] ([media] null: takes it out).
+  void setMedia(TextRange range, InlineMedia? media) {
+    final token = media?.token ?? '';
+    super.value = TextEditingValue(
+      text: text.replaceRange(range.start, range.end, token),
+      selection: media == null
+          ? TextSelection.collapsed(offset: range.start)
+          : TextSelection(baseOffset: range.start, extentOffset: range.start + token.length),
+    );
+    onEdited?.call();
+  }
 
   static final _spans = RegExp(r'(\*\*)(.*?)(\*\*)|(==)(.*?)(==)|(?<!\\)\$[^$\n]+?(?<!\\)\$');
 
@@ -305,10 +392,42 @@ class KitTextController extends TextEditingController {
   @override
   TextSpan buildTextSpan({required BuildContext context, TextStyle? style, required bool withComposing}) {
     final base = style ?? Kit.style();
+    final hidden = base.copyWith(color: const Color(0x00000000), fontSize: 0.01, letterSpacing: 0);
+    final media = mediaIn(text);
+    if (media.isEmpty) return TextSpan(style: base, children: _markSpans(text, 0, base));
+    // A voice or photo shows as itself: the voice chip, a small thumbnail or
+    // the whole picture (a widget counts as one character); the rest of the
+    // token takes no room.
+    final sel = selection;
+    final children = <InlineSpan>[];
+    var at = 0;
+    for (final m in media) {
+      if (m.start > at) children.addAll(_markSpans(text.substring(at, m.start), at, base));
+      final token = text.substring(m.start, m.end);
+      final picked = sel.isValid && sel.start <= m.start && sel.end >= m.end && !sel.isCollapsed;
+      // The widget stands for the label's first letter, so a tap on it lands
+      // inside the token and selects it.
+      children
+        ..add(TextSpan(text: token.substring(0, 2), style: hidden))
+        ..add(WidgetSpan(
+          alignment: PlaceholderAlignment.middle,
+          // Taps fall through to the field, which selects the whole token.
+          child: IgnorePointer(child: InlineMediaInField(media: m.media, selected: picked)),
+        ))
+        ..add(TextSpan(text: token.substring(3), style: hidden));
+      at = m.end;
+    }
+    if (at < text.length) children.addAll(_markSpans(text.substring(at), at, base));
+    return TextSpan(style: base, children: children);
+  }
+
+  /// [part] (from [offset] in the text) with its marks and formulas drawn.
+  List<InlineSpan> _markSpans(String part, int offset, TextStyle base) {
     final shown = base.copyWith(color: base.color?.withValues(alpha: 0.25), fontSize: (base.fontSize ?? 15) * 0.8);
     // Kept in the text (the caret steps over them) but takes no room.
     final hidden = base.copyWith(color: const Color(0x00000000), fontSize: 0.01, letterSpacing: 0);
     final caret = selection;
+    final text = part;
     final children = <InlineSpan>[];
     var at = 0;
     for (final m in _spans.allMatches(text)) {
@@ -316,7 +435,7 @@ class KitTextController extends TextEditingController {
       if (m.group(1) == null && m.group(4) == null) {
         // A formula: its TeX stays out of sight unless the caret is in it;
         // the typeset one shows under the field.
-        final here = caret.isValid && caret.start <= m.end && caret.end >= m.start;
+        final here = caret.isValid && caret.start <= m.end + offset && caret.end >= m.start + offset;
         children.add(TextSpan(text: m[0], style: here ? shown : hidden));
         at = m.end;
         continue;
@@ -338,7 +457,7 @@ class KitTextController extends TextEditingController {
       at = m.end;
     }
     if (at < text.length) children.add(TextSpan(text: text.substring(at), style: base));
-    return TextSpan(style: base, children: children);
+    return children;
   }
 
   static final _formula = RegExp(r'(?<!\\)\$([^$\n]+?)(?<!\\)\$');

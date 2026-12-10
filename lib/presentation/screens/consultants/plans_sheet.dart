@@ -675,8 +675,6 @@ class _PlanCard extends StatelessWidget {
                     fontWeight: 900,
                     textAlign: TextAlign.right,
                   ),
-                  if (price != null && price!.discountPercent >= _kMinBadgeDiscount)
-                    _DiscountChip(price!.discountPercent),
                 ],
               ),
               const SizedBox(height: 3),
@@ -809,27 +807,6 @@ class _PlanCard extends StatelessWidget {
       ),
     );
   }
-}
-
-/// «۲۲٪ تخفیف» beside the plan's name.
-class _DiscountChip extends StatelessWidget {
-  const _DiscountChip(this.percent);
-  final int percent;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-        decoration: BoxDecoration(
-          color: const Color(0xFFE6F6ED),
-          borderRadius: BorderRadius.circular(99),
-        ),
-        child: ReText(
-          convertToPersianNumbers('$percent٪ تخفیف'),
-          color: const Color(0xFF12924F),
-          fontSize: 10.5,
-          fontWeight: 900,
-        ),
-      );
 }
 
 /// The plan's icon on a soft tile of its color.

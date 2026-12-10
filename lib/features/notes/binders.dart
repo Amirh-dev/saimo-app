@@ -38,6 +38,9 @@ class BinderChapter {
 
   int get written => count - pending.length;
 
+  /// Its place as the student arranged it (1 = first); 0 = never moved.
+  int get order => own.fold(0, (m, n) => n.chapterOrder > m ? n.chapterOrder : m);
+
   /// When its first topic was made (ISO time; empty from an older server).
   String get _since {
     var t = '';
@@ -63,39 +66,49 @@ class Binder {
   List<StoreNote> get bought => [for (final c in _chapters.values) ...c.bought];
   int get count => _chapters.values.fold(0, (s, c) => s + c.count);
 
-  /// Chapters with a name in the order they were made (two numbered ones by
-  /// their number: «فصل ۲» before «فصل ۱۰»), then the notes without one.
+  /// Whether note [id] (own or bought) is in this binder.
+  bool holds(String id) => _chapters.values.any((c) => c.own.any((n) => n.id == id) || c.bought.any((n) => n.id == id));
+
+  /// Notes without a chapter first (bought ones; the page shows them with no
+  /// heading), then the chapters: as the student arranged them, and those
+  /// never moved in the order they were made (two numbered ones by their
+  /// number: «فصل ۲» before «فصل ۱۰»).
   List<BinderChapter> get chapters {
     final named = [
       for (final c in _chapters.values)
         if (c.name.isNotEmpty) c
+    ];
+    final placed = [
+      for (final c in named)
+        if (c.order > 0) c
+    ]..sort((a, b) => a.order != b.order ? a.order.compareTo(b.order) : _byMadeOrName(a, b));
+    final rest = [
+      for (final c in named)
+        if (c.order == 0) c
     ]..sort(_byMadeOrName);
     // Numbered chapters keep their number order in the places they hold.
     final slots = [
-      for (var i = 0; i < named.length; i++)
-        if (_number(named[i].name) != null) i
+      for (var i = 0; i < rest.length; i++)
+        if (_number(rest[i].name) != null) i
     ];
-    final numbered = [for (final i in slots) named[i]]..sort((a, b) => _number(a.name)!.compareTo(_number(b.name)!));
+    final numbered = [for (final i in slots) rest[i]]..sort((a, b) => _number(a.name)!.compareTo(_number(b.name)!));
     for (var k = 0; k < slots.length; k++) {
-      named[slots[k]] = numbered[k];
+      rest[slots[k]] = numbered[k];
     }
     final none = _chapters[''];
-    return [...named, if (none != null) none];
+    return [if (none != null) none, ...placed, ...rest];
   }
+
+  /// The named chapters only, in page order.
+  List<BinderChapter> get named => [
+        for (final c in chapters)
+          if (c.name.isNotEmpty) c
+      ];
 
   int get namedChapters => _chapters.keys.where((k) => k.isNotEmpty).length;
 
   /// Topics named but not written yet, in all chapters.
   int get pendingCount => _chapters.values.fold(0, (s, c) => s + c.pending.length);
-
-  /// The next topic to write: the first faded one, in page order.
-  OwnNote? get next {
-    for (final c in chapters) {
-      final p = c.pending;
-      if (p.isNotEmpty) return p.first;
-    }
-    return null;
-  }
 
   BinderChapter _chapter(String name) => _chapters[placeKey(name)] ??= BinderChapter(name.trim());
 }

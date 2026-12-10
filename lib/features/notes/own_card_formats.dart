@@ -1,3 +1,4 @@
+import 'package:simo_learn/features/notes/inline_media.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
 
@@ -6,7 +7,7 @@ import 'package:simo_learn/features/notes/own_notes.dart';
 /// block when it changes.
 
 /// Text without the inline marks (**bold**, ==highlight==).
-String plainText(String s) => s.replaceAll('**', '').replaceAll('==', '').trim();
+String plainText(String s) => withoutInlineMedia(s).replaceAll('**', '').replaceAll('==', '').trim();
 
 enum FormatInput {
   /// Nothing to add; one tap makes the cards.
@@ -37,18 +38,21 @@ class CardFormat {
 const _pick = CardFormat('pick', 'جای خالی', hint: 'خودت کلمه‌ها رو انتخاب کن', input: FormatInput.pick);
 const _qa = CardFormat('qa', 'سوال و جواب', hint: 'خودت سوال رو بنویس', input: FormatInput.question);
 
+/// On a photo inside the text (offered only when the block has one).
+const _boxes = CardFormat('boxes', 'روی عکس بپوشون', hint: 'جاهایی که باید یادت بمونه رو بکش', input: FormatInput.boxes, multi: true);
+
 /// The formats that suit a block type; the first is the default.
 List<CardFormat> formatsFor(OwnBlockType type) => switch (type) {
-      OwnBlockType.def => const [CardFormat('term', 'واژه ← معنی', hint: 'رایج‌ترین'), CardFormat('meaning', 'معنی ← واژه'), _pick],
-      OwnBlockType.p || OwnBlockType.tip || OwnBlockType.warn => const [_pick, _qa],
-      OwnBlockType.key => const [_pick, CardFormat('name', 'اسمش ← فرمولش', hint: 'زیرنویس فرمول سوال میشه')],
+      OwnBlockType.def => const [CardFormat('term', 'واژه ← معنی', hint: 'رایج‌ترین'), CardFormat('meaning', 'معنی ← واژه'), _pick, _boxes],
+      OwnBlockType.p || OwnBlockType.tip || OwnBlockType.warn => const [_pick, _qa, _boxes],
+      OwnBlockType.key => const [_pick, CardFormat('name', 'اسمش ← فرمولش', hint: 'زیرنویس فرمول سوال میشه'), _boxes],
       OwnBlockType.steps => const [
           CardFormat('next', 'مرحله بعدی چیه؟', multi: true),
           CardFormat('order', 'ترتیب رو بچین'),
           CardFormat('each', 'هر مرحله ← توضیحش', hint: 'مرحله‌هایی که «:» دارن', multi: true),
         ],
-      OwnBlockType.ul => const [CardFormat('all', 'همه‌شو بگو'), _pick],
-      OwnBlockType.summary => const [CardFormat('lines', 'هر خط یه کارت', multi: true)],
+      OwnBlockType.ul => const [CardFormat('all', 'همه‌شو بگو'), _pick, _boxes],
+      OwnBlockType.summary => const [CardFormat('lines', 'هر خط یه کارت', multi: true), _boxes],
       OwnBlockType.table => const [CardFormat('rows', 'هر سطر ← ستون‌هاش', multi: true), CardFormat('cells', 'هر خونه یه کارت', multi: true)],
       OwnBlockType.compare => const [CardFormat('side', 'این مال کدوم طرفه؟', multi: true), CardFormat('diff', 'فرقشون چیه؟')],
       OwnBlockType.figure => const [
@@ -68,7 +72,7 @@ List<CardFormat> usableFormats(OwnBlock b, {String heading = ''}) => [
         if (switch (f.input) {
           FormatInput.pick => wordsOf(pickText(b)).isNotEmpty,
           FormatInput.question => plainText(b.text).isNotEmpty,
-          FormatInput.boxes => b.image.isNotEmpty,
+          FormatInput.boxes => b.picture.isNotEmpty,
           FormatInput.none => makeCards(b, f, heading: heading).isNotEmpty,
         })
           f,
@@ -269,6 +273,18 @@ List<String> _multiParams(OwnBlock b, String format) {
 /// Builds the card of [format] for [param] from block [b]; null when the
 /// block no longer has what the card is about.
 OwnCard? buildCard(OwnBlock b, String format, String param, String id, {String heading = ''}) {
+  final c = _buildCard(b, format, param, id, heading: heading);
+  // A question-and-answer card from a block with a voice in its text: the
+  // back plays the student's own explanation.
+  if (c != null && c.kind == ReviewKind.basic && c.audio.isEmpty && c.image.isEmpty) {
+    for (final m in b.inlineMedia) {
+      if (m is InlineVoice) return c.copyWith(audio: m.key);
+    }
+  }
+  return c;
+}
+
+OwnCard? _buildCard(OwnBlock b, String format, String param, String id, {String heading = ''}) {
   final ctx = heading.isEmpty ? '' : '$heading: ';
   switch (format) {
     case 'term':
@@ -408,7 +424,8 @@ List<OwnCard> makeCards(
       final c = buildCard(b, format.key, question.trim(), idFor(question.trim()), heading: heading);
       return c == null ? const [] : [c];
     case FormatInput.boxes:
-      if (b.image.isEmpty || boxes.isEmpty) return const [];
+      final image = b.picture;
+      if (image.isEmpty || boxes.isEmpty) return const [];
       if (together && boxes.length > 1) {
         return [
           OwnCard(
@@ -416,7 +433,7 @@ List<OwnCard> makeCards(
             format: format.key,
             param: boxesTogether,
             kind: ReviewKind.occlusion,
-            image: b.image,
+            image: image,
             masks: [for (final m in boxes) ReviewMask(x: m.x, y: m.y, w: m.w, h: m.h, label: m.label, target: true)],
           ),
         ];
@@ -428,7 +445,7 @@ List<OwnCard> makeCards(
             format: format.key,
             param: '$i',
             kind: ReviewKind.occlusion,
-            image: b.image,
+            image: image,
             masks: [
               for (var j = 0; j < boxes.length; j++)
                 ReviewMask(x: boxes[j].x, y: boxes[j].y, w: boxes[j].w, h: boxes[j].h, label: boxes[j].label, target: i == j),
@@ -466,7 +483,7 @@ List<OwnCard> _rebuild(OwnBlock b, String heading) {
     }
     if (f.input == FormatInput.boxes) {
       // Boxes stay where the student drew them.
-      out.add(OwnCard(id: c.id, format: c.format, param: c.param, kind: c.kind, image: b.image, masks: c.masks));
+      out.add(OwnCard(id: c.id, format: c.format, param: c.param, kind: c.kind, image: b.picture, masks: c.masks));
       continue;
     }
     if (f.multi && f.input == FormatInput.none) {

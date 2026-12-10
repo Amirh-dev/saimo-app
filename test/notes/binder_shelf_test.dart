@@ -9,6 +9,7 @@ import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/notes_repository.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
+import 'package:simo_learn/features/notes/reading_spots.dart';
 import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
 import 'package:simo_learn/presentation/screens/notes/binder_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_tab.dart';
@@ -71,8 +72,20 @@ class _FakeOwn implements OwnNotesRepository {
             cardCount: n.cardCount,
             blockCount: n.blockCount,
             createdAt: n.createdAt,
+            chapterOrder: n.chapterOrder,
           ),
       ];
+
+  final orders = <List<String>>[];
+  @override
+  Future<void> setChapterOrder(List<List<OwnNote>> order) async {
+    orders.add([for (final c in order) c.first.chapter]);
+    for (var i = 0; i < order.length; i++) {
+      for (final o in order[i]) {
+        notes.firstWhere((n) => n.id == o.id).chapterOrder = i + 1;
+      }
+    }
+  }
 
   @override
   Future<OwnNote> create({required String title, String subject = '', String chapter = '', String cover = '', List<OwnBlock> blocks = const []}) async {
@@ -177,10 +190,13 @@ void main() {
     expect(find.text('دفتر فیزیک'), findsOneWidget);
     expect(find.text('فصل ۱، حرکت'), findsOneWidget);
     expect(find.text('۲ از ۳ نوشته شده'), findsOneWidget);
-    expect(find.text('بعدی: سقوط آزاد'), findsOneWidget);
-    expect(find.text('بنویس'), findsNWidgets(2)); // the «بعدی» card and the faded row
-    expect(find.text('بدون فصل'), findsOneWidget);
-    expect(find.text('فصل جدید'), findsOneWidget);
+    // No «next» card: the faded row has its own «بنویس».
+    expect(find.textContaining('بعدی'), findsNothing);
+    expect(find.text('بنویس'), findsOneWidget);
+    // Notes without a chapter sit on top, with no heading.
+    expect(find.text('بدون فصل'), findsNothing);
+    expect(find.byKey(const ValueKey('new-chapter')), findsOneWidget);
+    expect(find.byKey(const ValueKey('chapter-more-فصل ۱، حرکت')), findsOneWidget);
     await shoot(tester, 'page');
   });
 
@@ -188,7 +204,9 @@ void main() {
     final own = await show(tester, items: []);
     await tester.tap(find.text('فیزیک').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('موضوع به این فصل').first);
+    await tester.tap(find.byKey(const ValueKey('chapter-more-فصل ۱، حرکت')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('موضوع تازه به این فصل'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'نمودار مکان–زمان');
     await tester.testTextInput.receiveAction(TextInputAction.next);
@@ -211,9 +229,7 @@ void main() {
     final own = await show(tester, items: []);
     await tester.tap(find.text('فیزیک').first);
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView).last, const Offset(0, -400));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('فصل جدید'));
+    await tester.tap(find.byKey(const ValueKey('new-chapter')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'نوسان و موج');
     await tester.pumpAndSettle();
@@ -295,6 +311,8 @@ void main() {
 
   testWidgets('«درس و فصل» moves a note to another binder', (tester) async {
     final own = await show(tester);
+    await tester.ensureVisible(find.text('بقیه').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('بقیه').first);
     await tester.pumpAndSettle();
     await tester.longPress(find.text('یادداشت‌های پراکنده'));
@@ -379,5 +397,103 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('تغییر اسم دفتر'), findsNothing);
     expect(find.textContaining('جزوه‌های آماده جاشون ثابته'), findsOneWidget);
+  });
+
+  Future<void> openPhysics(WidgetTester tester) async {
+    await tester.tap(find.text('فیزیک').first);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> menu(WidgetTester tester, String chapter, String action) async {
+    await tester.tap(find.byKey(ValueKey('chapter-more-$chapter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(action));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('chapter ⋯: a name another chapter has merges the two', (tester) async {
+    final own = await show(tester, items: []);
+    await openPhysics(tester);
+    await menu(tester, 'فصل ۲، دینامیک', 'تغییر اسم فصل');
+    await tester.enterText(find.byKey(const ValueKey('chapter-name')), 'فصل 1،  حرکت');
+    await tester.pumpAndSettle();
+    await shoot(tester, 'rename-merge');
+    await tester.tap(find.text('یکی‌شون کن'));
+    await tester.pumpAndSettle();
+    // It takes the other chapter's name as it was written.
+    expect(own.placed, [('o3', 'فیزیک', 'فصل ۱، حرکت')]);
+    expect(find.byKey(const ValueKey('chapter-more-فصل ۲، دینامیک')), findsNothing);
+    expect(find.text('قانون دوم نیوتون'), findsOneWidget);
+  });
+
+  testWidgets('chapter ⋯: a plain rename saves', (tester) async {
+    final own = await show(tester, items: []);
+    await openPhysics(tester);
+    await menu(tester, 'فصل ۲، دینامیک', 'تغییر اسم فصل');
+    expect(find.text('یکی‌شون کن'), findsNothing);
+    await tester.enterText(find.byKey(const ValueKey('chapter-name')), 'فصل ۲، نیرو');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ذخیره'));
+    await tester.pumpAndSettle();
+    expect(own.placed, [('o3', 'فیزیک', 'فصل ۲، نیرو')]);
+    expect(find.byKey(const ValueKey('chapter-more-فصل ۲، نیرو')), findsOneWidget);
+  });
+
+  testWidgets('chapter ⋯: moving down sends the new order and the page follows', (tester) async {
+    final own = await show(tester, items: []);
+    await openPhysics(tester);
+    await tester.tap(find.byKey(const ValueKey('chapter-more-فصل ۱، حرکت')));
+    await tester.pumpAndSettle();
+    await shoot(tester, 'chapter-menu');
+    // The first chapter cannot go up.
+    expect(tester.widget<GestureDetector>(find.byKey(const ValueKey('chapter-up'))).onTap, isNull);
+    await tester.tap(find.byKey(const ValueKey('chapter-down')));
+    await tester.pumpAndSettle();
+    expect(own.orders, [
+      ['فصل ۲، دینامیک', 'فصل ۱، حرکت']
+    ]);
+    final y = (String c) => tester.getTopLeft(find.byKey(ValueKey('chapter-more-$c'))).dy;
+    expect(y('فصل ۲، دینامیک'), lessThan(y('فصل ۱، حرکت')));
+  });
+
+  testWidgets('chapter ⋯: delete takes its notes, with one undo', (tester) async {
+    final own = await show(tester, items: []);
+    await openPhysics(tester);
+    await tester.tap(find.byKey(const ValueKey('chapter-more-فصل ۲، دینامیک')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('پاک کردن فصل'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('فصل «فصل ۲، دینامیک» پاک شد'), findsOneWidget);
+    expect(find.text('قانون دوم نیوتون'), findsNothing);
+    await tester.tap(find.text('برگردون'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 6));
+    expect(own.deleted, isEmpty);
+    expect(find.text('قانون دوم نیوتون'), findsOneWidget);
+
+    // Without undo, the notes go.
+    await tester.tap(find.byKey(const ValueKey('chapter-more-فصل ۲، دینامیک')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('پاک کردن فصل'));
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(own.deleted, ['o3']);
+  });
+
+  testWidgets('the note read last: an orange dot on its binder and its row', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    ReadingSpots.instance.reset();
+    await show(tester, items: []);
+    ReadingSpots.instance.opened('o2');
+    await tester.pumpAndSettle();
+    final physics = find.byKey(const ValueKey('binder-${'فیزیک'}'));
+    expect(find.descendant(of: find.byType(BinderBook), matching: find.byType(ReadDot)), findsOneWidget);
+    expect(find.descendant(of: physics, matching: find.byType(ReadDot)), findsOneWidget);
+    await openPhysics(tester);
+    final row = find.ancestor(of: find.text('حرکت با شتاب ثابت'), matching: find.byType(GestureDetector)).first;
+    expect(find.descendant(of: row, matching: find.byType(ReadDot)), findsOneWidget);
+    expect(find.byType(ReadDot), findsOneWidget);
+    await shoot(tester, 'read-dot');
   });
 }

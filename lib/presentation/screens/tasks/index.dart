@@ -1,3 +1,4 @@
+import 'package:simo_learn/features/task_kind/task_kind.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
@@ -1132,6 +1133,13 @@ $kTaskFields
                             maxLines: 1,
                           ),
                           const SizedBox(height: 2),
+                          if (!unnamed && task['kinds'] is List<TaskKind>)
+                            _KindSubtitle(
+                              kinds: task['kinds'] as List<TaskKind>,
+                              subtitle: task['subtitle'] as String? ?? '',
+                              fontSize: subtitleSize,
+                            )
+                          else
                           ReText(
                             unnamed
                                 ? 'بزن و بگو چی خوندی'
@@ -1527,7 +1535,9 @@ $kTaskFields
       context,
       studied: Duration(seconds: seconds),
       onDetails: (details) => FreeStudyApi(repository)
-          .name(id, title: details.title, tags: details.tags),
+          .name(id,
+              title: details.title,
+              tags: namedSessionTags(details.tags, task['tags'])),
       suggestTags: TagSuggestionRepository(repository).suggestTags,
       tagCatalog: () => GlobalData.instance.tagCatalog,
     );
@@ -1590,6 +1600,7 @@ $kTaskFields
       context,
       initial: task['report'] as TaskReport?,
       finishesTask: finishesTask,
+      testTask: isTestTask(task['tags']),
       onSubmit: (report) async {
         if (!completed) {
           await _tasksApi.setTaskDone(task, done: true);
@@ -2119,3 +2130,45 @@ const Color _warnLine = Color(0xFFFBE7B5);
 const Color _warnFill = Color(0xFFFFE6A8);
 const Color _warnIcon = Color(0xFFC98A2B);
 const Color _warnText = Color(0xFF8C6A33);
+
+/// «[icon] تست، فیزیک دهم»: the kind of work, then the subject or note.
+class _KindSubtitle extends StatelessWidget {
+  const _KindSubtitle({
+    required this.kinds,
+    required this.subtitle,
+    required this.fontSize,
+  });
+
+  final List<TaskKind> kinds;
+  final String subtitle;
+  final double fontSize;
+
+  static const _empty = 'توضیحی ثبت نشده';
+
+  @override
+  Widget build(BuildContext context) {
+    final rest = subtitle.trim() == _empty ? '' : subtitle.trim();
+    final gray = Color.lerp(AppColors.gray, Colors.transparent, 0.25)!;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      textDirection: TextDirection.rtl,
+      children: [
+        TaskKindLabel(
+          kinds: kinds,
+          fontSize: fontSize,
+          color: const Color(0xFF55586A),
+        ),
+        if (rest.isNotEmpty)
+          Flexible(
+            child: ReText(
+              '، $rest',
+              fontSize: fontSize,
+              color: gray,
+              fontWeight: FontWeight.w600,
+              maxLines: 1,
+            ),
+          ),
+      ],
+    );
+  }
+}

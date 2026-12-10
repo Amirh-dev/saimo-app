@@ -9,6 +9,7 @@ import 'package:simo_learn/features/notes/notes_cache.dart';
 import 'package:simo_learn/features/notes/notes_repository.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
+import 'package:simo_learn/features/notes/reading_spots.dart';
 import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
 import 'package:simo_learn/presentation/screens/notes/backpack_tabs.dart';
 import 'package:simo_learn/presentation/screens/notes/binder_screen.dart';
@@ -218,6 +219,7 @@ class _ShelfViewState extends State<_ShelfView> {
     super.initState();
     NotesStore.instance.addListener(_storeChanged);
     load();
+    unawaited(ReadingSpots.instance.load());
     _loadTree();
     _loadCoach();
     unawaited(NotesStore.instance.refresh());
@@ -269,7 +271,29 @@ class _ShelfViewState extends State<_ShelfView> {
     write: ({String? subject, String? chapter}) => _write(subject: subject, chapter: chapter),
     ownActions: (n, from) => _noteActions(n, from: from),
     addTopics: (subject, chapter, from) => _addTopics(subject, chapter, from),
+    reload: () => load(quiet: true, force: true),
+    deleteNotes: _deleteMany,
   );
+
+  /// Deletes [notes] at once with one undo card on [from] (a chapter).
+  void _deleteMany(List<OwnNote> notes, BuildContext from, String title) {
+    if (_offlineStop() || notes.isEmpty) return;
+    for (final n in notes) {
+      _delete(n, barred: true);
+    }
+    final cards = notes.fold(0, (s, n) => s + n.cardCount);
+    showUndoBar(
+      from,
+      title: title,
+      sub: cards > 0 ? '${faNum(notes.length)} جزوه با ${faNum(cards)} کارت' : '${faNum(notes.length)} جزوه',
+      action: 'برگردون',
+      onAction: () {
+        for (final n in notes) {
+          _undoDelete(n);
+        }
+      },
+    );
+  }
 
   Future<void> _openBinder(Binder b) async {
     await Navigator.of(context).push(MaterialPageRoute<void>(
@@ -302,6 +326,7 @@ class _ShelfViewState extends State<_ShelfView> {
   }
 
   Future<void> _openItem(StoreNote n) async {
+    if (!n.isExam) ReadingSpots.instance.opened(n.id);
     await openNote(context, n);
     await load(quiet: true);
   }
@@ -576,15 +601,21 @@ class _ShelfViewState extends State<_ShelfView> {
         children: [
           const NotesSearchBar(),
           const SizedBox(height: 14),
-          // The store, opening on the tab's kind. The flashcards tab is for the
-          // daily review: there the store is one row at the foot instead.
-          if (_tab != BackpackTab.cards) ...[
-            StoreBanner(onTap: () => _offlineStop() ? null : widget.onStore(_storeKind)),
-            const SizedBox(height: 14),
-          ],
           ListenableBuilder(
             listenable: NotesStore.instance,
             builder: (context, _) => BackpackTabBar(tab: _tab, onChanged: _setTab, due: NotesStore.instance.box.dueToday),
+          ),
+          const SizedBox(height: 14),
+          // Today's review on every tab, then the store, opening on the tab's kind.
+          TodayStrip(onReview: () => _review(context), onBox: () => _openBox(context)),
+          const SizedBox(height: 16),
+          StoreBanner(
+            kind: switch (_tab) {
+              BackpackTab.notes => StoreBannerKind.notes,
+              BackpackTab.exams => StoreBannerKind.exams,
+              BackpackTab.cards => StoreBannerKind.cards,
+            },
+            onTap: () => _offlineStop() ? null : widget.onStore(_storeKind),
           ),
           const SizedBox(height: 20),
           if (_tab == BackpackTab.exams)
@@ -596,12 +627,11 @@ class _ShelfViewState extends State<_ShelfView> {
               ExamsTab(exams: exams, tree: _tree, onOpen: _openItem, help: help)
           else if (_tab == BackpackTab.cards)
             CardsTab(
-              boxCard: const ReviewBoxCard(),
+              onBox: () => _openBox(context),
               notes: [...?items, ..._decks],
               onReview: (deck) => _offlineStop() ? null : openReview(context, noteId: deck.noteId, subject: deck.reviewSubject),
               onNewCard: () => _offlineStop() ? null : showFreeCardSheet(context),
               onPick: _pickCards,
-              onStore: () => _offlineStop() ? null : widget.onStore(StoreKind.decks),
               help: help,
             )
           else ...[

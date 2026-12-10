@@ -1,3 +1,4 @@
+import 'package:simo_learn/features/task_kind/task_kind.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -55,7 +56,7 @@ class FreeStudyCard extends StatefulWidget {
       BuildContext context, List<DashboardTaskItem> today)? chooser;
 
   /// Tests answer «چند دقیقه می‌خونی؟» themselves.
-  final Future<int?> Function(BuildContext context)? minutesPicker;
+  final Future<FreeStudyChoice?> Function(BuildContext context)? minutesPicker;
 
   /// Where the character comes from (tests pass their own).
   final StudyHallRepository? hallRepository;
@@ -160,25 +161,26 @@ class _FreeStudyCardState extends State<FreeStudyCard> {
 
   /// Free study has a length: ask it, then start a session that long.
   Future<void> _askMinutesAndStart({DashboardTaskItem? leftover}) async {
-    final minutes =
+    final choice =
         await (widget.minutesPicker ?? showDeskFreeSheet)(context);
-    if (!mounted || minutes == null) return;
+    if (!mounted || choice == null) return;
     if (leftover != null) {
       // An empty one left over: drop it rather than keep two.
       unawaited(_api().delete(leftover.id).catchError((Object _) {}));
     }
-    await _startFree(minutes: minutes);
+    await _startFree(minutes: choice.minutes, kinds: choice.kinds);
   }
 
   FreeStudyApi _api() =>
       widget.api ?? FreeStudyApi(context.read<GraphQLRepository>());
 
   /// A new free session, [minutes] long and counting down.
-  Future<void> _startFree({required int minutes}) async {
+  Future<void> _startFree(
+      {required int minutes, required List<TaskKind> kinds}) async {
     setState(() => _starting = true);
     Map<String, dynamic>? task;
     try {
-      task = await _api().create(minutes: minutes);
+      task = await _api().create(minutes: minutes, kinds: kinds);
     } catch (error) {
       debugPrint('Free study start failed: $error');
     } finally {

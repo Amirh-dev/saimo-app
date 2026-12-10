@@ -1,3 +1,4 @@
+import 'package:simo_learn/features/task_kind/task_kind.dart';
 import 'dart:math' as math;
 
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
@@ -68,7 +69,11 @@ mutation FreeStudyDelete($id: ID!) {
 ''';
 
   /// A new free study task for now, [minutes] long, as the screens map tasks.
-  Future<Map<String, dynamic>> create({DateTime? now, required int minutes, String? title}) async {
+  Future<Map<String, dynamic>> create(
+      {DateTime? now,
+      required int minutes,
+      String? title,
+      List<TaskKind> kinds = const [TaskKind.study]}) async {
     final data = await _repository.rawRequest(query: _create, variables: {
       'input': {
         'title': (title == null || title.trim().isEmpty) ? kFreeStudyTitle : title.trim(),
@@ -77,6 +82,8 @@ mutation FreeStudyDelete($id: ID!) {
         'date': rfc3339Local(now ?? DateTime.now()),
         'durationM': minutes,
         'hasReminder': false,
+        // What kind of work it is; the subject is named afterwards.
+        'tagNames': [for (final kind in kinds) kind.tag],
       },
     });
     final created = data['createTask'];

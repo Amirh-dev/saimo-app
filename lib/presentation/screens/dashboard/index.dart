@@ -1,3 +1,4 @@
+import 'package:simo_learn/features/task_kind/task_kind.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -199,6 +200,7 @@ Future<void> _openTaskDetails(
       final saved = await showTaskReportPopup(
         context,
         initial: details['report'] as TaskReport?,
+        testTask: isTestTask(details['tags']),
         onSubmit: (report) => api.saveReport(details, report),
       );
       if (saved != null && context.mounted) {

@@ -1,3 +1,4 @@
+import 'package:simo_learn/features/task_kind/task_kind.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -67,19 +68,22 @@ class _TaskReportPromptState extends State<TaskReportPrompt> {
           overlayContext,
           studied: Duration(seconds: task['elapsedSeconds'] as int? ?? 0),
           onDetails: (details) async {
+            final tags = namedSessionTags(details.tags, task['tags']);
             await free.name(task['id'] as String,
-                title: details.title, tags: details.tags);
+                title: details.title, tags: tags);
             task['title'] = details.title;
-            task['tags'] = details.tags;
+            task['tags'] = tags;
           },
           onSubmit: (report) => api.saveReport(task, report),
           suggestTags: TagSuggestionRepository(repository).suggestTags,
           tagCatalog: () => GlobalData.instance.tagCatalog,
+          testTask: isTestTask(task['tags']),
         );
       } else {
         saved = await showTaskReportPopup(
           overlayContext,
           initial: task['report'] as TaskReport?,
+          testTask: isTestTask(task['tags']),
           onSubmit: (report) => api.saveReport(task, report),
         );
       }

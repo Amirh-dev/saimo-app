@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:gql_http_link/gql_http_link.dart' show HttpLinkServerException;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:simo_learn/core/global/global_data.dart';
+import 'package:simo_learn/features/task_kind/task_kind.dart';
 import 'package:simo_learn/data/analytics/analytics_events.dart';
 import 'package:simo_learn/data/analytics/app_analytics.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
@@ -296,6 +297,20 @@ Widget _formTagsSection(TagSelection tags) {
         trailing: TagSuggestionStatus(selection: tags, keyPrefix: 'task-form'),
       ),
       TagSelectionChips(selection: tags, keyPrefix: 'task-form'),
+      const TaskSectionLabel(
+        'چه کاری؟',
+        trailing: ReText('می‌تونی چندتا رو بزنی',
+            fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.gray),
+      ),
+      ListenableBuilder(
+        listenable: tags,
+        builder: (context, _) => TaskKindRow(
+          keyPrefix: 'task-form-kind',
+          showLabel: false,
+          selected: tags.kinds,
+          onToggle: tags.toggleKind,
+        ),
+      ),
     ],
   );
 }
@@ -625,7 +640,7 @@ class _AddTimedTaskScreenState extends State<AddTimedTaskScreen>
               ..note = _noteController.text.trim()
               ..durationM = _selectedMinutes
               ..hasReminder = _isReminderEnabled
-              ..tagNames.replace(_tags.selected);
+              ..tagNames.replace(_tags.selectedWithKind);
 
             // An edit targets this task, or this one occurrence of a recurring
             // task; updateTask has no recurrence input.
@@ -706,7 +721,7 @@ class _AddTimedTaskScreenState extends State<AddTimedTaskScreen>
     }
 
     final description = _descriptionController.text.trim();
-    final tags = _tags.selected.join(' ');
+    final tags = _tags.selectedWithKind.join(' ');
     final note = _noteController.text.trim();
 
     setState(() {
@@ -716,7 +731,7 @@ class _AddTimedTaskScreenState extends State<AddTimedTaskScreen>
 
     try {
       final taskDate = _toDateTime(_selectedDate);
-      final tagNames = _tags.selected;
+      final tagNames = _tags.selectedWithKind;
       final repository = context.read<GraphQLRepository>();
       // A server from before Oct 2026 refuses a reminder time on a weekly
       // task; then it is sent again without one (the phone still reminds).
@@ -1216,7 +1231,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> with _TaskFormFeedback {
               ..title = _titleController.text.trim()
               ..shortDescription = _descriptionController.text.trim()
               ..hasReminder = _isReminderEnabled
-              ..tagNames.replace(_tags.selected);
+              ..tagNames.replace(_tags.selectedWithKind);
 
             // An edit targets this task, or this one occurrence of a recurring
             // task; updateTask has no recurrence input.
@@ -1297,7 +1312,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> with _TaskFormFeedback {
     }
 
     final description = _descriptionController.text.trim();
-    final tags = _tags.selected.join(' ');
+    final tags = _tags.selectedWithKind.join(' ');
     final time =
         '${_selectedTime.hour.toString().padLeft(2, '0')}:${_selectedTime.minute.toString().padLeft(2, '0')}';
 
@@ -1308,7 +1323,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> with _TaskFormFeedback {
 
     try {
       final taskDate = _toDateTime(_selectedDate, time: _selectedTime);
-      final tagNames = _tags.selected;
+      final tagNames = _tags.selectedWithKind;
       final repository = context.read<GraphQLRepository>();
       // A server from before Oct 2026 refuses a reminder time on a weekly
       // task; then it is sent again without one (the phone still reminds).

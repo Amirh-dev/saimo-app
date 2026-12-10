@@ -80,7 +80,7 @@ class _OwnReorderScreenState extends State<OwnReorderScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: 14),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(100)),
-                      child: const NText('تموم شد', size: 13, weight: 900, color: Colors.white, maxLines: 1),
+                      child: const NText('تمام', size: 13, weight: 900, color: Colors.white, maxLines: 1),
                     ),
                   ),
                 ),

@@ -1,3 +1,4 @@
+import 'package:simo_learn/features/task_kind/task_kind.dart';
 import 'dart:math' as math;
 
 import 'package:shamsi_date/shamsi_date.dart';
@@ -116,6 +117,8 @@ String? _subjectOf(Map<String, dynamic> task) {
   if (tags is! List) return null;
   for (final tag in tags.whereType<Map>()) {
     if (tag['moderationStatus'] != 'APPROVED') continue;
+    // The kind of work («مطالعه»، «مرور»…) is not a subject.
+    if (tag['name'] is String && isKindTag(tag['name'] as String)) continue;
     final parent = tag['parent'];
     final name = parent is Map ? parent['name'] : tag['name'];
     if (name is String && name.trim().isNotEmpty) return name;
@@ -130,7 +133,7 @@ String _taskSubtitle(Map<String, dynamic> task) {
   final note = (task['note'] as String?)?.trim();
   if (note != null && note.isNotEmpty) return note;
 
-  final tags = _tagNames(task).join('، ').trim();
+  final tags = withoutKindTags(_tagNames(task)).join('، ').trim();
   if (tags.isNotEmpty) return tags;
 
   return 'توضیحی ثبت نشده';
@@ -156,6 +159,8 @@ Map<String, dynamic> taskFromApi(Map<String, dynamic> task) {
     'note': task['note'] as String?,
     'shortDescription': task['shortDescription'] as String?,
     'tags': _tagNames(task),
+    // What kind of work it is, from its kind tags; «مطالعه» when none.
+    'kinds': kindsOfTags(_tagNames(task)),
     // Blocked since they were added: saving the task with them would fail.
     'blockedTags': _tagNames(task, status: 'BLOCKED'),
     'recurringDays': task['recurringDays'] as String?,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import 'package:simo_learn/core/global/global_data_model.dart';
+import 'package:simo_learn/features/task_kind/task_kind.dart';
 import 'package:simo_learn/presentation/screens/tasks/tag_selection.dart';
 import 'package:simo_learn/presentation/screens/tasks/task_form_widgets.dart';
 import 'package:simo_learn/presentation/screens/tasks/task_mapping.dart';
@@ -481,7 +482,7 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
         title: title,
         day: _day,
         timedMinutes: _timed ? _minutes : null,
-        tags: List.unmodifiable(_tags.selected),
+        tags: List.unmodifiable(_tags.selectedWithKind),
         weekdays: _weekly
             ? [
                 for (final day in kWeekDayOptions)
@@ -590,6 +591,30 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
                   ),
                 ),
                 TagSelectionChips(selection: _tags, keyPrefix: 'quick-add'),
+              ],
+            ),
+          ),
+          // Filled from the title like the tags; one tap fixes it.
+          enter(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const TaskSectionLabel(
+                  'چه کاری؟',
+                  trailing: ReText('می‌تونی چندتا رو بزنی',
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.gray),
+                ),
+                ListenableBuilder(
+                  listenable: _tags,
+                  builder: (context, _) => TaskKindRow(
+                    keyPrefix: 'quick-add-kind',
+                    showLabel: false,
+                    selected: _tags.kinds,
+                    onToggle: _tags.toggleKind,
+                  ),
+                ),
               ],
             ),
           ),
@@ -799,7 +824,7 @@ class _SimpleTagLine extends StatelessWidget {
     return ListenableBuilder(
       listenable: selection,
       builder: (context, _) {
-        final tags = selection.selected;
+        final tags = withoutKindTags(selection.selected);
         return AnimatedSize(
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,

@@ -361,14 +361,14 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
   /// Free study from the empty desk: only a length (at most 120 minutes);
   /// what it was is asked at the end. Then the timer starts.
   Future<void> _startFree() async {
-    final minutes = await showDeskFreeSheet(context);
-    if (minutes == null || !mounted) return;
+    final choice = await showDeskFreeSheet(context);
+    if (choice == null || !mounted) return;
     final api = widget.freeStudyApi ?? _read(FreeStudyApi.new);
     if (api == null) return;
     setState(() => _busy = true);
     Map<String, dynamic>? created;
     try {
-      created = await api.create(minutes: minutes);
+      created = await api.create(minutes: choice.minutes, kinds: choice.kinds);
     } catch (error) {
       debugPrint('Desk free study failed: $error');
     } finally {

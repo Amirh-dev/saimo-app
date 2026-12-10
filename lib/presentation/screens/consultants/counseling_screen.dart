@@ -284,10 +284,13 @@ class _CounselingScreenState extends State<CounselingScreen> {
               key: _plansKey,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const _Heading('پلن را انتخاب کنید'),
-                const SizedBox(height: 12),
-                // The length sits with the cards: their prices follow it.
+                const _Heading('مشاوره را انتخاب کنید'),
+                const SizedBox(height: 14),
+                // Two numbered steps: the length (with its discount), then
+                // the plan, priced for that length.
                 if (_durations.length > 1) ...[
+                  const _Step(number: 1, title: 'مدت همراهی', hint: 'هرچه بیشتر، تخفیف بیشتر'),
+                  const SizedBox(height: 10),
                   Row(children: [
                     for (final (i, m) in _durations.indexed) ...[
                       if (i > 0) const SizedBox(width: 6),
@@ -302,7 +305,15 @@ class _CounselingScreenState extends State<CounselingScreen> {
                       ),
                     ],
                   ]),
-                  const SizedBox(height: 14),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 16),
+                    child: Divider(height: 1, thickness: 1, color: Color(0xFFE3E4EA)),
+                  ),
+                  _Step(
+                      number: 2,
+                      title: 'پلن',
+                      hint: 'قیمت‌ها برای ${durationLabel(_months)}'),
+                  const SizedBox(height: 10),
                 ],
                 for (final plan in _plans)
                   if (plan.prices[_months] != null) ...[
@@ -380,6 +391,38 @@ class _CounselingScreenState extends State<CounselingScreen> {
 }
 
 // ---------------------------------------------------------------------------
+
+/// «۱ مدت همراهی … hint»: a numbered step of the plan pick.
+class _Step extends StatelessWidget {
+  const _Step({required this.number, required this.title, required this.hint});
+  final int number;
+  final String title;
+  final String hint;
+
+  @override
+  Widget build(BuildContext context) => Row(children: [
+        Container(
+          width: 24,
+          height: 24,
+          alignment: Alignment.center,
+          decoration: const BoxDecoration(color: _ink, shape: BoxShape.circle),
+          child: ReText(convertToPersianNumbers('$number'),
+              fontSize: 12.5, fontWeight: 1000, color: Colors.white),
+        ),
+        const SizedBox(width: 8),
+        ReText(title, fontSize: 15, fontWeight: 1000, color: _ink),
+        const SizedBox(width: 8),
+        Expanded(
+          child: ReText(hint,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: _faint,
+              textAlign: TextAlign.left,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis),
+        ),
+      ]);
+}
 
 class _Heading extends StatelessWidget {
   const _Heading(this.text);
@@ -1076,19 +1119,6 @@ class _PlanCard extends StatelessWidget {
                         children: [
                           ReText(plan.name,
                               fontSize: 15, fontWeight: 1000, color: _ink),
-                          if (price.discountPercent >= 5)
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFEAF7F0),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: ReText(
-                                  convertToPersianNumbers('${price.discountPercent}٪ تخفیف'),
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w900,
-                                  color: const Color(0xFF17784A)),
-                            ),
                         ]),
                     if (price.months > 1) ...[
                       const SizedBox(height: 4),
@@ -1456,17 +1486,17 @@ class _MonthChip extends StatelessWidget {
           duration: const Duration(milliseconds: 160),
           padding: const EdgeInsets.symmetric(vertical: 7),
           decoration: BoxDecoration(
-            color: selected ? const Color(0xFFFFF6F3) : Colors.white,
+            color: Colors.white,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-                color: selected ? AppColors.primary : Colors.transparent,
+                color: selected ? _ink : Colors.transparent,
                 width: 2),
           ),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             ReText(label,
                 fontSize: 13,
                 fontWeight: 1000,
-                color: selected ? const Color(0xFFC8380F) : _ink,
+                color: _ink,
                 textAlign: TextAlign.center),
             ReText(note,
                 fontSize: 10,

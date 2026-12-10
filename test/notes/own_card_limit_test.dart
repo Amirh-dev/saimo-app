@@ -55,7 +55,7 @@ Map<String, FreeCardLimit> _limits(int basic) => {
 
 void main() {
   setUpAll(loadAppFonts);
-  setUp(() => SharedPreferences.setMockInitialValues({'own_card_toggle_hint_seen': true}));
+  setUp(() => SharedPreferences.setMockInitialValues({'own_card_swipe_hint_seen': true}));
 
   late OwnBlock def;
   late _Own own;
@@ -75,8 +75,8 @@ void main() {
 
   Future<void> toggleDef(WidgetTester tester) async {
     final y = tester.getTopLeft(find.textContaining('گلیکولیز', findRichText: true).first).dy;
-    final spots = find.bySemanticsLabel('کارت، خاموش').evaluate().map((e) => tester.getCenter(find.byWidget(e.widget))).where((c) => c.dy < y).toList()
-      ..sort((a, b) => b.dy.compareTo(a.dy));
+    final spots = find.bySemanticsLabel('کارت از این بخش').evaluate().map((e) => tester.getCenter(find.byWidget(e.widget))).where((c) => c.dy > y).toList()
+      ..sort((a, b) => a.dy.compareTo(b.dy));
     await tester.tapAt(spots.first);
     await tester.pumpAndSettle();
   }

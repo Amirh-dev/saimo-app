@@ -258,7 +258,7 @@ void main() {
     await _pump(tester, _sample, height: 844);
     // The plans open the page, above the table: the bar is just the button.
     expect(
-        tester.getTopLeft(find.text('پلن را انتخاب کنید')).dy,
+        tester.getTopLeft(find.text('مشاوره را انتخاب کنید')).dy,
         lessThan(tester.getTopLeft(find.text('در هر پلن چه چیزی هست؟', skipOffstage: false)).dy));
     expect(find.byKey(const ValueKey('counseling-bar-plan')), findsNothing);
     expect(find.text('انتخاب مشاور و ادامه'), findsOneWidget);

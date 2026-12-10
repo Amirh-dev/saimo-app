@@ -1,3 +1,4 @@
+import 'package:simo_learn/features/notes/inline_media.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -50,6 +51,12 @@ String ownMediaUrl(String key) {
 
 /// A short random id for blocks and cards.
 String newOwnId() => List.generate(10, (_) => _idChars[_rand.nextInt(_idChars.length)]).join();
+
+/// Every block type can be added; voices and photos may also go inside the
+/// text (inline_media.dart), but their own blocks stay (user, 10 Dec 2026).
+extension OwnBlockTypeAdd on OwnBlockType {
+  bool get addable => true;
+}
 
 class OwnCol {
   OwnCol({this.title = '', this.text = ''});
@@ -121,7 +128,7 @@ class OwnCard {
     return 'روی عکس';
   }
 
-  OwnCard copyWith({String? id, String? param, String? front, String? ask}) => OwnCard(
+  OwnCard copyWith({String? id, String? param, String? front, String? ask, String? audio}) => OwnCard(
         id: id ?? this.id,
         format: format,
         kind: kind,
@@ -135,7 +142,7 @@ class OwnCard {
         options: options,
         correct: correct,
         note: note,
-        audio: audio,
+        audio: audio ?? this.audio,
       );
 
   /// Only question-and-answer cards can be reworded.
@@ -262,7 +269,35 @@ class OwnBlock {
 
   /// Where the picture is shown from: the address known since upload, or
   /// the one its key makes.
-  String? get pictureUrl => imageUrl ?? (image.isEmpty ? null : ownMediaUrl(image));
+  String? get pictureUrl => imageUrl ?? (picture.isEmpty ? null : ownMediaUrl(picture));
+
+  /// The picture cards are drawn on: a photo block's, else the first photo
+  /// inside the block's text.
+  String get picture {
+    if (image.isNotEmpty) return image;
+    for (final m in inlineMedia) {
+      if (m is InlinePhoto) return m.key;
+    }
+    return '';
+  }
+
+  /// Every text the student typed in this block.
+  Iterable<String> get texts sync* {
+    yield text;
+    yield term;
+    yield sub;
+    yield* items;
+    for (final r in rows) {
+      yield* r;
+    }
+    for (final c in cols) {
+      yield c.title;
+      yield c.text;
+    }
+  }
+
+  /// The voices and photos inside the block's text.
+  List<InlineMedia> get inlineMedia => [for (final t in texts) ...inlineMediaIn(t)];
 
   /// Nothing written yet: the block shows its example instead.
   bool get isEmpty => switch (type) {
@@ -348,6 +383,7 @@ class OwnNote {
     this.updatedAt = '',
     this.chapter = '',
     this.createdAt = '',
+    this.chapterOrder = 0,
     List<OwnBlock>? blocks,
   }) : blocks = blocks ?? [];
 
@@ -372,6 +408,10 @@ class OwnNote {
   /// lists its topics in this order.
   final String createdAt;
 
+  /// Where its chapter sits in the binder as the student arranged it (1 =
+  /// first); 0 = never moved (or an older server): by when it was made.
+  int chapterOrder;
+
   /// The cover to draw: the uploaded picture's address, or the preset key.
   String? get coverForView => coverUrl ?? (cover.isEmpty ? null : cover);
 
@@ -382,6 +422,9 @@ class OwnNote {
   /// With the chapter and the time it was made (servers since binders,
   /// Dec 2026).
   static const fieldsV3 = '$fields chapter createdAt';
+
+  /// With the chapter's place in the binder (Dec 2026).
+  static const fieldsV4 = '$fieldsV3 chapterOrder';
 
   factory OwnNote.fromJson(Map<String, dynamic> j) {
     final raw = j['blocksJSON'] as String? ?? '';
@@ -405,6 +448,7 @@ class OwnNote {
       updatedAt: j['updatedAt'] as String? ?? '',
       chapter: j['chapter'] as String? ?? '',
       createdAt: j['createdAt'] as String? ?? '',
+      chapterOrder: (j['chapterOrder'] as num? ?? 0).toInt(),
       blocks: blocks,
     );
   }
@@ -423,6 +467,7 @@ class OwnNote {
         'updatedAt': updatedAt,
         'chapter': chapter,
         'createdAt': createdAt,
+        'chapterOrder': chapterOrder,
         'blocksJSON': blocksJson(),
       };
 }
@@ -500,15 +545,23 @@ class OwnNotesRepository {
     }
   }
 
+  /// Asks with the newest note fields, then with older sets on a server that
+  /// doesn't know them yet.
+  Future<Map<String, dynamic>> _withOlder(Future<Map<String, dynamic>> Function(String fields) ask) async {
+    for (final f in const [OwnNote.fieldsV4, OwnNote.fieldsV3]) {
+      try {
+        return await ask(f);
+      } on Object catch (e) {
+        if (!_oldField(e)) rethrow;
+      }
+    }
+    // A server from before binders (Dec 2026).
+    return ask(OwnNote.fields);
+  }
+
   Future<List<OwnNote>> list() async {
     Map<String, dynamic> data;
-    try {
-      data = await _q('query OwnNotes { ownNotes { ${OwnNote.fieldsV3} } }');
-    } on Object catch (e) {
-      if (!_oldField(e)) rethrow;
-      // A server from before binders (Dec 2026).
-      data = await _q('query OwnNotes { ownNotes { ${OwnNote.fields} } }');
-    }
+    data = await _withOlder((f) => _q('query OwnNotes { ownNotes { $f } }'));
     _cache.put(_listKey, data);
     return [
       for (final n in (data['ownNotes'] as List? ?? const []))
@@ -518,12 +571,7 @@ class OwnNotesRepository {
 
   Future<OwnNote> open(String id) async {
     Map<String, dynamic> data;
-    try {
-      data = await _q(r'query OwnNote($id: ID!) { ownNote(id: $id) { ' + OwnNote.fieldsV3 + r' blocksJSON } }', {'id': id});
-    } on Object catch (e) {
-      if (!_oldField(e)) rethrow;
-      data = await _q(r'query OwnNote($id: ID!) { ownNote(id: $id) { ' + OwnNote.fields + r' blocksJSON } }', {'id': id});
-    }
+    data = await _withOlder((f) => _q(r'query OwnNote($id: ID!) { ownNote(id: $id) { ' + f + r' blocksJSON } }', {'id': id}));
     final note = OwnNote.fromJson(data['ownNote'] as Map<String, dynamic>);
     _keep(note);
     return note;
@@ -596,6 +644,35 @@ class OwnNotesRepository {
         ..subject = subject.trim()
         ..chapter = chapter.trim();
       _cache.put('own:$id', kept.toJson());
+    }
+    _cache.stale(_listKey);
+  }
+
+  /// Puts a binder's chapters in [order] (each chapter = its notes); the
+  /// first gets 1. Throws [OwnNoteException] on a server older than this.
+  Future<void> setChapterOrder(List<List<OwnNote>> order) async {
+    final ids = <String>[], orders = <int>[];
+    for (var i = 0; i < order.length; i++) {
+      for (final n in order[i]) {
+        ids.add(n.id);
+        orders.add(i + 1);
+      }
+    }
+    try {
+      await _q(r'mutation SetOwnChapterOrders($ids: [ID!]!, $orders: [Int!]!) { setOwnChapterOrders(ids: $ids, orders: $orders) }', {'ids': ids, 'orders': orders});
+    } on Object catch (e) {
+      if (_oldField(e)) throw const OwnNoteException('old server');
+      rethrow;
+    }
+    for (var i = 0; i < order.length; i++) {
+      for (final n in order[i]) {
+        n.chapterOrder = i + 1;
+        final kept = cached(n.id);
+        if (kept != null) {
+          kept.chapterOrder = i + 1;
+          _cache.put('own:${n.id}', kept.toJson());
+        }
+      }
     }
     _cache.stale(_listKey);
   }

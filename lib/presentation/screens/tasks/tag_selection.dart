@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:simo_learn/core/global/global_data_model.dart';
+import 'package:simo_learn/features/task_kind/task_kind.dart';
 import 'package:simo_learn/presentation/screens/tasks/weekly/plan_widgets.dart';
 import 'package:simo_learn/presentation/widgets/app_page_transitions.dart';
 import 'package:simo_learn/presentation/widgets/re_text.dart';
@@ -238,7 +239,7 @@ class TagSelection extends ChangeNotifier {
       _settled &&
       (_suggested.isNotEmpty || _bareGrade != null) &&
       !_namesFew &&
-      !offered.any(isSelected);
+      !offered.any((tag) => !isKindTag(tag) && isSelected(tag));
 
   /// The grade a title names without a lesson, for an example with one
   /// ("فیزیک یازدهم"); null otherwise.
@@ -252,6 +253,27 @@ class TagSelection extends ChangeNotifier {
         if (isSelected(tag)) tag,
       if (draft.isNotEmpty) draft,
     ]);
+  }
+
+  /// What the task is saved with when its form shows the kind row: with a
+  /// kind tag always, «مطالعه» when none is on.
+  List<String> get selectedWithKind => withKindTag(selected);
+
+  /// The kinds on: those whose tags are selected, «مطالعه» when none is.
+  List<TaskKind> get kinds => kindsOfTags(selected);
+
+  /// Turns a kind on or off; the last one on stays on. While none is on
+  /// («مطالعه» shown by default), picking another one replaces it.
+  void toggleKind(TaskKind kind) {
+    final on = kinds;
+    if (on.contains(kind)) {
+      if (on.length == 1) return;
+      _off.add(kind.tag);
+      _extra.remove(kind.tag);
+    } else {
+      _pick(kind.tag);
+    }
+    notifyListeners();
   }
 
   String get draft => _draft;
@@ -272,6 +294,7 @@ class TagSelection extends ChangeNotifier {
     final found = [
       for (final tag in _unique(catalog.names))
         if (!picked.contains(tag) &&
+            !isKindTag(tag) &&
             names(tag).any((name) => name.contains(needle)))
           tag,
     ];
@@ -297,7 +320,10 @@ class TagSelection extends ChangeNotifier {
     final fromServer = _searchedFor == needle
         ? [
             for (final tag in _searchResults)
-              if (!picked.contains(tag) && !known.contains(tag)) tag,
+              if (!picked.contains(tag) &&
+                  !known.contains(tag) &&
+                  !isKindTag(tag))
+                tag,
           ].take(_maxSearchResults)
         : const <String>[];
     return [...known, ...fromServer];
@@ -590,7 +616,8 @@ class _TagSelectionChipsState extends State<TagSelectionChips> {
   Widget build(BuildContext context) {
     final selection = widget.selection;
     final prefix = widget.keyPrefix;
-    final offered = selection.offered;
+    // Kind tags have their own row (TaskKindRow).
+    final offered = withoutKindTags(selection.offered);
     final matches = _adding ? selection.matches(_input.text) : const <String>[];
     final waiting = selection.isLoading && offered.isEmpty;
 
@@ -1098,7 +1125,7 @@ class TagSuggestionStatus extends StatelessWidget {
               ),
             ],
           );
-        } else if (selection.selected.isNotEmpty) {
+        } else if (withoutKindTags(selection.selected).isNotEmpty) {
           // What will be saved; the suggestions on offer are not a count to
           // work through.
           note = Row(
@@ -1107,7 +1134,7 @@ class TagSuggestionStatus extends StatelessWidget {
             textDirection: TextDirection.rtl,
             children: [
               ReText(
-                convertToPersianNumbers('${selection.selected.length}'),
+                convertToPersianNumbers('${withoutKindTags(selection.selected).length}'),
                 fontSize: 11,
                 fontWeight: FontWeight.w800,
                 color: AppColors.black1,

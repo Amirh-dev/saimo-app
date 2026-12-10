@@ -1,3 +1,4 @@
+import 'package:simo_learn/features/task_kind/task_kind.dart';
 import 'package:ferry/ferry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -157,7 +158,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.tap(find.byKey(const ValueKey('free-study-save')));
     await tester.pumpAndSettle();
-    expect(repo.inputs('updateTask').last, {'title': 'حل تست حرکت‌شناسی', 'tagNames': <String>[]});
+    expect(repo.inputs('updateTask').last, {'title': 'حل تست حرکت‌شناسی', 'tagNames': ['مطالعه']});
     expect(task['title'], 'حل تست حرکت‌شناسی');
 
     // Then the report, with the title under the time.
@@ -216,7 +217,8 @@ void main() {
               api: FreeStudyApi(repo),
               timer: timer,
               openDesk: (context, task, {required autostart}) async => opened.add((task, autostart)),
-              minutesPicker: (_) async => minutes,
+              minutesPicker: (_) async =>
+                  minutes == null ? null : (minutes: minutes, kinds: const [TaskKind.study]),
             ),
           ),
         ),

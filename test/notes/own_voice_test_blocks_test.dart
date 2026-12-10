@@ -13,7 +13,9 @@ import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/notes_repository.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/features/notes/own_card_formats.dart';
+import 'package:simo_learn/features/notes/inline_media.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
+import 'package:simo_learn/presentation/screens/notes/own/own_inline.dart';
 import 'package:simo_learn/presentation/screens/chat/attachments/voice_recorder.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_note_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_voice_sheet.dart';
@@ -191,7 +193,7 @@ void main() {
       await shoot(tester, 'test-edit');
     });
 
-    testWidgets('adding a voice: the recorder starts at once, the orange button puts it in the note', (tester) async {
+    testWidgets('adding a voice: the recorder starts at once, the orange button puts it in the text', (tester) async {
       final mic = _Mic();
       OwnVoiceSheet.captureForTest = () => mic;
       String? uploaded;
@@ -205,11 +207,12 @@ void main() {
       });
       final n = note([OwnBlock(type: OwnBlockType.p, text: 'مرحله دوم تنفس یاخته‌ای.')]);
       await show(tester, n, editing: true);
-      await tester.scrollUntilVisible(find.text('بلاک تازه'), 300, scrollable: find.byType(Scrollable).first);
-      await tester.tap(find.text('بلاک تازه'));
+      // The voice goes where the caret is, from the bar over the keyboard.
+      await tester.tap(find.text('مرحله دوم تنفس یاخته‌ای.'));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('ویس').last, 200, scrollable: find.byType(Scrollable).last);
-      await tester.tap(find.text('ویس').last);
+      final field = tester.widgetList<EditableText>(find.byType(EditableText)).map((e) => e.controller).firstWhere((c) => c.text.startsWith('مرحله'));
+      field.selection = TextSelection.collapsed(offset: field.text.length);
+      await tester.tap(find.byKey(const ValueKey('tool-voice')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       for (final v in [0.2, 0.7, 0.4, 0.9, 0.5, 0.8, 0.3, 0.6]) {
@@ -224,11 +227,19 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
       expect(uploaded, 'voice.m4a');
-      final v = n.blocks.firstWhere((b) => b.type == OwnBlockType.voice);
-      expect(v.audio, 'u1/new.m4a');
+      expect(n.blocks, hasLength(1), reason: 'no voice block: the voice is in the text');
+      final v = n.blocks.single.inlineMedia.single as InlineVoice;
+      expect(v.key, 'u1/new.m4a');
       expect(v.secs, 1);
       expect(v.wave, isNotEmpty);
+      expect(n.blocks.single.text, startsWith('مرحله دوم تنفس یاخته‌ای. [[ویس ۰:۰۱|v:u1/new.m4a:1:'));
       await shoot(tester, 'voice-added');
+      // Reading: a small pill in the line.
+      await tester.tap(find.text('تمام'));
+      await tester.pumpAndSettle();
+      expect(find.byType(InlineVoiceChip), findsOneWidget);
+      expect(find.textContaining('[['), findsNothing);
+      await shoot(tester, 'voice-read');
     });
 
     testWidgets('without premium, the 11th voice across all notes opens the lock, not the recorder', (tester) async {
@@ -247,11 +258,9 @@ void main() {
       // This note has 2 of the 10; the other 8 are in other notes.
       final n = note([_voice(), _voice(), OwnBlock(type: OwnBlockType.p, text: 'متن')]);
       await show(tester, n, editing: true);
-      await tester.scrollUntilVisible(find.text('بلاک تازه'), 300, scrollable: find.byType(Scrollable).first);
-      await tester.tap(find.text('بلاک تازه'));
+      await tester.tap(find.text('متن'));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('ویس').last, 200, scrollable: find.byType(Scrollable).last);
-      await tester.tap(find.text('ویس').last);
+      await tester.tap(find.byKey(const ValueKey('tool-voice')));
       await tester.pumpAndSettle();
       expect(find.text('۱۰ تا ویس رایگانت پر شد'), findsOneWidget);
       expect(opened, isFalse);

@@ -272,7 +272,7 @@ void main() {
       final input = repository.creates.single.vars.input;
       expect(input.title, 'حل تمرین');
       expect(input.durationM, 90);
-      expect(input.tagNames!.toList(), ['ریاضی']);
+      expect(input.tagNames!.toList(), ['ریاضی', 'مطالعه']);
       expect((popped.single as Map)['id'], 'new-task');
     });
   });

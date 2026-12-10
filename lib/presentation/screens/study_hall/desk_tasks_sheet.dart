@@ -1,3 +1,4 @@
+import 'package:simo_learn/features/task_kind/task_kind.dart';
 import 'package:flutter/material.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import 'package:simo_learn/presentation/screens/tasks/tasks_api.dart';
@@ -26,7 +27,8 @@ String _subject(Map<String, dynamic> t) {
   final s = t['subject'];
   if (s is String && s.trim().isNotEmpty) return s.trim();
   final tags = t['tags'];
-  if (tags is List && tags.isNotEmpty) return '${tags.first}';
+  final names = tags is List ? withoutKindTags(tags.map((tag) => '$tag')) : const <String>[];
+  if (names.isNotEmpty) return names.first;
   return '';
 }
 

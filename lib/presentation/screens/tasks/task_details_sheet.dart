@@ -1,3 +1,4 @@
+import 'package:simo_learn/features/task_kind/task_kind.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -350,7 +351,10 @@ class TaskDetailsSheet extends StatelessWidget {
 
   Widget _buildContent(BuildContext context, SheetTaskState state) {
     final note = (task['note'] as String?)?.trim() ?? '';
-    final tags = (task['tags'] as List?)?.cast<String>() ?? const <String>[];
+    final allTags = (task['tags'] as List?)?.cast<String>() ?? const <String>[];
+    // The kind of work leads; its tag is not shown again as a chip.
+    final kinds = kindsOfTags(allTags);
+    final tags = withoutKindTags(allTags);
 
     return Container(
       decoration: const BoxDecoration(
@@ -443,15 +447,27 @@ class TaskDetailsSheet extends StatelessWidget {
                   ),
                 ),
               ],
-              if (tags.isNotEmpty) ...[
+              ...[
                 const SizedBox(height: 18),
                 SizedBox(
                   width: double.infinity,
                   child: Wrap(
-                    alignment: WrapAlignment.end,
+                    key: const ValueKey('task-sheet-tags'),
+                    textDirection: TextDirection.rtl,
+                    alignment: WrapAlignment.start,
                     spacing: 8,
                     runSpacing: 8,
                     children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: AppColors.white,
+                          borderRadius: BorderRadius.circular(100),
+                          border: Border.all(color: AppColors.gray2),
+                        ),
+                        child: TaskKindLabel(kinds: kinds, fontSize: 12),
+                      ),
                       for (final tag in tags)
                         Container(
                           padding: const EdgeInsets.symmetric(

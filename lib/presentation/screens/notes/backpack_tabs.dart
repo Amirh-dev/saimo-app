@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:simo_learn/features/notes/binders.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
+import 'package:simo_learn/presentation/screens/notes/box_art.dart';
 import 'package:simo_learn/presentation/screens/notes/free_card_sheet.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_kit.dart';
@@ -72,20 +74,27 @@ class BackpackTabBar extends StatelessWidget {
   }
 }
 
-/// The store, once for the whole backpack: a dark banner above the tabs with
-/// an orange glow, ready books that bounce up from its edge, a sweep of light
-/// and a few sparkles. The entrance plays once, then it rests.
+/// What the store banner sells on each tab.
+enum StoreBannerKind { notes, exams, cards }
+
+/// The store, once for the whole backpack: a short dark banner under the
+/// review strip, with three ready covers rising out of its edge. The whole
+/// banner is the button. The covers come up once, then rest.
 class StoreBanner extends StatefulWidget {
-  const StoreBanner({super.key, required this.onTap});
+  const StoreBanner({super.key, required this.onTap, this.kind = StoreBannerKind.notes});
 
   final VoidCallback onTap;
+  final StoreBannerKind kind;
+
+  /// How far the front cover stands above the banner.
+  static const double rise = 12;
 
   @override
   State<StoreBanner> createState() => _StoreBannerState();
 }
 
 class _StoreBannerState extends State<StoreBanner> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1900));
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
   bool _down = false;
 
   @override
@@ -110,11 +119,17 @@ class _StoreBannerState extends State<StoreBanner> with SingleTickerProviderStat
 
   @override
   Widget build(BuildContext context) {
+    final (title, sub) = switch (widget.kind) {
+      StoreBannerKind.notes => ('جزوه‌های آماده', 'جزوه، آزمون و فلش‌کارت'),
+      StoreBannerKind.exams => ('آزمون‌های آماده', 'زمان‌دار، با پاسخ تشریحی'),
+      StoreBannerKind.cards => ('فلش‌کارت‌های آماده', 'دسته‌های کامل برای هر درس'),
+    };
     return Semantics(
       button: true,
-      label: 'فروشگاه سایمو',
+      label: 'فروشگاه سایمو، $title',
       excludeSemantics: true,
       child: GestureDetector(
+        key: const ValueKey('store-banner'),
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
         onTapDown: (_) => setState(() => _down = true),
@@ -123,145 +138,312 @@ class _StoreBannerState extends State<StoreBanner> with SingleTickerProviderStat
         child: AnimatedScale(
           scale: _down ? 0.97 : 1,
           duration: const Duration(milliseconds: 120),
-          child: Container(
-            height: 144,
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(28),
-              gradient: const LinearGradient(
-                begin: AlignmentDirectional.topStart,
-                end: AlignmentDirectional.bottomEnd,
-                colors: [Color(0xFF1E1E2A), Color(0xFF2E2433), Color(0xFF3A2228)],
+          child: Padding(
+            padding: const EdgeInsets.only(top: StoreBanner.rise),
+            child: Container(
+              height: 80,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(22),
+                gradient: const RadialGradient(
+                  center: AlignmentDirectional(0.95, 1.6),
+                  radius: 2.6,
+                  colors: [Color(0xFFE0532B), Color(0xFF8A2F1C), Color(0xFF25202A)],
+                  stops: [0, 0.38, 0.8],
+                ),
+                boxShadow: const [BoxShadow(color: Color(0xFFF2C6B6), offset: Offset(0, 6))],
               ),
-              boxShadow: const [BoxShadow(color: Color(0x40F14922), blurRadius: 24, offset: Offset(0, 10))],
+              child: Stack(clipBehavior: Clip.none, children: [
+                PositionedDirectional(
+                  start: 18,
+                  top: 0,
+                  bottom: 0,
+                  end: 172,
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(SolarIconsOutline.bag3, size: 13, color: Color(0xFFFFB79E)),
+                      SizedBox(width: 5),
+                      NText('فروشگاه سایمو', size: 11, weight: 900, color: Color(0xFFFFB79E), maxLines: 1),
+                    ]),
+                    NText(title, size: 16, weight: 1000, color: Colors.white, maxLines: 1, height: 1.45),
+                    NText(sub, size: 11, weight: 600, color: const Color(0xFFD9C8C2), maxLines: 1),
+                  ]),
+                ),
+                AnimatedBuilder(animation: _c, builder: (context, _) => _fan(switch (widget.kind) {
+                      StoreBannerKind.notes => 'جزوه',
+                      StoreBannerKind.exams => 'آزمون',
+                      StoreBannerKind.cards => 'کارت',
+                    })),
+              ]),
             ),
-            child: AnimatedBuilder(animation: _c, builder: (context, _) => _art(context)),
           ),
         ),
       ),
     );
   }
 
-  Widget _art(BuildContext context) {
-    Widget book(int i, PastelDesign d, double angle, double end, double bottom, double w) {
-      final v = _at(0.08 + i * 0.12, 0.58 + i * 0.12, Curves.easeOutBack);
-      return PositionedDirectional(
-        end: end,
-        bottom: bottom - (1 - v) * 110,
+  /// Three covers fanned from one point under the banner's edge: the front
+  /// one upright and a little above the banner, the others leaning out.
+  Widget _fan(String tag) {
+    Widget cover(int i, PastelDesign d, double angle, double dx, double w, {bool front = false}) {
+      final v = _at(0.06 + i * 0.14, 0.62 + i * 0.14, Curves.easeOutBack);
+      return Positioned(
+        bottom: -(1 - v) * 100,
+        left: 75 - w / 2 + dx,
         child: Transform.rotate(
-          angle: angle * v,
+          angle: angle,
+          alignment: Alignment.bottomCenter,
           child: Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(9),
               border: Border.all(color: Colors.white, width: 2.5),
-              boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 14, offset: Offset(0, 6))],
+              boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 14, offset: Offset(0, 6))],
             ),
-            child: BookCover(cover: d.preset, title: '', width: w, showLabel: false),
+            child: Stack(alignment: Alignment.center, children: [
+              BookCover(cover: d.preset, title: '', width: w, showLabel: false),
+              if (front)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
+                  child: NText(tag, size: 10.5, weight: 1000, maxLines: 1),
+                ),
+            ]),
           ),
         ),
       );
     }
 
-    Widget spark(double end, double top, double size, Color color, double from) => PositionedDirectional(
-          end: end,
+    Widget sparkle(double opacity, double size, {double? left, double? right, required double top}) => Positioned(
+          left: left,
+          right: right,
           top: top,
-          child: Opacity(
-            opacity: _at(from, from + 0.2),
-            child: Transform.scale(scale: _at(from, from + 0.25, Curves.easeOutBack), child: Icon(Icons.auto_awesome, size: size, color: color)),
-          ),
+          child: Opacity(opacity: opacity * _at(0.7, 0.9), child: Icon(Icons.auto_awesome, size: size, color: const Color(0xFFFFE6A6))),
         );
 
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    final shine = _at(0.55, 1.0, Curves.easeInOut);
-    return Stack(children: [
-      // The glow behind the books.
-      PositionedDirectional(
-        end: -40,
-        top: -50,
-        child: Container(
-          width: 230,
-          height: 230,
-          decoration: const BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: RadialGradient(colors: [Color(0x99F14922), Color(0x00F14922)]),
-          ),
-        ),
+    return PositionedDirectional(
+      end: 34,
+      bottom: 0,
+      width: 150,
+      height: 80 + StoreBanner.rise + 40,
+      child: ClipRect(
+        clipper: const _OpenTop(),
+        child: Stack(clipBehavior: Clip.none, children: [
+          cover(0, PastelDesign.grid, -0.28, -30, 54),
+          cover(1, PastelDesign.dots, 0.28, 30, 54),
+          cover(2, PastelDesign.sun, 0, 0, 64, front: true),
+          // Between the covers and the words, and low on the far side.
+          sparkle(1, 13, right: -24, top: 40 + StoreBanner.rise + 18),
+          sparkle(0.55, 10, left: -12, top: 40 + StoreBanner.rise + 56),
+        ]),
       ),
-      // Faint rings, like a stage.
-      PositionedDirectional(
-        end: 30,
-        top: 14,
-        child: Container(
-          width: 110,
-          height: 110,
-          decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: const Color(0x1FFFFFFF), width: 1.5)),
-        ),
-      ),
-      book(0, PastelDesign.sun, 0.30, 4, -30, 58),
-      book(1, PastelDesign.dots, -0.24, 96, -26, 58),
-      book(2, PastelDesign.grid, 0.04, 44, -8, 68),
-      spark(134, 18, 14, const Color(0xFFFFC9A8), 0.62),
-      spark(24, 12, 18, Colors.white, 0.70),
-      spark(156, 70, 10, Colors.white70, 0.78),
-      Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(22, 0, 156, 0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              height: 24,
-              padding: const EdgeInsetsDirectional.fromSTEB(9, 0, 10, 0),
-              decoration: BoxDecoration(color: const Color(0x2EF14922), borderRadius: BorderRadius.circular(100)),
-              child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(SolarIconsBold.bag3, size: 13, color: Color(0xFFFFB48F)),
-                SizedBox(width: 5),
-                NText('فروشگاه سایمو', size: 11, weight: 800, color: Color(0xFFFFB48F), maxLines: 1),
-              ]),
-            ),
-            const SizedBox(height: 8),
-            const NText('همه‌چی آماده‌ست', size: 21, weight: 1000, color: Colors.white, maxLines: 1, height: 1.35),
-            const NText('جزوه، آزمون و فلش‌کارت', size: 12.5, weight: 500, color: Color(0x99FFFFFF), maxLines: 1),
-            const SizedBox(height: 12),
-            Container(
-              height: 34,
-              padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 10, 0),
-              decoration: BoxDecoration(
-                color: AppColors.primary,
-                borderRadius: BorderRadius.circular(100),
-                boxShadow: const [BoxShadow(color: Color(0x80F14922), blurRadius: 12, offset: Offset(0, 4))],
-              ),
-              child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                NText('بریم ببینیم', size: 13.5, weight: 900, color: Colors.white, maxLines: 1),
-                SizedBox(width: 2),
-                Icon(Icons.chevron_right_rounded, size: 20, color: Colors.white),
-              ]),
-            ),
-          ],
-        ),
-      ),
-      // One sweep of light across the banner.
-      if (shine > 0 && shine < 1)
-        Positioned.fill(
-          child: IgnorePointer(
-            child: FractionalTranslation(
-              translation: Offset((rtl ? 1 - 2.2 * shine : -1 + 2.2 * shine) * 1.0, 0),
-              child: Transform(
-                transform: Matrix4.skewX(-0.4),
-                child: Align(
-                  child: Container(
-                    width: 70,
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(colors: [Color(0x00FFFFFF), Color(0x2EFFFFFF), Color(0x00FFFFFF)]),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-    ]);
+    );
   }
+}
+
+/// Clips only the bottom: the covers stand above the banner but vanish
+/// behind its lower edge.
+class _OpenTop extends CustomClipper<Rect> {
+  const _OpenTop();
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(-60, -200, size.width + 60, size.height);
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Rect> oldClipper) => false;
+}
+
+/// «مرور امروز» on every tab: one row on grid paper. The count is the big
+/// thing, the button is the one orange thing, and a thin line along the
+/// bottom fills as today's review goes. Done, it turns green.
+class TodayStrip extends StatelessWidget {
+  const TodayStrip({super.key, required this.onReview, required this.onBox});
+
+  /// Starts (or goes on with) today's review.
+  final VoidCallback onReview;
+
+  /// Opens the Leitner box (when nothing is due).
+  final VoidCallback onBox;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: NotesStore.instance,
+      builder: (context, _) {
+        final box = NotesStore.instance.box;
+        final due = box.dueToday, done = box.reviewedToday;
+        final streak = box.streakDays > 1 ? box.streakDays : 0;
+        final String title, sub, label;
+        String? button;
+        var green = false, empty = false;
+        if (box.total == 0) {
+          empty = true;
+          title = 'کارت مرور بسازید';
+          sub = 'از هر بخش جزوه یک کارت';
+          label = 'جعبهٔ لایتنر شما خالی است';
+          button = 'چطور؟';
+        } else if (due > 0 && done > 0) {
+          title = '${faNum(due)} کارت مانده';
+          sub = 'از ${faNum(due + done)} کارت امروز';
+          label = 'ادامه مرور، ${faNum(due)} کارت مانده';
+          button = 'ادامه';
+        } else if (due > 0) {
+          title = '${faNum(due)} کارت برای مرور امروز';
+          sub = 'حدود ${faNum(box.minutesToday)} دقیقه';
+          label = 'شروع مرور، ${faNum(due)} کارت';
+          button = 'مرور';
+        } else if (done > 0) {
+          green = true;
+          title = 'مرور امروز تمام شد';
+          sub = box.tomorrow > 0 ? 'فردا ${faNum(box.tomorrow)} کارت' : 'فردا کارتی ندارید';
+          label = title;
+        } else {
+          title = 'امروز کارتی برای مرور نیست';
+          sub = box.tomorrow > 0 ? 'فردا ${faNum(box.tomorrow)} کارت' : 'جعبهٔ لایتنر را ببینید';
+          label = title;
+        }
+        final edge = green ? const Color(0xFFD9F0E3) : const Color(0xFFF3E2D6);
+        return Semantics(
+          button: true,
+          label: label,
+          excludeSemantics: true,
+          child: GestureDetector(
+            key: const ValueKey('today-strip'),
+            behavior: HitTestBehavior.opaque,
+            onTap: due > 0 ? onReview : onBox,
+            child: Container(
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: green ? const Color(0xFFF3FBF6) : const Color(0xFFFFFDF8),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: green ? const Color(0xFFCDEBD9) : const Color(0xFFF6E4D8), width: 1.5),
+                boxShadow: [BoxShadow(color: edge, offset: const Offset(0, 5))],
+              ),
+              child: CustomPaint(
+                painter: const NotebookPaper(),
+                child: Stack(children: [
+                  Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(10, 10, 10, 12),
+                    child: Row(children: [
+                      green ? const _DoneMark() : _CardFan(dashed: empty),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          NText(title, size: 15, weight: 1000, maxLines: 1, height: 1.4),
+                          Row(children: [
+                            Flexible(child: NText(sub, size: 11.5, weight: 700, color: AppColors.gray, maxLines: 1)),
+                            if (streak > 0) ...[
+                              const SizedBox(width: 8),
+                              const Icon(SolarIconsBold.fire, size: 12, color: AppColors.primary),
+                              const SizedBox(width: 2),
+                              NText('${faNum(streak)} روز', size: 11.5, weight: 1000, color: AppColors.primary, maxLines: 1),
+                            ],
+                          ]),
+                        ]),
+                      ),
+                      if (button != null) ...[const SizedBox(width: 8), _StripButton(text: button, quiet: empty)],
+                    ]),
+                  ),
+                  // Today's review so far.
+                  if (due > 0 && done > 0)
+                    PositionedDirectional(
+                      start: 0,
+                      end: 0,
+                      bottom: 0,
+                      height: 4,
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: FractionallySizedBox(
+                          widthFactor: done / (done + due),
+                          child: Container(color: AppColors.primary),
+                        ),
+                      ),
+                    ),
+                ]),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _StripButton extends StatelessWidget {
+  const _StripButton({required this.text, this.quiet = false});
+
+  final String text;
+
+  /// White instead of orange (nothing to review yet).
+  final bool quiet;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 40,
+      padding: EdgeInsetsDirectional.fromSTEB(quiet ? 16 : 12, 0, 16, 0),
+      decoration: BoxDecoration(
+        color: quiet ? Colors.white : AppColors.primary,
+        borderRadius: BorderRadius.circular(100),
+        border: quiet ? Border.all(color: AppColors.gray2, width: 1.5) : null,
+        boxShadow: [BoxShadow(color: quiet ? AppColors.gray2 : const Color(0xFFC93A17), offset: const Offset(0, 4))],
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (!quiet) ...[
+          // Play points right (▶), as on every player.
+          const Directionality(textDirection: TextDirection.ltr, child: Icon(Icons.play_arrow_rounded, size: 18, color: Colors.white)),
+          const SizedBox(width: 4),
+        ],
+        NText(text, size: 13, weight: 1000, color: quiet ? AppColors.black1 : Colors.white, maxLines: 1),
+      ]),
+    );
+  }
+}
+
+/// Three cards fanned out, drawn in ink like the app's other card art.
+class _CardFan extends StatelessWidget {
+  const _CardFan({this.dashed = false});
+
+  final bool dashed;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget card(Color fill, double angle, double dx, double dy) => Transform.translate(
+          offset: Offset(dx, dy),
+          child: Transform.rotate(
+            angle: angle,
+            child: Container(
+              width: 24,
+              height: 32,
+              decoration: BoxDecoration(
+                color: dashed ? Colors.white.withValues(alpha: 0.6) : fill,
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: dashed ? AppColors.gray : AppColors.black1, width: dashed ? 1.2 : 1.8),
+              ),
+            ),
+          ),
+        );
+    return SizedBox(
+      width: 44,
+      height: 44,
+      child: Stack(alignment: Alignment.center, children: [
+        card(const Color(0xFFCFE0FF), -0.22, -6, 2),
+        card(const Color(0xFFFFD3E1), 0.22, 6, 2),
+        card(Colors.white, 0, 0, 0),
+      ]),
+    );
+  }
+}
+
+class _DoneMark extends StatelessWidget {
+  const _DoneMark();
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 42,
+        height: 42,
+        margin: const EdgeInsets.all(1),
+        decoration: const BoxDecoration(color: kRightInk, shape: BoxShape.circle),
+        child: const Icon(Icons.check_rounded, color: Colors.white, size: 24),
+      );
 }
 
 Widget _icon(Color fill, Color ink, IconData icon, {double size = 40}) => Container(
@@ -437,7 +619,7 @@ class _ExamGroupCardState extends State<_ExamGroupCard> {
 /// the foot (the banner stays on the other tabs).
 class CardsTab extends StatelessWidget {
   const CardsTab(
-      {super.key, required this.boxCard, required this.notes, required this.onReview, required this.onPick, this.onStore, this.help, this.onNewCard});
+      {super.key, this.onBox, required this.notes, required this.onReview, required this.onPick, this.help, this.onNewCard});
 
   /// «کارت تازه»: a card of the student's own, without a note.
   final VoidCallback? onNewCard;
@@ -445,16 +627,13 @@ class CardsTab extends StatelessWidget {
   /// The «؟» beside the heading.
   final Widget? help;
 
-  /// The Leitner box card (start today's review; its icon opens the box).
-  final Widget boxCard;
+  /// «جعبهٔ لایتنر»: the whole box, level by level.
+  final VoidCallback? onBox;
 
   /// The student's bought notes and card decks, for cards still to pick.
   final List<StoreNote> notes;
   final void Function(ReviewBoxNote deck) onReview;
   final ValueChanged<StoreNote> onPick;
-
-  /// «فلش‌کارت‌های آماده»: the store on its card decks.
-  final VoidCallback? onStore;
 
   @override
   Widget build(BuildContext context) {
@@ -489,9 +668,8 @@ class CardsTab extends StatelessWidget {
         final due = [for (var i = 0; i < decks.length; i++) if (decks[i].due > 0) i];
         final done = [for (var i = 0; i < decks.length; i++) if (decks[i].due == 0) i];
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          boxCard,
           if (decks.isNotEmpty || waiting.isNotEmpty || onNewCard != null) ...[
-            const SizedBox(height: 22),
+            const SizedBox(height: 10),
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
               child: Row(children: [
@@ -524,9 +702,9 @@ class CardsTab extends StatelessWidget {
               ),
             for (final i in done) deck(i),
           ],
-          if (onStore != null) ...[
+          if (onBox != null && box.total > 0) ...[
             const SizedBox(height: 14),
-            _StoreRow(onTap: onStore!),
+            _BoxRow(onTap: onBox!, total: box.total),
           ],
         ]);
       },
@@ -534,26 +712,27 @@ class CardsTab extends StatelessWidget {
   }
 }
 
-/// «فلش‌کارت‌های آماده»: one quiet row to the store.
-class _StoreRow extends StatelessWidget {
-  const _StoreRow({required this.onTap});
+/// «جعبهٔ لایتنر»: one quiet row to the whole box.
+class _BoxRow extends StatelessWidget {
+  const _BoxRow({required this.onTap, required this.total});
   final VoidCallback onTap;
+  final int total;
 
   @override
   Widget build(BuildContext context) => GestureDetector(
-        key: const ValueKey('cards-store'),
+        key: const ValueKey('cards-box'),
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Container(
           height: 54,
           padding: const EdgeInsets.symmetric(horizontal: 16),
           decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), boxShadow: notesSoftShadow),
-          child: const Row(children: [
-            Icon(SolarIconsOutline.bag3, size: 20, color: AppColors.black1),
-            SizedBox(width: 10),
-            Expanded(child: NText('فلش‌کارت‌های آماده', size: 14, weight: 900, maxLines: 1)),
-            NText('فروشگاه', size: 12.5, weight: 800, color: AppColors.gray, maxLines: 1),
-            Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.gray),
+          child: Row(children: [
+            const Icon(SolarIconsOutline.box, size: 20, color: AppColors.black1),
+            const SizedBox(width: 10),
+            const Expanded(child: NText('جعبهٔ لایتنر', size: 14, weight: 900, maxLines: 1)),
+            NText('${faNum(total)} کارت', size: 12.5, weight: 800, color: AppColors.gray, maxLines: 1),
+            const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.gray),
           ]),
         ),
       );
@@ -712,7 +891,8 @@ class LevelBars extends StatelessWidget {
   }
 }
 
-/// A tiny pile of cards in a deck's colour, its subject on top.
+/// A tiny pile of cards: the back two wear the subject's binder cover, the
+/// front one names the subject.
 class MiniFan extends StatelessWidget {
   const MiniFan({super.key, required this.fill, required this.ink, required this.label});
   final Color fill;
@@ -720,27 +900,35 @@ class MiniFan extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-        width: 50,
-        height: 48,
-        child: Stack(alignment: Alignment.center, children: [
-          for (final (a, dx, c) in [(-0.22, -4.0, fill), (0.14, 4.0, fill), (0.0, 0.0, Colors.white)])
-            Transform.translate(
-              offset: Offset(dx, 0),
-              child: Transform.rotate(
-                angle: a,
-                child: Container(
-                  width: 34,
-                  height: 42,
-                  decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(7), border: Border.all(color: Kit.ink, width: 1.3)),
-                  child: c != Colors.white
-                      ? null
-                      : Center(
-                          child: Text(label, style: Kit.style(size: 9.5, weight: 1000, color: ink, height: 1.2), maxLines: 2, textAlign: TextAlign.center),
-                        ),
-                ),
+  Widget build(BuildContext context) {
+    final d = PastelDesign.of(null, seed: placeKey(label));
+    Widget card(double angle, double dx, {bool front = false}) => Transform.translate(
+          offset: Offset(dx, 0),
+          child: Transform.rotate(
+            angle: angle,
+            child: Container(
+              width: 34,
+              height: 42,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: front ? Colors.white : d.fill,
+                borderRadius: BorderRadius.circular(7),
+                border: Border.all(color: Kit.ink, width: 1.3),
               ),
+              child: front
+                  ? Center(child: Text(label, style: Kit.style(size: 9.5, weight: 1000, color: ink, height: 1.2), maxLines: 2, textAlign: TextAlign.center))
+                  : OverflowBox(
+                      maxHeight: 60,
+                      alignment: Alignment.topCenter,
+                      child: BookCover(cover: d.preset, title: '', width: 34, showLabel: false),
+                    ),
             ),
-        ]),
-      );
+          ),
+        );
+    return SizedBox(
+      width: 50,
+      height: 48,
+      child: Stack(alignment: Alignment.center, children: [card(-0.22, -4), card(0.14, 4), card(0, 0, front: true)]),
+    );
+  }
 }

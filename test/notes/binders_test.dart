@@ -42,7 +42,7 @@ void main() {
     expect(binders.last.loose, isTrue);
     expect(binders.last.own.single.id, 'd');
     // Bought notes go by their store subject, without a chapter.
-    expect(binders[1].chapters.map((c) => c.name), ['فصل ۱', '']);
+    expect(binders[1].chapters.map((c) => c.name), ['', 'فصل ۱']);
   });
 
   test('chapters in the order they were made; numbered ones keep number order', () {
@@ -55,9 +55,11 @@ void main() {
       own('f', 'فیزیک', 'حرکت', 3, '2026-12-04T10:00:00Z'),
     ], const [])
         .single;
-    // By time: حرکت, فصل ۱۰, دینامیک, فصل ۲; the numbered two swap places.
-    expect(b.chapters.map((c) => c.name), ['حرکت', 'فصل ۲', 'دینامیک', 'فصل ۱۰', '']);
-    expect(b.chapters.first.count, 2);
+    // Notes without a chapter head the binder. Then by time: حرکت, فصل ۱۰,
+    // دینامیک, فصل ۲; the numbered two swap places.
+    expect(b.chapters.map((c) => c.name), ['', 'حرکت', 'فصل ۲', 'دینامیک', 'فصل ۱۰']);
+    expect(b.chapters[1].count, 2);
+    expect(b.named.map((c) => c.name), ['حرکت', 'فصل ۲', 'دینامیک', 'فصل ۱۰']);
     expect(b.namedChapters, 4);
   });
 
@@ -75,13 +77,27 @@ void main() {
       own('خلاصه', 'فیزیک', '', 0, '2026-12-01T10:00:00Z'),
     ], const [])
         .single;
-    final c = b.chapters.first;
+    final c = b.named.single;
     expect(c.own.map((n) => n.title), ['نوسان ساده', 'انرژی', 'آونگ']);
     expect(c.pending.map((n) => n.title), ['انرژی', 'آونگ']);
     expect(c.written, 1);
     expect(b.pendingCount, 3);
-    // The next to write: the first pending one in page order.
-    expect(b.next?.title, 'انرژی');
+  });
+
+  test('chapters the student moved keep their places, before the unmoved', () {
+    OwnNote placed(String id, String chapter, int order) =>
+        OwnNote(id: id, title: id, subject: 'فیزیک', chapter: chapter, blockCount: 3, createdAt: '2026-12-0${id.length}T10:00:00Z', chapterOrder: order);
+    final b = buildBinders([
+      placed('a', 'حرکت', 2),
+      placed('bb', 'دینامیک', 1),
+      placed('ccc', 'نوسان', 0),
+      placed('dddd', 'دینامیک', 1),
+    ], const [])
+        .single;
+    expect(b.chapters.map((c) => c.name), ['دینامیک', 'حرکت', 'نوسان']);
+    expect(b.chapters.first.order, 1);
+    expect(b.holds('ccc'), isTrue);
+    expect(b.holds('zz'), isFalse);
   });
 
   List<String> names(List<PlaceChip> chips) => [for (final c in chips) c.name];

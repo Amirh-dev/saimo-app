@@ -137,11 +137,16 @@ void main() {
     expect(find.text('دسته‌ها'), findsOneWidget);
     expect(find.text('+ ۱۱۶ کارت دیگه'), findsOneWidget);
     expect(find.text('کارت‌های آزاد'), findsOneWidget);
-    // The flashcards tab has no store banner; the store is a row at the foot.
-    expect(find.byType(StoreBanner), findsNothing);
+    // Today's review on top, then the store on its card decks.
+    final strip = find.byKey(const ValueKey('today-strip'));
+    expect(find.descendant(of: strip, matching: find.text('۷ کارت برای مرور امروز')), findsOneWidget);
+    expect(find.descendant(of: strip, matching: find.text('۳ روز')), findsOneWidget);
+    expect(find.descendant(of: strip, matching: find.text('مرور')), findsOneWidget);
     expect(find.text('فلش‌کارت‌های آماده'), findsOneWidget);
-    // A clear start, and each deck's count says it is today's.
-    expect(find.text('شروع مرور'), findsOneWidget);
+    expect(tester.getTopLeft(strip).dy, lessThan(tester.getTopLeft(find.byType(StoreBanner)).dy));
+    // The whole box is one row at the foot.
+    expect(find.byKey(const ValueKey('cards-box')), findsOneWidget);
+    // Each deck's count says it is today's.
     expect(find.text('۴ تا امروز'), findsOneWidget);
     expect(find.text('همهٔ جعبه'), findsNothing);
     expect(find.text('کارت تازه'), findsOneWidget);
@@ -177,8 +182,9 @@ void main() {
       }
     });
     await tester.pumpAndSettle();
-    expect(find.text('شروع مرور'), findsNothing);
-    expect(find.text('امروز تموم شد'), findsOneWidget);
+    // The strip turns green, with no button.
+    expect(find.text('مرور امروز تمام شد'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('today-strip')), matching: find.text('مرور')), findsNothing);
     // Nothing above them, so no «برای امروز تموم شده» heading.
     expect(find.text('برای امروز تموم شده'), findsNothing);
     expect(find.text('تموم'), findsNWidgets(3));

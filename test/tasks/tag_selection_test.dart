@@ -57,13 +57,13 @@ void main() {
 
     test('finds a tag by its other names', () {
       final selection = TagSelection(
-        catalog: ['مطالعه', 'آزمون و تست', 'تست و مطالعه', 'ریاضی'],
+        catalog: ['کتاب‌خوانی', 'آزمون و تست', 'تست و مطالعه', 'ریاضی'],
         aliases: {
-          'مطالعه': ['خواندن'],
+          'کتاب‌خوانی': ['خواندن'],
         },
       );
-      expect(selection.matches('خواندن'), ['مطالعه']);
-      expect(selection.matches('خوا'), ['مطالعه']);
+      expect(selection.matches('خواندن'), ['کتاب‌خوانی']);
+      expect(selection.matches('خوا'), ['کتاب‌خوانی']);
       expect(selection.matches('تست'), ['آزمون و تست', 'تست و مطالعه']);
       expect(selection.matches('آزمون'), ['آزمون و تست']);
     });

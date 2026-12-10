@@ -21,6 +21,7 @@ Future<TaskReport?> showTaskReportPopup(
   required Future<void> Function(TaskReport report) onSubmit,
   TaskReport? initial,
   bool finishesTask = false,
+  bool testTask = false,
 }) {
   return showGeneralDialog<TaskReport>(
     context: context,
@@ -32,6 +33,7 @@ Future<TaskReport?> showTaskReportPopup(
       initial: initial,
       finishesTask: finishesTask,
       onSubmit: onSubmit,
+      testTask: testTask,
     ),
     transitionBuilder: (context, animation, secondary, child) {
       final curved = CurvedAnimation(
@@ -65,6 +67,7 @@ Future<TaskReport?> showFreeStudyPopup(
   required Future<void> Function(TaskReport report) onSubmit,
   Future<List<String>> Function(String title)? suggestTags,
   TagCatalog Function()? tagCatalog,
+  bool testTask = false,
 }) {
   return showGeneralDialog<TaskReport>(
     context: context,
@@ -77,6 +80,7 @@ Future<TaskReport?> showFreeStudyPopup(
       initial: null,
       finishesTask: false,
       onSubmit: onSubmit,
+      testTask: testTask,
       free: _FreeStudy(
         studied: studied,
         onDetails: onDetails,
@@ -178,7 +182,12 @@ class _TaskReportPopup extends StatefulWidget {
     required this.finishesTask,
     required this.onSubmit,
     this.free,
+    this.testTask = false,
   });
+
+  /// A «تست و سوال» task: the question counts are asked straight away,
+  /// with no «تست زدم» box to tick first.
+  final bool testTask;
 
   final TaskReport? initial;
   final bool finishesTask;
@@ -193,7 +202,7 @@ class _TaskReportPopup extends StatefulWidget {
 
 class _TaskReportPopupState extends State<_TaskReportPopup> {
   late int? _rating = widget.initial?.rating;
-  late bool _tookTest = widget.initial?.tookTest ?? false;
+  late bool _tookTest = widget.initial?.tookTest ?? widget.testTask;
   late final TextEditingController _total = TextEditingController(
     text: _digits(widget.initial?.totalQuestions),
   );
@@ -315,6 +324,10 @@ class _TaskReportPopupState extends State<_TaskReportPopup> {
     if (rating == null) return (null, 'به عملکردت در این تسک امتیاز بده.');
     final note = _note.text.trim().isEmpty ? null : _note.text.trim();
     if (!_tookTest) return (TaskReport(rating: rating, note: note), null);
+    // Asked unasked on a test task: left empty, it is a report without counts.
+    if (widget.testTask && _total.text.trim().isEmpty && _correct.text.trim().isEmpty) {
+      return (TaskReport(rating: rating, note: note), null);
+    }
 
     final total = _parse(_total);
     final correct = _parse(_correct);
@@ -502,6 +515,9 @@ class _TaskReportPopupState extends State<_TaskReportPopup> {
                   }),
         ).hMargin(8),
         const SizedBox(height: 20),
+        if (widget.testTask)
+          const _TestHeader().hMargin(8)
+        else
         _TestCheckbox(
           checked: _tookTest,
           onTap: _saving
@@ -1159,6 +1175,26 @@ class _NameWarning extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Over the question counts of a «تست و سوال» task, in place of the box.
+class _TestHeader extends StatelessWidget {
+  const _TestHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Row(
+      key: ValueKey('task-report-test-header'),
+      textDirection: TextDirection.rtl,
+      children: [
+        Icon(Icons.fact_check_outlined, size: 20, color: AppColors.black1),
+        SizedBox(width: 8),
+        ReText('چند تا تست زدی؟', fontSize: 14, fontWeight: FontWeight.w900, color: AppColors.black1),
+        Spacer(),
+        ReText('(اختیاری)', fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.gray),
+      ],
     );
   }
 }

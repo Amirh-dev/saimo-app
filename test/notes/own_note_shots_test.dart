@@ -70,14 +70,16 @@ class _Own implements OwnNotesRepository {
 /// block has its card button beside its top, on the left).
 Future<void> tapAbove(WidgetTester tester, Finder anchor, Pattern label, {bool long = false}) async {
   final y = tester.getTopLeft(anchor.first).dy;
-  final spots = find.bySemanticsLabel(label).evaluate().map((e) => tester.getCenter(find.byWidget(e.widget))).where((c) => c.dy < y + 30).toList()
-    ..sort((a, b) => b.dy.compareTo(a.dy));
+  // The card mark sits in the block's lower corner: the first one below
+  // the anchor's top.
+  final spots = find.bySemanticsLabel(label).evaluate().map((e) => tester.getCenter(find.byWidget(e.widget))).where((c) => c.dy > y).toList()
+    ..sort((a, b) => a.dy.compareTo(b.dy));
   long ? await tester.longPressAt(spots.first) : await tester.tapAt(spots.first);
   await tester.pumpAndSettle();
 }
 
 /// The card toggle under a block, either way.
-final cardToggle = RegExp('^کارت، ');
+final cardToggle = RegExp('کارت از این بخش\$');
 
 /// Reading a note: a long press on a block's card toggle opens its card sheet.
 Future<void> openCardSheet(WidgetTester tester, String text) => tapAbove(tester, find.textContaining(text), cardToggle, long: true);
@@ -413,10 +415,10 @@ void main() {
     await tester.enterText(find.byType(TextField).at(2), 'گلیکولیز');
     await tester.enterText(find.byType(TextField).at(3), 'شکستن گلوکز');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('تموم شد'));
+    await tester.tap(find.text('تمام'));
     await tester.pumpAndSettle();
     await shoot(tester, 'card-button');
-    await tapAbove(tester, find.textContaining('گلیکولیز شکستن گلوکز', findRichText: true), 'کارت، خاموش');
+    await tapAbove(tester, find.textContaining('گلیکولیز شکستن گلوکز', findRichText: true), 'کارت از این بخش');
     expect(note.blocks[1].cards, isNotEmpty);
     await tester.pump(const Duration(seconds: 3));
   });
@@ -425,7 +427,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     addTearDown(() => SharedPreferences.setMockInitialValues({}));
     await show(tester, _filled());
-    expect(find.text('دکمه‌ی جعبه‌ی کنار بلاک کارتش می‌کنه'), findsOneWidget);
+    expect(find.text('هر بخش را به چپ بکشید تا به جعبهٔ لایتنر برود'), findsOneWidget);
     await shoot(tester, 'toggle-hint');
   });
 

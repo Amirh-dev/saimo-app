@@ -121,7 +121,7 @@ Future<OwnBlockType?> showAddBlockSheet(BuildContext context) => _sheet<OwnBlock
               child: LayoutBuilder(builder: (context, c) {
                 final w = (c.maxWidth - 18) / 3;
                 return Wrap(spacing: 9, runSpacing: 9, children: [
-                  for (final t in OwnBlockType.values)
+                  for (final t in OwnBlockType.values.where((t) => t.addable))
                     GestureDetector(
                       onTap: () => Navigator.of(context).pop(t),
                       child: Container(
@@ -1246,6 +1246,168 @@ class _RenameBinderSheetState extends State<_RenameBinderSheet> {
           ),
           const SizedBox(height: 20),
           ReButton(text: 'ذخیره', onPressed: name.isEmpty || name == widget.label.trim() ? null : () => Navigator.of(context).pop(name)),
+        ]),
+      ),
+    );
+  }
+}
+
+/// What a chapter's «⋯» on the binder page can do.
+enum ChapterAction { rename, addTopics, up, down, delete }
+
+/// A chapter's «⋯»: everything about it in one place. [topics] are its
+/// notes, [written] those with something written, [cards] their cards.
+Future<ChapterAction?> showChapterActionsSheet(
+  BuildContext context, {
+  required String name,
+  required int topics,
+  required int written,
+  required int cards,
+  required bool canUp,
+  required bool canDown,
+}) =>
+    _sheet<ChapterAction>(context, (context) {
+      void pick(ChapterAction a) => Navigator.of(context).pop(a);
+      Widget move(IconData icon, String label, ChapterAction a, bool on) => Expanded(
+            child: Semantics(
+              button: true,
+              enabled: on,
+              label: label,
+              excludeSemantics: true,
+              child: GestureDetector(
+                key: ValueKey('chapter-${a.name}'),
+                onTap: on ? () => pick(a) : null,
+                behavior: HitTestBehavior.opaque,
+                child: Container(
+                  height: 48,
+                  decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(100)),
+                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Icon(icon, size: 19, color: on ? AppColors.black1 : AppColors.gray2),
+                    const SizedBox(width: 6),
+                    NText(label, size: 13.5, weight: 800, color: on ? AppColors.black1 : AppColors.gray2, maxLines: 1),
+                  ]),
+                ),
+              ),
+            ),
+          );
+      final parts = [
+        '${faNum(topics)} موضوع',
+        if (written != topics) '${faNum(written)} نوشته شده',
+        if (cards > 0) '${faNum(cards)} کارت',
+      ];
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const _Grab(),
+          NText(name, size: 18, weight: 1000, maxLines: 2, height: 1.5),
+          NText(parts.join('، '), size: 12.5, weight: 600, color: AppColors.gray, maxLines: 1),
+          const SizedBox(height: 12),
+          if (canUp || canDown) ...[
+            Row(children: [
+              move(Icons.arrow_upward_rounded, 'ببر بالا', ChapterAction.up, canUp),
+              const SizedBox(width: 8),
+              move(Icons.arrow_downward_rounded, 'ببر پایین', ChapterAction.down, canDown),
+            ]),
+            const SizedBox(height: 6),
+          ],
+          _ActionRow(icon: Icons.drive_file_rename_outline, label: 'تغییر اسم فصل', onTap: () => pick(ChapterAction.rename)),
+          _ActionRow(icon: Icons.add_rounded, label: 'موضوع تازه به این فصل', onTap: () => pick(ChapterAction.addTopics)),
+          _ActionRow(
+            icon: Icons.delete_outline_rounded,
+            label: cards > 0 ? 'پاک کردن فصل، با ${faNum(cards)} کارتش' : 'پاک کردن فصل',
+            color: AppColors.errorColor,
+            onTap: () => pick(ChapterAction.delete),
+          ),
+        ]),
+      );
+    });
+
+/// «تغییر اسم فصل»: the new name, or null when cancelled. Typing the name of
+/// another chapter in [others] says the two will become one.
+Future<String?> showRenameChapterSheet(BuildContext context, {required String name, required List<String> others}) =>
+    _sheet<String>(context, (context) => _RenameChapterSheet(name: name, others: others));
+
+class _RenameChapterSheet extends StatefulWidget {
+  const _RenameChapterSheet({required this.name, required this.others});
+
+  final String name;
+  final List<String> others;
+
+  @override
+  State<_RenameChapterSheet> createState() => _RenameChapterSheetState();
+}
+
+class _RenameChapterSheetState extends State<_RenameChapterSheet> {
+  late final _name = TextEditingController(text: widget.name);
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final name = _name.text.trim();
+    String? same;
+    for (final o in widget.others) {
+      if (placeKey(o) == placeKey(name)) same = o;
+    }
+    final unchanged = name.isEmpty || placeKey(name) == placeKey(widget.name) && name == widget.name.trim();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+      child: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const _Grab(),
+          const NText('تغییر اسم فصل', size: 20, weight: 1000, align: TextAlign.center),
+          const SizedBox(height: 18),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 1),
+            decoration: BoxDecoration(
+              color: AppColors.gray1,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.primary, width: 1.5),
+            ),
+            child: TextField(
+              key: const ValueKey('chapter-name'),
+              controller: _name,
+              autofocus: true,
+              maxLength: 60,
+              textDirection: TextDirection.rtl,
+              style: Kit.style(size: 15, weight: 800, height: 1.6),
+              decoration: InputDecoration(border: InputBorder.none, counterText: '', hintText: 'مثلا فصل ۱، حرکت', hintStyle: Kit.style(size: 14, color: Kit.ghost, height: 1.6)),
+              onChanged: (_) => setState(() {}),
+            ),
+          ),
+          if (same != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+              decoration: BoxDecoration(color: const Color(0xFFFFF6DC), borderRadius: BorderRadius.circular(14)),
+              child: NText('تو این دفتر فصلی با همین اسم هست. اگه ذخیره کنی، موضوع‌های این فصل می‌رن تو «$same» و دو فصل یکی می‌شن.',
+                  size: 12.5, weight: 700, color: const Color(0xFF7A5300), height: 1.8),
+            ),
+          ],
+          const SizedBox(height: 18),
+          Row(children: [
+            Expanded(
+              child: ReButton(
+                text: same != null ? 'یکی‌شون کن' : 'ذخیره',
+                onPressed: unchanged ? null : () => Navigator.of(context).pop(same ?? name),
+              ),
+            ),
+            const SizedBox(width: 10),
+            GestureDetector(
+              onTap: () => Navigator.of(context).pop(),
+              child: Container(
+                height: 52,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(100)),
+                child: const NText('انصراف', size: 14, weight: 900, maxLines: 1),
+              ),
+            ),
+          ]),
         ]),
       ),
     );

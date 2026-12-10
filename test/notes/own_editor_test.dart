@@ -61,14 +61,16 @@ OwnNote _note() {
 /// block has its card button beside its top, on the left).
 Future<void> tapAbove(WidgetTester tester, Finder anchor, Pattern label, {bool long = false}) async {
   final y = tester.getTopLeft(anchor.first).dy;
-  final spots = find.bySemanticsLabel(label).evaluate().map((e) => tester.getCenter(find.byWidget(e.widget))).where((c) => c.dy < y + 30).toList()
-    ..sort((a, b) => b.dy.compareTo(a.dy));
+  // The card mark sits in the block's lower corner: the first one below
+  // the anchor's top.
+  final spots = find.bySemanticsLabel(label).evaluate().map((e) => tester.getCenter(find.byWidget(e.widget))).where((c) => c.dy > y).toList()
+    ..sort((a, b) => a.dy.compareTo(b.dy));
   long ? await tester.longPressAt(spots.first) : await tester.tapAt(spots.first);
   await tester.pumpAndSettle();
 }
 
 /// The card toggle under a block, either way.
-final cardToggle = RegExp('^کارت، ');
+final cardToggle = RegExp('کارت از این بخش\$');
 
 /// Reading a note: a long press on a block's card toggle opens its card sheet.
 Future<void> openCardSheet(WidgetTester tester, String text) => tapAbove(tester, find.textContaining(text), cardToggle, long: true);
@@ -144,8 +146,8 @@ void main() {
     own.fail = false;
     await tester.pump(const Duration(seconds: 4));
     expect(own.saves.last, contains('متن دوم'));
-    expect(find.text('ذخیره شد'), findsOneWidget);
-    await tester.tap(find.text('تموم شد'));
+    expect(find.text('در حال نوشتن'), findsOneWidget);
+    await tester.tap(find.text('تمام'));
     await tester.pump(const Duration(seconds: 2));
   });
 
@@ -442,7 +444,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(note.blocks.first.type, OwnBlockType.def);
     expect(note.blocks[1].text, 'متن اول');
-    await tester.tap(find.text('تموم شد').first);
+    await tester.tap(find.text('تمام').first);
     await tester.pumpAndSettle();
     expect(find.byType(OwnBlockView), findsNWidgets(3));
     await tester.pump(const Duration(seconds: 2));
@@ -477,7 +479,7 @@ void main() {
   testWidgets('the note and flashcards switch shows only while reading', (tester) async {
     await show(tester, _note());
     expect(find.text('فلش‌کارت‌ها'), findsNothing);
-    await tester.tap(find.text('تموم شد'));
+    await tester.tap(find.text('تمام'));
     await tester.pumpAndSettle();
     expect(find.text('فلش‌کارت‌ها'), findsOneWidget);
     await tester.tap(find.text('ویرایش'));
@@ -515,27 +517,28 @@ void main() {
     await tester.tap(find.bySemanticsLabel('بستن کیبورد'));
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('کارت'), findsNothing, reason: 'nor on the block bar');
-    await tester.tap(find.text('تموم شد'));
+    await tester.tap(find.text('تمام'));
     await tester.pumpAndSettle();
-    // Reading: on makes the card, off takes it out, «برگردون» brings it back.
-    // A tip's card needs words picked: turning it on opens the card sheet.
-    await tapAbove(tester, find.text('کربس دو دور می‌چرخه'), 'کارت، خاموش');
+    // Reading: each block's card mark sits in its lower corner. A tip's
+    // card needs words picked: its mark opens the card sheet.
+    await tapAbove(tester, find.text('کربس دو دور می‌چرخه'), 'کارت از این بخش');
     expect(find.byType(BottomSheet), findsOneWidget);
     Navigator.of(tester.element(find.byType(BottomSheet))).pop();
     await tester.pumpAndSettle();
-    // The definition's card is on: off takes it out, «برگردون» brings it back.
+    // The definition has a card: its mark lists it, a tap takes nothing out.
     final def = note.blocks[1];
-    final made = def.cards.single.id;
-    await tapAbove(tester, find.textContaining('گلیکولیز', findRichText: true), RegExp('^کارت، روشن'));
-    expect(def.cards, isEmpty);
-    await tester.tap(find.text('برگردون'));
+    await tapAbove(tester, find.textContaining('گلیکولیز', findRichText: true), RegExp(r'^\S+ کارت از این بخش'));
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(def.cards, hasLength(1));
+    Navigator.of(tester.element(find.byType(BottomSheet))).pop();
     await tester.pumpAndSettle();
-    expect(def.cards.single.id, made, reason: 'the same card, with its history');
-    // Off and on again: the usual card straight away, no sheet, and a bar
+    // Without cards: the usual card straight away, no sheet, and a bar
     // under the block offers another kind.
-    await tapAbove(tester, find.textContaining('گلیکولیز', findRichText: true), RegExp('^کارت، روشن'));
-    await tester.pump(const Duration(seconds: 5));
-    await tapAbove(tester, find.textContaining('گلیکولیز', findRichText: true), 'کارت، خاموش');
+    final state = tester.state(find.byType(OwnNoteScreen)) as dynamic;
+    def.cards = [];
+    state.setState(() {});
+    await tester.pumpAndSettle();
+    await tapAbove(tester, find.textContaining('گلیکولیز', findRichText: true), 'کارت از این بخش');
     expect(find.byType(BottomSheet), findsNothing);
     expect(def.cards, hasLength(1));
     expect(find.text('رفت تو جعبه'), findsOneWidget);
@@ -548,18 +551,40 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
   });
 
+  testWidgets('reading: a block swiped to the left goes into the box', (tester) async {
+    final note = _note();
+    final def = note.blocks[1];
+    def.cards = [];
+    await show(tester, note, editing: false);
+    final block = find.byKey(ValueKey('swipe-card-${def.id}'));
+    expect(block, findsOneWidget);
+    // A short pull does nothing.
+    await tester.drag(block, const Offset(-40, 0));
+    await tester.pumpAndSettle();
+    expect(def.cards, isEmpty);
+    await tester.drag(block, const Offset(-140, 0));
+    await tester.pumpAndSettle();
+    expect(def.cards, hasLength(1));
+    expect(find.text('رفت تو جعبه'), findsOneWidget);
+    // Already in the box: nothing more is made.
+    await tester.drag(block, const Offset(-140, 0));
+    await tester.pumpAndSettle();
+    expect(def.cards, hasLength(1));
+    await tester.pump(const Duration(seconds: 6));
+  });
+
   testWidgets('the toggle is explained once, the first time', (tester) async {
     SharedPreferences.setMockInitialValues({});
     addTearDown(() => SharedPreferences.setMockInitialValues({}));
     await show(tester, _note(), editing: false);
-    expect(find.text('دکمه‌ی جعبه‌ی کنار بلاک کارتش می‌کنه'), findsOneWidget);
+    expect(find.text('هر بخش را به چپ بکشید تا به جعبهٔ لایتنر برود'), findsOneWidget);
     await tester.tap(find.text('فهمیدم'));
     await tester.pumpAndSettle();
-    expect(find.text('دکمه‌ی جعبه‌ی کنار بلاک کارتش می‌کنه'), findsNothing);
+    expect(find.text('هر بخش را به چپ بکشید تا به جعبهٔ لایتنر برود'), findsNothing);
     // Next time the note opens: no hint.
     await tester.pumpWidget(const SizedBox());
     await show(tester, _note(), editing: false);
-    expect(find.text('دکمه‌ی جعبه‌ی کنار بلاک کارتش می‌کنه'), findsNothing);
+    expect(find.text('هر بخش را به چپ بکشید تا به جعبهٔ لایتنر برود'), findsNothing);
   });
 
   testWidgets('writing: «کارت‌هاش» in the handle menu opens the flashcards', (tester) async {
@@ -642,7 +667,7 @@ void main() {
     await tester.tap(find.text('برو سر بلاکش'));
     await tester.pumpAndSettle();
     expect(find.text('ویرایش'), findsOneWidget);
-    expect(find.text('تموم شد'), findsNothing);
+    expect(find.text('تمام'), findsNothing);
     await tester.pump(const Duration(seconds: 2));
   });
 
@@ -654,7 +679,7 @@ void main() {
     await tester.scrollUntilVisible(find.text('کربس دو دور می‌چرخه چون دو استیل ساخته میشه', findRichText: true), 200,
         scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
-    await tapAbove(tester, find.text('کربس دو دور می‌چرخه چون دو استیل ساخته میشه', findRichText: true), 'کارت، خاموش');
+    await tapAbove(tester, find.text('کربس دو دور می‌چرخه چون دو استیل ساخته میشه', findRichText: true), 'کارت از این بخش');
     final sheet = find.byType(BottomSheet);
     expect(find.text('همه در یک کارت'), findsNothing, reason: 'only from two blanks on');
     await tester.tap(find.descendant(of: sheet, matching: find.text('کربس')));
@@ -677,7 +702,7 @@ void main() {
     await tester.scrollUntilVisible(find.text('کربس دو دور می‌چرخه چون دو استیل ساخته میشه', findRichText: true), 200,
         scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
-    await tapAbove(tester, find.text('کربس دو دور می‌چرخه چون دو استیل ساخته میشه', findRichText: true), RegExp('^کارت، روشن، ۲'));
+    await tapAbove(tester, find.text('کربس دو دور می‌چرخه چون دو استیل ساخته میشه', findRichText: true), RegExp('^۲ کارت از این بخش'));
     expect(find.byType(BottomSheet), findsOneWidget);
     expect(find.text('تو جعبه: ۲ کارت'), findsOneWidget);
     expect(tip.cards, hasLength(2));
@@ -711,7 +736,7 @@ void main() {
     final pic = OwnBlock(type: OwnBlockType.figure, image: 'own/pic-1.jpg');
     note.blocks.insert(0, pic);
     await show(tester, note, editing: false);
-    await tester.tap(find.bySemanticsLabel('کارت، خاموش').first);
+    await tester.tap(find.bySemanticsLabel('کارت از این بخش').first);
     await tester.pumpAndSettle();
     expect(find.text('از این عکس کارت بساز'), findsOneWidget);
     await tester.tap(find.text('برچسب بچسبون').last);

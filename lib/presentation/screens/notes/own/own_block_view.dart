@@ -1,12 +1,14 @@
 import 'package:simo_learn/presentation/widgets/net_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:simo_learn/features/notes/inline_media.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
 import 'package:simo_learn/features/notes/own_quiz.dart';
 import 'package:simo_learn/presentation/screens/chat/attachments/chat_format.dart';
 import 'package:simo_learn/presentation/screens/chat/attachments/voice_player.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/own/formula_sheet.dart';
+import 'package:simo_learn/presentation/screens/notes/own/own_inline.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_kit.dart';
 import 'package:simo_learn/presentation/widgets/math_text.dart';
 import 'package:simo_learn/presentation/widgets/re_toast.dart';
@@ -344,92 +346,104 @@ class OwnBlockViewState extends State<OwnBlockView> {
       widget.onChanged?.call();
     };
     return KitBidiTap(
-        child: TextField(
-      controller: controller,
-      focusNode: _n(key),
-      autofocus: _claimAutofocus(),
-      style: style,
-      textAlign: align,
-      textDirection: TextDirection.rtl,
-      // Everything wraps; single-line fields just end on «next».
-      maxLines: null,
-      minLines: 1,
-      keyboardType: multi ? TextInputType.multiline : TextInputType.text,
-      textInputAction: action ?? (multi ? TextInputAction.newline : TextInputAction.next),
-      onSubmitted: onSubmit == null ? null : (_) => onSubmit(),
-      cursorColor: AppColors.primary,
-      // Selected text: bold and highlight sit above it, with copy and paste.
-      contextMenuBuilder: (context, st) {
-        final picked = !st.textEditingValue.selection.isCollapsed;
-        void mark(String m) {
-          st.hideToolbar();
-          controller.toggle(m);
-        }
+        // A selected voice or photo shows its own ring, not the text selection.
+        child: ListenableBuilder(
+            listenable: controller,
+            builder: (context, field) => controller.selectedMedia == null
+                ? field!
+                : TextSelectionTheme(
+                    data: TextSelectionTheme.of(context).copyWith(selectionColor: const Color(0x00000000), selectionHandleColor: const Color(0x00000000)),
+                    child: field!,
+                  ),
+            child: TextField(
+              controller: controller,
+              // The usual strut keeps every line one text line tall; a photo
+              // or voice inside needs its line to grow.
+              strutStyle: hasInlineMedia(controller.text) ? StrutStyle.disabled : null,
+              focusNode: _n(key),
+              autofocus: _claimAutofocus(),
+              style: style,
+              textAlign: align,
+              textDirection: TextDirection.rtl,
+              // Everything wraps; single-line fields just end on «next».
+              maxLines: null,
+              minLines: 1,
+              keyboardType: multi ? TextInputType.multiline : TextInputType.text,
+              textInputAction: action ?? (multi ? TextInputAction.newline : TextInputAction.next),
+              onSubmitted: onSubmit == null ? null : (_) => onSubmit(),
+              cursorColor: AppColors.primary,
+              // Selected text: bold and highlight sit above it, with copy and paste.
+              contextMenuBuilder: (context, st) {
+                final picked = !st.textEditingValue.selection.isCollapsed;
+                void mark(String m) {
+                  st.hideToolbar();
+                  controller.toggle(m);
+                }
 
-        String? name(ContextMenuButtonItem i) => switch (i.type) {
-              ContextMenuButtonType.copy => 'کپی',
-              ContextMenuButtonType.cut => 'برش',
-              ContextMenuButtonType.paste => 'چسباندن',
-              ContextMenuButtonType.selectAll => 'همه',
-              _ => null,
-            };
-        return kitSelectionMenu(context, st.contextMenuAnchors, [
-          if (picked) ...[
-            KitMenuButton(
-              key: const ValueKey('menu-bold'),
-              label: 'پررنگ',
-              onTap: () => mark('**'),
-              child: const NText('B', size: 16, weight: 900, color: Colors.white, maxLines: 1),
-            ),
-            KitMenuButton(
-              key: const ValueKey('menu-highlight'),
-              label: 'هایلایت',
-              onTap: () => mark('=='),
-              child: Container(width: 20, height: 14, decoration: BoxDecoration(color: Kit.yellowBrush, borderRadius: BorderRadius.circular(4))),
-            ),
-          ],
-          for (final i in st.contextMenuButtonItems)
-            if (name(i) case final label?) KitMenuButton.text(label, onTap: i.onPressed),
-        ]);
-      },
-      // The line being typed stays above the tools bar on the keyboard.
-      scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 110),
-      inputFormatters: [
-        _PasteSplitter((text) => widget.onPaste?.call(text)),
-      ],
-      decoration: InputDecoration(
-        isDense: true,
-        isCollapsed: true,
-        border: InputBorder.none,
-        // Only while empty: a hint keeps its height even under typed text.
-        hintText: controller.text.isEmpty ? hint : null,
-        hintMaxLines: 6,
-        hintStyle: style.copyWith(color: Kit.ghost),
-      ),
-      onChanged: (v) {
-        if (_enterForNewBlock(key, controller, v)) return;
-        if (shortcuts && widget.onShortcut != null) {
-          if (v == '- ' || v == '-‌ ' || v == '• ') {
-            widget.onShortcut!(OwnBlockType.ul);
-            return;
-          }
-          if (RegExp(r'^[1۱][.)] $').hasMatch(v)) {
-            widget.onShortcut!(OwnBlockType.steps);
-            return;
-          }
-          if (v == '# ') {
-            widget.onShortcut!(OwnBlockType.h2);
-            return;
-          }
-        }
-        if (shortcuts && widget.onSlash != null) {
-          final slash = !v.contains('\n') && v.length <= 16 && (v.startsWith('/') || v.startsWith('／'));
-          widget.onSlash!(slash ? v.substring(1).trim() : null);
-        }
-        set(v);
-        widget.onChanged?.call();
-      },
-    ));
+                String? name(ContextMenuButtonItem i) => switch (i.type) {
+                      ContextMenuButtonType.copy => 'کپی',
+                      ContextMenuButtonType.cut => 'برش',
+                      ContextMenuButtonType.paste => 'چسباندن',
+                      ContextMenuButtonType.selectAll => 'همه',
+                      _ => null,
+                    };
+                return kitSelectionMenu(context, st.contextMenuAnchors, [
+                  if (picked) ...[
+                    KitMenuButton(
+                      key: const ValueKey('menu-bold'),
+                      label: 'پررنگ',
+                      onTap: () => mark('**'),
+                      child: const NText('B', size: 16, weight: 900, color: Colors.white, maxLines: 1),
+                    ),
+                    KitMenuButton(
+                      key: const ValueKey('menu-highlight'),
+                      label: 'هایلایت',
+                      onTap: () => mark('=='),
+                      child: Container(width: 20, height: 14, decoration: BoxDecoration(color: Kit.yellowBrush, borderRadius: BorderRadius.circular(4))),
+                    ),
+                  ],
+                  for (final i in st.contextMenuButtonItems)
+                    if (name(i) case final label?) KitMenuButton.text(label, onTap: i.onPressed),
+                ]);
+              },
+              // The line being typed stays above the tools bar on the keyboard.
+              scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 110),
+              inputFormatters: [
+                _PasteSplitter((text) => widget.onPaste?.call(text)),
+              ],
+              decoration: InputDecoration(
+                isDense: true,
+                isCollapsed: true,
+                border: InputBorder.none,
+                // Only while empty: a hint keeps its height even under typed text.
+                hintText: controller.text.isEmpty ? hint : null,
+                hintMaxLines: 6,
+                hintStyle: style.copyWith(color: Kit.ghost),
+              ),
+              onChanged: (v) {
+                if (_enterForNewBlock(key, controller, v)) return;
+                if (shortcuts && widget.onShortcut != null) {
+                  if (v == '- ' || v == '-‌ ' || v == '• ') {
+                    widget.onShortcut!(OwnBlockType.ul);
+                    return;
+                  }
+                  if (RegExp(r'^[1۱][.)] $').hasMatch(v)) {
+                    widget.onShortcut!(OwnBlockType.steps);
+                    return;
+                  }
+                  if (v == '# ') {
+                    widget.onShortcut!(OwnBlockType.h2);
+                    return;
+                  }
+                }
+                if (shortcuts && widget.onSlash != null) {
+                  final slash = !v.contains('\n') && v.length <= 16 && (v.startsWith('/') || v.startsWith('／'));
+                  widget.onSlash!(slash ? v.substring(1).trim() : null);
+                }
+                set(v);
+                widget.onChanged?.call();
+              },
+            )));
   }
 
   /// Read mode, or a field while editing.
@@ -440,7 +454,7 @@ class OwnBlockViewState extends State<OwnBlockView> {
       if (key == 'text' && b.type == OwnBlockType.key && _quizHas(QuizPart.formula)) {
         return _QuizCover(height: 48, onTap: () => _tapQuiz(QuizPart.formula));
       }
-      if (key == 'text' && widget.quiz != null && !MathText.hasMath(value)) {
+      if (key == 'text' && widget.quiz != null && !MathText.hasMath(value) && !hasInlineMedia(value)) {
         return Text.rich(TextSpan(children: _quizSpans(value, style)), textAlign: align, textDirection: TextDirection.rtl);
       }
       return _rich(value, style, align: align);
@@ -465,6 +479,7 @@ class OwnBlockViewState extends State<OwnBlockView> {
 
   /// Read-only text: marks drawn, and formulas typeset when there are any.
   Widget _rich(String value, TextStyle style, {TextAlign align = TextAlign.right}) {
+    if (hasInlineMedia(value)) return InlineRich(value, style: style, align: align);
     if (MathText.hasMath(value)) {
       return MathText(value.replaceAll(RegExp(r'\*\*|=='), ''), style: style, textAlign: align);
     }
@@ -630,12 +645,14 @@ class OwnBlockViewState extends State<OwnBlockView> {
                       const SizedBox(height: 6),
                       _QuizCover(onTap: () => _tapQuiz(QuizPart.meaning)),
                     ])
-                  : MathText.hasMath(b.text)
-                      ? MathText('${b.term} ${b.text}', style: Kit.style())
-                      : Text.rich(
-                          TextSpan(children: [TextSpan(text: '${b.term} ', style: termStyle), ...kitSpans(b.text, Kit.style())]),
-                          textDirection: TextDirection.rtl,
-                        ),
+                  : hasInlineMedia(b.text)
+                      ? InlineRich('**${b.term.trim()}** ${b.text}', style: Kit.style())
+                      : MathText.hasMath(b.text)
+                          ? MathText('${b.term} ${b.text}', style: Kit.style())
+                          : Text.rich(
+                              TextSpan(children: [TextSpan(text: '${b.term} ', style: termStyle), ...kitSpans(b.text, Kit.style())]),
+                              textDirection: TextDirection.rtl,
+                            ),
         );
       case OwnBlockType.key:
         return KitBox(
@@ -1252,8 +1269,7 @@ class KitMenuButton extends StatelessWidget {
   const KitMenuButton({super.key, required this.label, required this.onTap, required this.child, this.color});
 
   /// A button that is only its [label]; [color] fills it (the main action).
-  KitMenuButton.text(this.label, {super.key, required this.onTap, this.color})
-      : child = NText(label, size: 13, weight: 800, color: Colors.white, maxLines: 1);
+  KitMenuButton.text(this.label, {super.key, required this.onTap, this.color}) : child = NText(label, size: 13, weight: 800, color: Colors.white, maxLines: 1);
 
   final String label;
   final VoidCallback? onTap;

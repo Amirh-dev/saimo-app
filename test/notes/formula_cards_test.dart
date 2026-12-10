@@ -62,7 +62,7 @@ void main() {
 
   test('cards of a formula block: name → formula, and blanks over the formula', () {
     final b = OwnBlock(type: OwnBlockType.key, text: _tex, sub: 'سرعت متوسط');
-    final name = makeCards(b, formatsFor(b.type).last);
+    final name = makeCards(b, formatByKey(b.type, 'name')!);
     expect(name, hasLength(1));
     expect(name.single.front, 'سرعت متوسط چیه؟');
     expect(name.single.back, _tex);

@@ -3,17 +3,29 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:simo_learn/features/notes/binders.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
+import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
+import 'package:simo_learn/features/notes/reading_spots.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_kit.dart';
+import 'package:simo_learn/presentation/screens/notes/own/own_sheets.dart';
 import 'package:simo_learn/presentation/screens/notes/pastel_cover.dart';
+import 'package:simo_learn/presentation/widgets/re_toast.dart';
 import 'package:simo_learn/utils/_utils.dart';
 import 'package:solar_icons/solar_icons.dart';
 
 /// What the binder page asks the shelf to do; the shelf reloads afterwards
 /// and pushes the new binders through [BinderScreen.binders].
 class BinderActions {
-  const BinderActions({required this.openOwn, required this.openBought, required this.write, required this.ownActions, required this.addTopics});
+  const BinderActions({
+    required this.openOwn,
+    required this.openBought,
+    required this.write,
+    required this.ownActions,
+    required this.addTopics,
+    required this.reload,
+    required this.deleteNotes,
+  });
 
   final Future<void> Function(OwnNote note) openOwn;
   final Future<void> Function(StoreNote note) openBought;
@@ -27,6 +39,12 @@ class BinderActions {
   /// Names topics to write later: in [chapter], or in a new chapter when
   /// null.
   final Future<void> Function(String subject, String? chapter, BuildContext from) addTopics;
+
+  /// Asks the server for the binders again (after a chapter changed).
+  final Future<void> Function() reload;
+
+  /// Deletes [notes] with an undo card on [from] saying [title].
+  final void Function(List<OwnNote> notes, BuildContext from, String title) deleteNotes;
 }
 
 // ---------------------------------------------------------------------------
@@ -63,7 +81,16 @@ class BinderBook extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         child: LayoutBuilder(builder: (context, c) {
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            BinderCover(label: label, loose: binder.loose, tabs: chapters, width: c.maxWidth),
+            Stack(clipBehavior: Clip.none, children: [
+              BinderCover(label: label, loose: binder.loose, tabs: chapters, width: c.maxWidth),
+              // The binder holding the note read last.
+              ValueListenableBuilder<String?>(
+                valueListenable: ReadingSpots.instance.lastNote,
+                builder: (context, last, _) => last != null && binder.holds(last)
+                    ? PositionedDirectional(top: -5, end: -5, child: ReadDot(key: ValueKey('binder-dot-${binder.key}'), size: 16))
+                    : const SizedBox.shrink(),
+              ),
+            ]),
             const SizedBox(height: 8),
             NText(label, size: 12.5, weight: 800, align: TextAlign.center, maxLines: 2, height: 1.5),
             NText(sub, size: 11, weight: 600, color: AppColors.gray, align: TextAlign.center, maxLines: 1),
@@ -136,9 +163,6 @@ class BinderScreen extends StatefulWidget {
 }
 
 class _BinderScreenState extends State<BinderScreen> {
-  /// Chapters closed by hand.
-  final _closed = <String>{};
-
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<List<Binder>>(
@@ -158,16 +182,17 @@ class _BinderScreenState extends State<BinderScreen> {
             children: [
               NotesTopBar(
                 title: loose ? 'بقیه جزوه‌ها' : b.label,
-                trailing: loose ? null : NRoundButton(icon: Icons.add_rounded, label: 'جزوه جدید', onTap: () => widget.actions.write(subject: b.label)),
+                trailing: loose ? null : _NewChapterPill(onTap: () => widget.actions.addTopics(b.label, null, context)),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  _Hero(binder: b, loose: loose),
-                  if (b.next case final next?) _Next(note: next, onTap: () => widget.actions.openOwn(next)),
-                  for (final c in chapters) _chapter(b, c, alone: chapters.length == 1 && c.name.isEmpty),
-                  if (!loose) _NewChapter(onTap: () => widget.actions.addTopics(b.label, null, context)),
-                ]),
+                child: ValueListenableBuilder<String?>(
+                  valueListenable: ReadingSpots.instance.lastNote,
+                  builder: (context, last, _) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    _Hero(binder: b, loose: loose),
+                    for (final c in chapters) _chapter(b, c, last: last),
+                  ]),
+                ),
               ),
             ],
           ),
@@ -176,33 +201,88 @@ class _BinderScreenState extends State<BinderScreen> {
     );
   }
 
-  Widget _chapter(Binder b, BinderChapter c, {required bool alone}) {
-    final key = placeKey(c.name);
-    final open = alone || !_closed.contains(key);
+  Widget _chapter(Binder b, BinderChapter c, {String? last}) {
     final rows = [
       for (final n in c.own)
         isPending(n)
             ? _PendingRow(note: n, onTap: () => widget.actions.openOwn(n), onLongPress: () => widget.actions.ownActions(n, context))
-            : _OwnRow(note: n, onTap: () => widget.actions.openOwn(n), onLongPress: () => widget.actions.ownActions(n, context)),
-      for (final n in c.bought) _BoughtRow(note: n, onTap: () => widget.actions.openBought(n)),
-      if (!b.loose) _AddRow(onTap: () => widget.actions.addTopics(b.label, c.name, context)),
+            : _OwnRow(note: n, last: n.id == last, onTap: () => widget.actions.openOwn(n), onLongPress: () => widget.actions.ownActions(n, context)),
+      for (final n in c.bought) _BoughtRow(note: n, last: n.id == last, onTap: () => widget.actions.openBought(n)),
     ];
     final pending = c.pending.length;
     return _Card(
-      // Only notes without a chapter: no header needed.
-      header: alone
+      // Notes without a chapter (bought ones) need no heading.
+      header: c.name.isEmpty
           ? null
           : _CardHeader(
-              title: c.name.isEmpty ? 'بدون فصل' : c.name,
+              title: c.name,
               counter: pending > 0 ? '${faNum(c.written)} از ${faNum(c.count)} نوشته شده' : '${faNum(c.count)} جزوه',
-              open: open,
-              onTap: () {
-                HapticFeedback.selectionClick();
-                setState(() => open ? _closed.add(key) : _closed.remove(key));
-              },
+              onMore: b.loose || c.own.isEmpty ? null : () => _chapterMenu(b, c),
             ),
-      children: open ? rows : const [],
+      children: rows,
     );
+  }
+
+  /// A chapter's «⋯»: rename, add topics, move, delete.
+  Future<void> _chapterMenu(Binder b, BinderChapter c) async {
+    if (NotesStore.instance.offline) {
+      showReToast(context, 'آفلاینی؛ فعلاً فقط می‌تونی جزوه‌هات رو بخونی.', ReToastType.info);
+      return;
+    }
+    final named = b.named;
+    final at = named.indexOf(c);
+    final cards = c.own.fold(0, (s, n) => s + n.cardCount);
+    final action = await showChapterActionsSheet(
+      context,
+      name: c.name,
+      topics: c.count,
+      written: c.written,
+      cards: cards,
+      canUp: at > 0,
+      canDown: at >= 0 && at < named.length - 1,
+    );
+    if (action == null || !mounted) return;
+    switch (action) {
+      case ChapterAction.rename:
+        final name = await showRenameChapterSheet(context, name: c.name, others: [
+          for (final o in named)
+            if (o != c) o.name
+        ]);
+        if (name == null || !mounted) return;
+        await _run(() async {
+          final repo = NotesStore.instance.own!;
+          for (final n in c.own) {
+            await repo.setPlace(n.id, subject: n.subject, chapter: name);
+          }
+        });
+      case ChapterAction.addTopics:
+        await widget.actions.addTopics(b.label, c.name, context);
+      case ChapterAction.up:
+      case ChapterAction.down:
+        HapticFeedback.selectionClick();
+        final order = [...named];
+        final to = action == ChapterAction.up ? at - 1 : at + 1;
+        order
+          ..removeAt(at)
+          ..insert(to, c);
+        await _run(() => NotesStore.instance.own!.setChapterOrder([for (final o in order) o.own]));
+      case ChapterAction.delete:
+        widget.actions.deleteNotes(c.own, context, 'فصل «${c.name}» پاک شد');
+    }
+  }
+
+  /// Sends a chapter change, then reloads the binder; says so when it fails.
+  Future<void> _run(Future<void> Function() change) async {
+    try {
+      if (NotesStore.instance.own == null) throw const OwnNoteException('');
+      await change();
+    } catch (e) {
+      if (mounted) {
+        showReToast(
+            context, e is OwnNoteException && e.message.isNotEmpty ? 'برای این کار اپ رو به‌روز کن.' : 'تغییر فصل ناموفق بود. دوباره امتحان کن.', ReToastType.error);
+      }
+    }
+    await widget.actions.reload();
   }
 }
 
@@ -262,35 +342,44 @@ class _Card extends StatelessWidget {
 }
 
 class _CardHeader extends StatelessWidget {
-  const _CardHeader({required this.title, required this.counter, required this.open, required this.onTap});
+  const _CardHeader({required this.title, required this.counter, this.onMore});
 
   final String title;
   final String counter;
-  final bool open;
-  final VoidCallback onTap;
+
+  /// The chapter's «⋯»; null for chapters that can't change.
+  final VoidCallback? onMore;
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      expanded: open,
-      child: GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 15, 16, 11),
-          child: Row(children: [
-            Expanded(child: NText(title, size: 14.5, weight: 1000, maxLines: 2, height: 1.5)),
-            NText(counter, size: 11.5, weight: 800, color: AppColors.gray, maxLines: 1),
-            const SizedBox(width: 4),
-            AnimatedRotation(
-              turns: open ? 0.25 : 0,
-              duration: const Duration(milliseconds: 160),
-              child: const Icon(Icons.chevron_left_rounded, size: 22, color: AppColors.gray),
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(16, onMore == null ? 15 : 9, onMore == null ? 16 : 8, onMore == null ? 11 : 5),
+      child: Row(children: [
+        Expanded(child: NText(title, size: 14.5, weight: 1000, maxLines: 2, height: 1.5)),
+        NText(counter, size: 11.5, weight: 800, color: AppColors.gray, maxLines: 1),
+        if (onMore != null) ...[
+          const SizedBox(width: 4),
+          Semantics(
+            button: true,
+            label: 'گزینه‌های $title',
+            excludeSemantics: true,
+            child: GestureDetector(
+              key: ValueKey('chapter-more-$title'),
+              onTap: onMore,
+              behavior: HitTestBehavior.opaque,
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  decoration: const BoxDecoration(color: AppColors.gray1, shape: BoxShape.circle),
+                  child: const Icon(Icons.more_horiz_rounded, size: 20, color: AppColors.black1),
+                ),
+              ),
             ),
-          ]),
-        ),
-      ),
+          ),
+        ],
+      ]),
     );
   }
 }
@@ -338,43 +427,68 @@ class _Row extends StatelessWidget {
 }
 
 class _OwnRow extends StatelessWidget {
-  const _OwnRow({required this.note, required this.onTap, required this.onLongPress});
+  const _OwnRow({required this.note, required this.onTap, required this.onLongPress, this.last = false});
 
   final OwnNote note;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
 
+  /// The note read last: an orange dot on its icon.
+  final bool last;
+
   @override
   Widget build(BuildContext context) {
     return _Row(
-      lead: const NoteIcon(Icons.description_outlined),
+      lead: _Dotted(on: last, child: const NoteIcon(Icons.description_outlined)),
       title: note.title,
-      sub: note.cardCount > 0 ? 'نوشته خودت، ${faNum(note.cardCount)} کارت' : 'نوشته خودت',
-      trailing: const Icon(SolarIconsOutline.pen2, size: 17, color: AppColors.gray),
+      sub: note.cardCount > 0 ? '${faNum(note.cardCount)} کارت' : 'بدون کارت',
       onTap: onTap,
       onLongPress: onLongPress,
     );
   }
 }
 
+/// [child] with the orange «read last» dot on its corner when [on].
+class _Dotted extends StatelessWidget {
+  const _Dotted({required this.on, required this.child});
+
+  final bool on;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => on
+      ? Stack(clipBehavior: Clip.none, children: [
+          child,
+          const PositionedDirectional(top: -4, end: -4, child: ReadDot(key: ValueKey('row-dot'), size: 13)),
+        ])
+      : child;
+}
+
+/// The orange dot that marks where the student stopped reading.
+class ReadDot extends StatelessWidget {
+  const ReadDot({super.key, this.size = 12, this.ring = Colors.white});
+
+  final double size;
+  final Color ring;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(color: AppColors.primary, shape: BoxShape.circle, border: Border.all(color: ring, width: size > 12 ? 3 : 2.5)),
+      );
+}
+
 class _BoughtRow extends StatelessWidget {
-  const _BoughtRow({required this.note, required this.onTap});
+  const _BoughtRow({required this.note, required this.onTap, this.last = false});
 
   final StoreNote note;
   final VoidCallback onTap;
+  final bool last;
 
   @override
   Widget build(BuildContext context) {
-    final p = note.progress;
-    final String sub;
-    if (p == null || !p.pretestDone) {
-      sub = 'جزوه آماده، شروع نکردی';
-    } else if (p.sectionCount > 0 && p.sectionsRead >= p.sectionCount) {
-      sub = 'جزوه آماده، تموم شد';
-    } else {
-      sub = 'جزوه آماده، ${faNum(p.percent)}٪ خوندی';
-    }
-    return _Row(lead: const NoteIcon(Icons.auto_stories_outlined), title: note.title, sub: sub, onTap: onTap);
+    return _Row(lead: _Dotted(on: last, child: const NoteIcon(Icons.auto_stories_outlined)), title: note.title, sub: 'جزوه آماده', onTap: onTap);
   }
 }
 
@@ -418,9 +532,9 @@ class _PendingRow extends StatelessWidget {
       title: note.title,
       faded: true,
       trailing: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(100)),
-        child: const NText('بنویس', size: 11.5, weight: 900, color: Colors.white, maxLines: 1),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(100)),
+        child: const NText('بنویس', size: 12, weight: 900, maxLines: 1),
       ),
       onTap: onTap,
       onLongPress: onLongPress,
@@ -428,113 +542,32 @@ class _PendingRow extends StatelessWidget {
   }
 }
 
-/// «بعدی»: the first topic still to write.
-class _Next extends StatelessWidget {
-  const _Next({required this.note, required this.onTap});
+/// «فصل تازه» in the binder's top bar.
+class _NewChapterPill extends StatelessWidget {
+  const _NewChapterPill({required this.onTap});
 
-  final OwnNote note;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: 'بعدی: ${note.title}',
+      label: 'فصل تازه',
       excludeSemantics: true,
       child: GestureDetector(
+        key: const ValueKey('new-chapter'),
         onTap: onTap,
         child: Container(
-          margin: const EdgeInsets.only(top: 14),
-          padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-          decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(20)),
-          child: Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                NText('بعدی: ${note.title}', size: 13.5, weight: 900, color: Colors.white, maxLines: 1),
-                NText(note.chapter.isEmpty ? 'فقط اسمش رو نوشتی' : '${note.chapter}؛ فقط اسمش رو نوشتی',
-                    size: 11, weight: 700, color: const Color(0xFFB9B9C4), maxLines: 1),
-              ]),
-            ),
-            const SizedBox(width: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(100)),
-              child: const NText('بنویس', size: 12, weight: 1000, color: Colors.white, maxLines: 1),
-            ),
+          height: 38,
+          padding: const EdgeInsetsDirectional.fromSTEB(10, 0, 14, 0),
+          decoration: BoxDecoration(color: AppColors.white, borderRadius: BorderRadius.circular(100), border: Border.all(color: AppColors.gray2, width: 1.5)),
+          child: const Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.add_rounded, size: 18, color: AppColors.black1),
+            SizedBox(width: 4),
+            NText('فصل تازه', size: 12.5, weight: 900, maxLines: 1),
           ]),
         ),
       ),
-    );
-  }
-}
-
-/// «فصل جدید» at the foot of a binder.
-class _NewChapter extends StatelessWidget {
-  const _NewChapter({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: 'فصل جدید',
-      excludeSemantics: true,
-      child: GestureDetector(
-        onTap: onTap,
-        child: CustomPaint(
-          painter: _DashedBorder(),
-          child: Container(
-            margin: const EdgeInsets.only(top: 14),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            child: const Row(children: [
-              Icon(Icons.add_rounded, size: 22, color: AppColors.gray),
-              SizedBox(width: 10),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  NText('فصل جدید', size: 13.5, weight: 900, color: AppColors.black1, maxLines: 1),
-                  NText('اسمش و موضوع‌هاش رو بنویس', size: 11, weight: 700, color: AppColors.gray, maxLines: 1),
-                ]),
-              ),
-            ]),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DashedBorder extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = RRect.fromRectAndRadius(Rect.fromLTWH(0.75, 14.75, size.width - 1.5, size.height - 15.5), const Radius.circular(22));
-    final paint = Paint()
-      ..color = AppColors.gray2
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
-    for (final metric in (Path()..addRRect(rect)).computeMetrics()) {
-      for (var d = 0.0; d < metric.length; d += 10) {
-        canvas.drawPath(metric.extractPath(d, d + 5), paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class _AddRow extends StatelessWidget {
-  const _AddRow({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return _Row(
-      lead: const NoteIcon(Icons.add_rounded, outlined: true),
-      title: 'موضوع به این فصل',
-      faded: true,
-      onTap: onTap,
     );
   }
 }
