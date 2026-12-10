@@ -449,6 +449,12 @@ class _ShelfViewState extends State<_ShelfView> {
       if (repo != null) unawaited(repo.delete(e.key).then((_) => NotesStore.instance.changed()).catchError((Object _) {}));
     }
     _deleting.clear();
+    final cards = NotesStore.instance.repository;
+    for (final (timer, deck) in _hiddenDecks.values) {
+      timer.cancel();
+      if (cards != null) unawaited(cards.removeDeck(deck).then((_) => NotesStore.instance.changed()).catchError((Object _) {}));
+    }
+    _hiddenDecks.clear();
     NotesStore.instance.removeListener(_storeChanged);
     _binders.dispose();
     super.dispose();
@@ -484,6 +490,61 @@ class _ShelfViewState extends State<_ShelfView> {
           );
         }
     }
+  }
+
+  /// Decks deleted with «برگردون» still open, by [deckKey]; they leave the
+  /// box when their timer ends.
+  final Map<String, (Timer, ReviewBoxNote)> _hiddenDecks = {};
+
+  /// A long press on a deck: rename a deck of the student's own cards, or
+  /// take a deck out of the box (free cards are deleted, a note stays).
+  Future<void> _deckActions(ReviewBoxNote deck) async {
+    if (_offlineStop()) return;
+    HapticFeedback.mediumImpact();
+    final action = await showDeckActionsSheet(context, title: deck.displayTitle, total: deck.total, free: deck.free);
+    if (action == null || !mounted) return;
+    final repo = NotesStore.instance.repository;
+    switch (action) {
+      case DeckAction.rename:
+        final others = [
+          for (final d in NotesStore.instance.box.notes)
+            if (d.free && d.subject.trim().isNotEmpty && deckKey(d) != deckKey(deck)) d.subject.trim()
+        ];
+        final name = await showRenameDeckSheet(context, name: deck.subject.trim(), others: others);
+        if (name == null || repo == null || !mounted) return;
+        try {
+          await repo.renameFreeDeck(deck.subject, name);
+        } catch (_) {
+          if (mounted) showReToast(context, 'تغییر اسم ناموفق بود. دوباره امتحان کن.', ReToastType.error);
+        }
+        NotesStore.instance.changed();
+      case DeckAction.delete:
+        final key = deckKey(deck);
+        setState(() => _hiddenDecks[key] = (Timer(_undoTime, () => _commitDeck(deck)), deck));
+        showUndoBar(
+          context,
+          title: deck.free ? 'دستهٔ ${deck.displayTitle} پاک شد' : '«${deck.displayTitle}» از جعبه برداشته شد',
+          sub: '${faNum(deck.total)} کارت',
+          action: 'برگردون',
+          onAction: () {
+            HapticFeedback.selectionClick();
+            setState(() => _hiddenDecks.remove(key)?.$1.cancel());
+          },
+        );
+    }
+  }
+
+  Future<void> _commitDeck(ReviewBoxNote deck) async {
+    final key = deckKey(deck);
+    try {
+      final repo = NotesStore.instance.repository;
+      if (repo == null) throw StateError('signed out');
+      await repo.removeDeck(deck);
+      await NotesStore.instance.refresh(force: true);
+    } catch (_) {
+      if (mounted) showReToast(context, 'پاک کردن دسته ناموفق بود. دوباره امتحان کن.', ReToastType.error);
+    }
+    if (mounted) setState(() => _hiddenDecks.remove(key));
   }
 
   void _delete(OwnNote note, {bool barred = false}) {
@@ -633,6 +694,8 @@ class _ShelfViewState extends State<_ShelfView> {
               onNewCard: () => _offlineStop() ? null : showFreeCardSheet(context),
               onPick: _pickCards,
               help: help,
+              onDeckActions: _deckActions,
+              hidden: _hiddenDecks.keys.toSet(),
             )
           else ...[
             Row(children: [

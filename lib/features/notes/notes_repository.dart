@@ -449,6 +449,39 @@ query ReviewQueue(\$noteID: ID, \$limit: Int) {
     return (data['deleteReviewCards'] as num?)?.toInt() ?? 0;
   }
 
+  /// Gives a free-card deck ([subject], '' = cards without one) the name
+  /// [name]; returns how many cards moved.
+  Future<int> renameFreeDeck(String subject, String name) async {
+    final data = await _q(r'mutation RenameFreeDeck($subject: String!, $name: String!) { renameFreeDeck(subject: $subject, name: $name) }',
+        {'subject': subject, 'name': name});
+    _cardsChanged();
+    return (data['renameFreeDeck'] as num?)?.toInt() ?? 0;
+  }
+
+  /// Takes a whole deck out of the box: a note's cards (the note stays), or
+  /// the free cards of [deck]'s subject (gone). Returns how many went.
+  Future<int> removeDeck(ReviewBoxNote deck) async {
+    try {
+      final data = await _q(r'mutation RemoveReviewDeck($noteID: ID, $subject: String) { removeReviewDeck(noteID: $noteID, subject: $subject) }',
+          {'noteID': deck.free ? null : deck.noteId, 'subject': deck.free ? deck.subject : null});
+      _cardsChanged();
+      if (!deck.free) _noteChanged(deck.noteId);
+      return (data['removeReviewDeck'] as num?)?.toInt() ?? 0;
+    } on GraphQLRawException catch (e) {
+      if (!e.toString().contains('removeReviewDeck')) rethrow;
+    }
+    // A server from before whole-deck removal: card by card.
+    final cards = await reviewCards(noteId: deck.free ? null : deck.noteId);
+    final ids = [
+      for (final c in cards)
+        if (deck.free ? c.free && c.subject.trim() == deck.subject.trim() : c.noteId == deck.noteId) c.id
+    ];
+    if (ids.isEmpty) return 0;
+    final n = await deleteReviewCards(ids);
+    if (!deck.free) _noteChanged(deck.noteId);
+    return n;
+  }
+
   /// Returns the card's new compartment (1-5).
   Future<int> rate(String id, int rating) async {
     final data = await _q(

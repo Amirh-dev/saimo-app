@@ -1191,6 +1191,51 @@ Future<BinderAction?> showBinderActionsSheet(BuildContext context, {required Str
       ),
     );
 
+/// What a long press on a card deck can do.
+enum DeckAction { rename, delete }
+
+/// A deck's long press in «فلش‌کارت‌ها». Decks of the student's own cards
+/// ([free]) can be renamed and deleted; a note's deck goes by the note's
+/// name and only leaves the box (the note stays).
+Future<DeckAction?> showDeckActionsSheet(BuildContext context, {required String title, required int total, required bool free}) =>
+    _sheet<DeckAction>(
+      context,
+      (context) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const _Grab(),
+          NText(title, size: 18, weight: 1000, maxLines: 2, height: 1.5),
+          NText('${faNum(total)} کارت', size: 12.5, weight: 600, color: AppColors.gray, maxLines: 1),
+          const SizedBox(height: 12),
+          if (free)
+            _ActionRow(
+              key: const ValueKey('deck-rename'),
+              icon: Icons.drive_file_rename_outline,
+              label: 'تغییر اسم دسته',
+              onTap: () => Navigator.of(context).pop(DeckAction.rename),
+            ),
+          _ActionRow(
+            key: const ValueKey('deck-delete'),
+            icon: Icons.delete_outline_rounded,
+            label: free ? 'پاک کردن دسته، با ${faNum(total)} کارتش' : 'برداشتن از جعبه',
+            color: AppColors.errorColor,
+            onTap: () => Navigator.of(context).pop(DeckAction.delete),
+          ),
+          if (!free)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: NText('اسم این دسته اسم جزوه‌شه. جزوه سر جاش می‌مونه و هر وقت خواستی کارت‌هاش رو دوباره می‌ذاری تو جعبه.',
+                  size: 12.5, weight: 600, color: AppColors.gray, height: 1.8),
+            ),
+        ]),
+      ),
+    );
+
+/// «تغییر اسم دسته»: the new name, or null when cancelled. Typing the name
+/// of another deck in [others] says the two will become one.
+Future<String?> showRenameDeckSheet(BuildContext context, {required String name, required List<String> others}) =>
+    _sheet<String>(context, (context) => _RenameChapterSheet(name: name, others: others, deck: true));
+
 /// «تغییر اسم دفتر»: the new subject name; null when cancelled.
 Future<String?> showRenameBinderSheet(BuildContext context, {required String label, PlaceSuggestions suggest = const PlaceSuggestions()}) =>
     _sheet<String>(context, (context) => _RenameBinderSheet(label: label, suggest: suggest));
@@ -1318,10 +1363,13 @@ Future<String?> showRenameChapterSheet(BuildContext context, {required String na
     _sheet<String>(context, (context) => _RenameChapterSheet(name: name, others: others));
 
 class _RenameChapterSheet extends StatefulWidget {
-  const _RenameChapterSheet({required this.name, required this.others});
+  const _RenameChapterSheet({required this.name, required this.others, this.deck = false});
 
   final String name;
   final List<String> others;
+
+  /// A card deck's name, not a chapter's.
+  final bool deck;
 
   @override
   State<_RenameChapterSheet> createState() => _RenameChapterSheetState();
@@ -1349,7 +1397,7 @@ class _RenameChapterSheetState extends State<_RenameChapterSheet> {
       child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const _Grab(),
-          const NText('تغییر اسم فصل', size: 20, weight: 1000, align: TextAlign.center),
+          NText(widget.deck ? 'تغییر اسم دسته' : 'تغییر اسم فصل', size: 20, weight: 1000, align: TextAlign.center),
           const SizedBox(height: 18),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 1),
@@ -1362,10 +1410,10 @@ class _RenameChapterSheetState extends State<_RenameChapterSheet> {
               key: const ValueKey('chapter-name'),
               controller: _name,
               autofocus: true,
-              maxLength: 60,
+              maxLength: widget.deck ? 40 : 60,
               textDirection: TextDirection.rtl,
               style: Kit.style(size: 15, weight: 800, height: 1.6),
-              decoration: InputDecoration(border: InputBorder.none, counterText: '', hintText: 'مثلا فصل ۱، حرکت', hintStyle: Kit.style(size: 14, color: Kit.ghost, height: 1.6)),
+              decoration: InputDecoration(border: InputBorder.none, counterText: '', hintText: widget.deck ? 'مثلا فیزیک ۳' : 'مثلا فصل ۱، حرکت', hintStyle: Kit.style(size: 14, color: Kit.ghost, height: 1.6)),
               onChanged: (_) => setState(() {}),
             ),
           ),
@@ -1374,7 +1422,10 @@ class _RenameChapterSheetState extends State<_RenameChapterSheet> {
             Container(
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
               decoration: BoxDecoration(color: const Color(0xFFFFF6DC), borderRadius: BorderRadius.circular(14)),
-              child: NText('تو این دفتر فصلی با همین اسم هست. اگه ذخیره کنی، موضوع‌های این فصل می‌رن تو «$same» و دو فصل یکی می‌شن.',
+              child: NText(
+                  widget.deck
+                      ? 'دسته‌ای با همین اسم داری. اگه ذخیره کنی، کارت‌های این دسته می‌رن تو «$same» و دو دسته یکی می‌شن.'
+                      : 'تو این دفتر فصلی با همین اسم هست. اگه ذخیره کنی، موضوع‌های این فصل می‌رن تو «$same» و دو فصل یکی می‌شن.',
                   size: 12.5, weight: 700, color: const Color(0xFF7A5300), height: 1.8),
             ),
           ],
@@ -1435,7 +1486,7 @@ Future<OwnNoteAction?> showOwnNoteActionsSheet(BuildContext context, OwnNote not
     );
 
 class _ActionRow extends StatelessWidget {
-  const _ActionRow({required this.icon, required this.label, required this.onTap, this.color = AppColors.black1});
+  const _ActionRow({super.key, required this.icon, required this.label, required this.onTap, this.color = AppColors.black1});
 
   final IconData icon;
   final String label;

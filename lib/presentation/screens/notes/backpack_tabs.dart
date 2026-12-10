@@ -619,7 +619,21 @@ class _ExamGroupCardState extends State<_ExamGroupCard> {
 /// the foot (the banner stays on the other tabs).
 class CardsTab extends StatelessWidget {
   const CardsTab(
-      {super.key, this.onBox, required this.notes, required this.onReview, required this.onPick, this.help, this.onNewCard});
+      {super.key,
+      this.onBox,
+      required this.notes,
+      required this.onReview,
+      required this.onPick,
+      this.help,
+      this.onNewCard,
+      this.onDeckActions,
+      this.hidden = const {}});
+
+  /// A long press on a deck in the box: rename or delete it.
+  final ValueChanged<ReviewBoxNote>? onDeckActions;
+
+  /// Decks just deleted, still undoable ([deckKey]); they don't show.
+  final Set<String> hidden;
 
   /// «کارت تازه»: a card of the student's own, without a note.
   final VoidCallback? onNewCard;
@@ -643,7 +657,10 @@ class CardsTab extends StatelessWidget {
         final box = NotesStore.instance.box;
         // Note decks before free ones; the order never depends on the counts,
         // so each deck keeps its colour.
-        final decks = [...box.notes]..sort((a, b) => (a.free ? 1 : 0).compareTo(b.free ? 1 : 0));
+        final decks = [
+          for (final d in box.notes)
+            if (!hidden.contains(deckKey(d))) d
+        ]..sort((a, b) => (a.free ? 1 : 0).compareTo(b.free ? 1 : 0));
         final byId = {for (final n in notes) n.id: n};
         // Bought notes with cards not yet in the box and no deck yet.
         final waiting = notes.where((n) => n.cardsLeft > 0 && !decks.any((d) => d.noteId == n.id)).toList();
@@ -662,6 +679,7 @@ class CardsTab extends StatelessWidget {
             deck: note?.isDeck ?? false,
             onReview: () => onReview(d),
             onPick: note == null ? null : () => onPick(note),
+            onLongPress: onDeckActions == null ? null : () => onDeckActions!(d),
           );
         }
 
@@ -738,8 +756,12 @@ class _BoxRow extends StatelessWidget {
       );
 }
 
+/// Names one deck of the box: a note's, or one subject's free cards.
+String deckKey(ReviewBoxNote d) => d.free ? 'free:${d.subject.trim()}' : d.noteId;
+
 class _Deck extends StatelessWidget {
   const _Deck({
+    this.onLongPress,
     super.key,
     required this.title,
     required this.subject,
@@ -767,6 +789,7 @@ class _Deck extends StatelessWidget {
   final bool deck;
   final VoidCallback? onReview;
   final VoidCallback? onPick;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -814,6 +837,7 @@ class _Deck extends StatelessWidget {
         GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: total > 0 ? onReview : onPick,
+          onLongPress: onLongPress,
           child: Row(children: [
             MiniFan(fill: fill, ink: ink, label: subject),
             const SizedBox(width: 12),

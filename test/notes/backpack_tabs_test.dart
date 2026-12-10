@@ -66,6 +66,33 @@ class _FakeRepo implements NotesRepository {
   @override
   Future<ReviewBox> box() async => NotesStore.instance.box;
 
+  final renamed = <(String, String)>[];
+  final removed = <ReviewBoxNote>[];
+
+  @override
+  Future<int> renameFreeDeck(String subject, String name) async {
+    renamed.add((subject, name));
+    return 8;
+  }
+
+  @override
+  Future<int> removeDeck(ReviewBoxNote deck) async {
+    removed.add(deck);
+    final b = NotesStore.instance.box;
+    NotesStore.instance.set(ReviewBox(
+      dueToday: b.dueToday,
+      total: b.total - deck.total,
+      levels: b.levels,
+      streakDays: b.streakDays,
+      reviewedToday: b.reviewedToday,
+      notes: [
+        for (final n in b.notes)
+          if (n.noteId != deck.noteId || n.subject != deck.subject) n
+      ],
+    ));
+    return deck.total;
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -100,11 +127,11 @@ void main() {
     File('$dir/bp-$name.png').writeAsBytesSync(bytes!);
   }
 
-  Future<void> show(WidgetTester tester, ReviewBox box) async {
+  Future<void> show(WidgetTester tester, ReviewBox box, {_FakeRepo? repo}) async {
     tester.view.physicalSize = const Size(390 * 2, 844 * 2);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
-    NotesStore.instance.attach(_FakeRepo());
+    NotesStore.instance.attach(repo ?? _FakeRepo());
     NotesStore.instance.set(box);
     await tester.pumpWidget(const RepaintBoundary(
       child: MaterialApp(home: Directionality(textDirection: TextDirection.rtl, child: AppTabsShell(tabs: [NotesScreen()], titles: null))),
@@ -189,6 +216,52 @@ void main() {
     expect(find.text('برای امروز تموم شده'), findsNothing);
     expect(find.text('تموم'), findsNWidgets(3));
     await shoot(tester, 'cards-done');
+  });
+
+  testWidgets('a long press on a deck renames or deletes it', (tester) async {
+    final repo = _FakeRepo();
+    await show(tester, _box, repo: repo);
+
+    // Own cards: rename and delete.
+    await tester.longPress(find.text('کارت‌های آزاد'));
+    await tester.pumpAndSettle();
+    expect(find.text('تغییر اسم دسته'), findsOneWidget);
+    expect(find.text('پاک کردن دسته، با ۸ کارتش'), findsOneWidget);
+    await shoot(tester, 'deck-sheet-free');
+    await tester.tap(find.text('تغییر اسم دسته'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'شیمی ۳');
+    await tester.pumpAndSettle();
+    await shoot(tester, 'deck-rename');
+    await tester.tap(find.text('ذخیره'));
+    await tester.pumpAndSettle();
+    expect(repo.renamed, [('', 'شیمی ۳')]);
+
+    // A note's deck goes by the note's name: it only leaves the box.
+    await tester.longPress(find.text('تنفس یاخته‌ای'));
+    await tester.pumpAndSettle();
+    expect(find.text('تغییر اسم دسته'), findsNothing);
+    expect(find.text('برداشتن از جعبه'), findsOneWidget);
+    await shoot(tester, 'deck-sheet-note');
+    await tester.tap(find.text('برداشتن از جعبه'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('تنفس یاخته‌ای'), findsNothing);
+    expect(find.text('برگردون'), findsOneWidget);
+    await shoot(tester, 'deck-undo');
+    await tester.tap(find.text('برگردون'));
+    await tester.pumpAndSettle();
+    expect(find.text('تنفس یاخته‌ای'), findsOneWidget);
+    expect(repo.removed, isEmpty);
+
+    // Without undo it goes when the wait ends.
+    await tester.longPress(find.text('تنفس یاخته‌ای'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('برداشتن از جعبه'));
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect([for (final d in repo.removed) d.noteId], ['n2']);
+    expect(find.text('تنفس یاخته‌ای'), findsNothing);
   });
 
   testWidgets('the exams tab groups by chapter and opens the rest', (tester) async {
