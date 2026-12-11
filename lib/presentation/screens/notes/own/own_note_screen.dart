@@ -1986,7 +1986,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
         child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           NText('هنوز کارتی نساختی', size: 15, weight: 900),
           SizedBox(height: 4),
-          NText('تو جزوه، دکمه‌ی جعبه کنار هر بلاک رو بزن؛ کارتش خودش میاد این‌جا و تو جعبه لایتنر.', size: 13, weight: 600, color: AppColors.gray, height: 1.8),
+          NText('هر بلاکو به سمت چپ بکش تا به جعبه‌ات اضافه بشه.', size: 13, weight: 600, color: AppColors.gray, height: 1.8),
         ]),
       ));
     } else {

@@ -631,6 +631,7 @@ class _Tile extends StatelessWidget {
           border: Border.all(color: selected ? AppColors.primary : Colors.transparent, width: 2),
         ),
         child: Stack(
+          fit: StackFit.expand,
           children: [
             Column(
               children: [
