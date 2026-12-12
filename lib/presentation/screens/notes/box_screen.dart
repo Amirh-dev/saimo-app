@@ -599,7 +599,7 @@ class _EmptyBox extends StatelessWidget {
           const SizedBox(height: 18),
           const NText('جعبه‌ت هنوز خالیه', size: 19, weight: 1000, align: TextAlign.center),
           const SizedBox(height: 6),
-          const NText('تو جزوه‌ها دکمه جعبه‌ی کنار چیزهای مهم رو بزن، یا یه بلاک از جزوه‌ت رو «کارتش کن» تا بیاد این‌جا.',
+          const NText('از بخش فلش‌کارت‌ها مستقیم فلش‌کارت بساز، یا توی جزوه هر بلاک رو به چپ بکش تا به جعبه لایتنر اضافه بشه.',
               size: 13, weight: 500, color: AppColors.gray, align: TextAlign.center, height: 1.9),
           const SizedBox(height: 18),
           ReButton(text: 'برو سراغ جزوه‌ها', onPressed: () => Navigator.of(context).maybePop()),
