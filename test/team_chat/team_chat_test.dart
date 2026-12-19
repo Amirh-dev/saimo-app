@@ -21,6 +21,7 @@ import 'package:simo_learn/presentation/screens/chat/inbox_subscription_client.d
 import 'package:simo_learn/presentation/screens/consultants/active_counselor_store.dart';
 import 'package:simo_learn/presentation/screens/consultants/consultant_repository.dart';
 import 'package:simo_learn/presentation/screens/chat/chat_models.dart';
+import 'package:simo_learn/presentation/screens/chat/chat_room_cache.dart';
 import 'package:simo_learn/presentation/widgets/net_image.dart';
 import 'package:simo_learn/presentation/screens/messages/messages_screen.dart';
 
@@ -62,6 +63,10 @@ class _Server {
   bool announcementImage = false;
   bool announcementLarge = false;
 
+  /// Two messages from the counseling section after the team's answer.
+  bool counseling = false;
+  bool oldServer = false;
+
   Map<String, dynamic> raw(String query, Map<String, dynamic> variables) {
     if (query.contains('query ChatMessages')) return ferry('GetChatMessages')!;
     if (query.contains('teamChat {')) {
@@ -86,8 +91,14 @@ class _Server {
         ],
       };
     }
-    if (query.contains('staffName')) {
-      return {'getChatMessages': [{'id': 'm3', 'staffName': 'مریم'}, {'id': 'm2', 'staffName': null}]};
+    if (query.contains('TeamMessageSections')) {
+      if (oldServer) throw const GraphQLRawException('Cannot query field "section" on type "Message".');
+      return {
+        'getChatMessages': [
+          for (final m in ferry('GetChatMessages')!['getChatMessages'] as List)
+            {'id': (m as Map)['id'], 'section': '${m['id']}'.startsWith('c') ? 'COUNSELING' : null},
+        ],
+      };
     }
     if (query.contains('markChatRead')) {
       markedRead++;
@@ -123,6 +134,10 @@ class _Server {
         'GetMe' => {'getMe': {'__typename': 'User', 'id': _me}},
         'GetChatMessages' => {
             'getChatMessages': [
+              if (counseling) ...[
+                _message('c2', _team, 'اگه برنامه‌ات سنگینه بگو سبک‌ترش کنیم.', const Duration(minutes: 1)),
+                _message('c1', _team, 'سلام! این هفته کم‌تر درس خوندی، چیزی شده؟', const Duration(minutes: 2)),
+              ],
               _message('m3', _team, 'سلام! آره، فیزیک دوازدهم برای هر دو رشته‌ست. تو کوله‌پشتی، بخش فروشگاه ببینش.', const Duration(minutes: 3)),
               _message('m2', _me, 'سلام، این جزوه برای تجربی‌ها هم هست؟', const Duration(minutes: 20)),
             ],
@@ -175,7 +190,12 @@ void main() {
   late _Server server;
   late _Graphql graphql;
 
-  Future<void> pump(WidgetTester tester, Widget home, {bool image = false, bool large = false}) async {
+  Future<void> pump(WidgetTester tester, Widget home, {
+    bool image = false,
+    bool large = false,
+    bool counseling = false,
+    bool oldServer = false,
+  }) async {
     await tester.runAsync(loadAppFonts);
     tester.view
       ..physicalSize = const Size(390 * 2, 844 * 2)
@@ -184,9 +204,13 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     server = _Server()
       ..announcementImage = image
-      ..announcementLarge = large;
+      ..announcementLarge = large
+      ..counseling = counseling
+      ..oldServer = oldServer;
     final storage = await tester.runAsync(TokenStorage.create);
     graphql = _Graphql(server, storage!);
+    // A chat remembered from the test before would open without loading.
+    ChatRoomCache.instance.clear();
     await MessagesStore.instance.clear();
     AnnouncementsStore.instance.clear();
     MessagesStore.instance.attach(MessagesRepository(graphql));
@@ -315,6 +339,25 @@ void main() {
     expect(find.byKey(const ValueKey('team-notice-large-image')), findsOneWidget);
     expect(find.byKey(const ValueKey('team-notice-thumb')), findsNothing);
     await shot(tester, 'team_chat_large');
+    await close(tester);
+  });
+
+  testWidgets('a message from the counseling section says so, once per run', (tester) async {
+    await pump(tester, const TeamChatScreen(), counseling: true);
+    await settle(tester);
+    expect(find.text('سلام! این هفته کم‌تر درس خوندی، چیزی شده؟'), findsOneWidget);
+    expect(find.text(kCounselingSectionLabel), findsOneWidget);
+    final label = tester.getRect(find.text(kCounselingSectionLabel));
+    expect(label.bottom, lessThanOrEqualTo(tester.getRect(find.text('سلام! این هفته کم‌تر درس خوندی، چیزی شده؟')).top + 1));
+    await shot(tester, 'team_chat_counseling');
+    await close(tester);
+  });
+
+  testWidgets('a server without sections still shows the messages', (tester) async {
+    await pump(tester, const TeamChatScreen(), counseling: true, oldServer: true);
+    await settle(tester);
+    expect(find.text('سلام! این هفته کم‌تر درس خوندی، چیزی شده؟'), findsOneWidget);
+    expect(find.text(kCounselingSectionLabel), findsNothing);
     await close(tester);
   });
 

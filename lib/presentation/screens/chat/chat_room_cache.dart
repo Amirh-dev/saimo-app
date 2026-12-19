@@ -11,7 +11,7 @@ class ChatRoomSnapshot {
     required this.myUserID,
     required this.messages,
     required this.pinned,
-    required this.staffNames,
+    required this.messageLabels,
     required this.offset,
     required this.hasMore,
     required this.outgoingSeenReadAt,
@@ -23,7 +23,7 @@ class ChatRoomSnapshot {
   /// Complete messages, each with its attachment.
   List<ChatMessage> messages;
   ChatMessage? pinned;
-  Map<String, String> staffNames;
+  Map<String, String> messageLabels;
   int offset;
   bool hasMore;
   String? outgoingSeenReadAt;

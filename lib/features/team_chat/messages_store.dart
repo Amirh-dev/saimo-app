@@ -9,6 +9,9 @@ import 'package:simo_learn/features/announcements/announcements_store.dart';
 /// The name the team writes under, as the server's team account is called.
 const String kTeamChatName = 'تیم سایمو';
 
+/// Above the messages of the team's counseling section.
+const String kCounselingSectionLabel = 'پشتیبانی بخش مشاوره';
+
 /// The signed-in user's chat with the Saimo team.
 class TeamChatInfo {
   const TeamChatInfo({required this.chatID, required this.teamUserID});
@@ -90,20 +93,20 @@ query MessagesList {
     ];
   }
 
-  /// Who of the team wrote each of the chat's latest messages.
-  Future<Map<String, String>> staffNames(String chatID, {int limit = 100}) async {
+  /// What to write above the chat's messages that a part of the team wrote,
+  /// by message ID, for one page of them. Students never see which person.
+  Future<Map<String, String>> sectionLabels(String chatID, {int limit = 30, int offset = 0}) async {
     final data = await _graphql.rawRequest(
       query: r'''
-query TeamStaffNames($chatID: UUID!, $limit: Int) {
-  getChatMessages(chatID: $chatID, limit: $limit) { id staffName }
+query TeamMessageSections($chatID: UUID!, $limit: Int, $offset: Int) {
+  getChatMessages(chatID: $chatID, limit: $limit, offset: $offset) { id section }
 }
 ''',
-      variables: {'chatID': chatID, 'limit': limit},
+      variables: {'chatID': chatID, 'limit': limit, 'offset': offset},
     );
     return {
       for (final m in (data['getChatMessages'] as List? ?? const []))
-        if (m is Map && m['staffName'] is String && (m['staffName'] as String).isNotEmpty)
-          m['id'].toString(): m['staffName'] as String,
+        if (m is Map && m['section'] == 'COUNSELING') m['id'].toString(): kCounselingSectionLabel,
     };
   }
 }

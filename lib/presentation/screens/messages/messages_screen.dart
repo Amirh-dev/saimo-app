@@ -621,7 +621,9 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
         intro: const _TeamIntroCard(),
         hintText: 'پیام به تیم سایمو...',
         // Students see the team, not which member answered (admins see that).
-        incomingAvatar: (_) => const TeamAvatar(size: 30),
+        incomingAvatar: () => const TeamAvatar(size: 30),
+        messageLabels: ({int limit = 30, int offset = 0}) =>
+            MessagesRepository(context.read<GraphQLRepository>()).sectionLabels(team.chatID, limit: limit, offset: offset),
         timeline: [
           for (final item in _announcements)
             ChatTimelineItem(

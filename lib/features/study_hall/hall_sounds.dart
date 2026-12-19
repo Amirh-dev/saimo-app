@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// The groups the sound panel lists the sounds under.
 enum HallSoundGroup {
+  music('موسیقی'),
   nature('طبیعت'),
   places('مکان‌ها'),
   rhythm('کارها');
@@ -30,8 +31,11 @@ class HallSound {
 }
 
 /// Every sound the window offers, in the order the panel shows them.
-/// Sources and licenses (all CC0): docs/design/study-hall/SOUNDS.md.
+/// Sources and licenses (CC0, except one layer of the park): docs/design/study-hall/SOUNDS.md.
 const hallSounds = <HallSound>[
+  HallSound('piano', 'پیانو', HallSoundGroup.music, defaultVolume: .5),
+  HallSound('gentle_music', 'آهنگ ملایم', HallSoundGroup.music, defaultVolume: .5),
+  HallSound('focus_music', 'بی‌کلام تمرکز', HallSoundGroup.music, defaultVolume: .5),
   HallSound('rain', 'بارون', HallSoundGroup.nature),
   HallSound('thunder', 'رعد و بارون', HallSoundGroup.nature),
   HallSound('sea', 'دریا', HallSoundGroup.nature),
@@ -40,13 +44,19 @@ const hallSounds = <HallSound>[
   // The user found the night forest a bit loud, so it starts quieter.
   HallSound('forest_night', 'جنگل شب', HallSoundGroup.nature, defaultVolume: .4),
   HallSound('wind', 'باد ملایم', HallSoundGroup.nature),
+  HallSound('leaves', 'خش‌خش برگ', HallSoundGroup.nature, defaultVolume: .5),
   HallSound('cat', 'خرخر گربه', HallSoundGroup.nature, defaultVolume: .5),
   // A few soft meows spread over the loop, quiet in between.
   HallSound('meow', 'میو گربه', HallSoundGroup.nature, defaultVolume: .45),
   HallSound('fireplace', 'شومینه', HallSoundGroup.places),
   HallSound('library', 'کتابخونه', HallSoundGroup.places),
+  HallSound('quiet_library', 'کتابخونه ساکت', HallSoundGroup.places),
+  HallSound('classroom', 'کلاس', HallSoundGroup.places),
   HallSound('cafe', 'کافه', HallSoundGroup.places),
   HallSound('park', 'پارک', HallSoundGroup.places),
+  // A student asked for it; starts quiet because it is a sharp sound.
+  HallSound('baby', 'گریه نوزاد', HallSoundGroup.places, defaultVolume: .35),
+  HallSound('writing', 'نوشتن با مداد', HallSoundGroup.rhythm, defaultVolume: .5),
   HallSound('keyboard', 'تایپ کیبورد', HallSoundGroup.rhythm, defaultVolume: .45),
   HallSound('clock', 'تیک‌تاک ساعت', HallSoundGroup.rhythm, defaultVolume: .4),
 ];

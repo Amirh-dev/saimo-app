@@ -157,7 +157,7 @@ class _SuggestSoundSheetState extends State<_SuggestSoundSheet> {
                     decoration: InputDecoration(
                       border: InputBorder.none,
                       counterText: '',
-                      hintText: 'مثلاً صدای قطار شب، بازار، کلاس درس…',
+                      hintText: 'مثلاً صدای قطار شب، بازار…',
                       hintStyle: TextStyle(
                         fontSize: 13.5,
                         color: AppColors.gray,

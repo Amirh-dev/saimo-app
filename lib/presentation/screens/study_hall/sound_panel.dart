@@ -275,6 +275,14 @@ String _svg(String body) =>
     'stroke-linecap="round" stroke-linejoin="round">$body</svg>';
 
 final _icons = <String, String>{
+  'piano': _svg('<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M9 12.5V19M15 12.5V19M7.5 5v7.5h3V5M13.5 5v7.5h3V5"/>'),
+  'gentle_music': _svg('<circle cx="7" cy="17.5" r="2.5"/><circle cx="17" cy="15.5" r="2.5"/><path d="M9.5 17.5V6l10-2v11.5M9.5 9.5l10-2"/>'),
+  'focus_music': _svg('<path d="M4 15v-2.5a8 8 0 0 1 16 0V15"/><rect x="3" y="14" width="4" height="6" rx="2"/><rect x="17" y="14" width="4" height="6" rx="2"/>'),
+  'leaves': _svg('<path d="M5 19C4 10 9 4 20 4c0 11-6 16-15 15z"/><path d="M3.5 20.5L14 10M9.5 14.5V10M9.5 14.5H14"/>'),
+  'quiet_library': _svg('<path d="M12 7q-3.5-2.5-9-2v13q5.5-.5 9 2 3.5-2.5 9-2V5q-5.5-.5-9 2zM12 7v13"/>'),
+  'classroom': _svg('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 8.5h6M7 11.5h3.5M8 16l-2 4.5M16 16l2 4.5"/>'),
+  'baby': _svg('<circle cx="12" cy="12.5" r="8.5"/><path d="M12 4q-1.5 2.5.8 3.5M7.5 11.5l2.5-.8M16.5 11.5l-2.5-.8"/><ellipse cx="12" cy="16" rx="2.2" ry="1.8"/>'),
+  'writing': _svg('<path d="M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19zM13.5 7l3.5 3.5M13 20h7"/>'),
   'rain': _svg('<path d="M7 14a4 4 0 0 1 .5-8A5 5 0 0 1 17 7a3.5 3.5 0 0 1 0 7z"/><path d="M9 17l-1 2.5M13 17l-1 2.5M17 17l-1 2.5"/>'),
   'thunder': _svg('<path d="M7 13a4 4 0 0 1 .5-8A5 5 0 0 1 17 6a3.5 3.5 0 0 1 0 7"/><path d="M12 11l-2.5 5h4L11 21"/>'),
   'sea': _svg('<path d="M3 9q2.25-3 4.5 0t4.5 0 4.5 0 4.5 0M3 14q2.25-3 4.5 0t4.5 0 4.5 0 4.5 0M3 19q2.25-3 4.5 0t4.5 0 4.5 0 4.5 0"/>'),

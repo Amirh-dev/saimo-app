@@ -1,6 +1,6 @@
 # Study hall sounds
 
-All sounds are from Freesound and licensed **CC0 1.0** (public domain dedication:
+Unless noted below, sounds are from Freesound and licensed **CC0 1.0** (public domain dedication:
 no attribution required, commercial use allowed). Each file is a 50–60 s cut of
 the original, made into a seamless loop (tail crossfaded into the head),
 loudness-matched, mono AAC 64 kbps.
@@ -20,6 +20,19 @@ loudness-matched, mono AAC 64 kbps.
 | forest_day.m4a | https://freesound.org/s/753418/ | ZHRØ |
 | wind.m4a | https://freesound.org/s/380379/ | cribbler |
 | cat.m4a | https://freesound.org/s/260881/ | Trautwein |
+| piano.m4a | https://freesound.org/s/859607/ | blankie.rest |
+| gentle_music.m4a | https://freesound.org/s/718119/ | mochadaddy |
+| focus_music.m4a | https://freesound.org/s/883530/ | caboodle.tools |
+| leaves.m4a | https://freesound.org/s/708045/ | mycompasstv |
+| quiet_library.m4a | https://freesound.org/s/400849/ | mindhealer |
+| classroom.m4a | https://freesound.org/s/707510/ | Tallis0410 |
+| baby.m4a | https://freesound.org/s/321712/ | eguaus |
+| writing.m4a | https://freesound.org/s/571800/ | NachtmahrTV |
+
+The last eight were added on 20 Dec 2026 from students' suggestions. The piano
+(116 s) and focus music (96 s) are already seamless loops, kept whole; the
+gentle guitar is a 90 s cut that fades out before it starts again. The others
+are 36–55 s crossfaded loops.
 
 ## meow.m4a (a mix)
 

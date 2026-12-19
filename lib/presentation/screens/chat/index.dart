@@ -275,7 +275,7 @@ class ChatRoomExtras {
     this.subtitle,
     this.hintText,
     this.timeline = const [],
-    this.staffNames,
+    this.messageLabels,
     this.empty,
     this.incomingAvatar,
     this.online = false,
@@ -292,9 +292,8 @@ class ChatRoomExtras {
   /// At the very top of the conversation, above the oldest message.
   final Widget? intro;
 
-  /// A picture beside incoming messages, by who wrote them (staff name, or
-  /// null when unknown), in place of a name inside the message.
-  final Widget Function(String? staffName)? incomingAvatar;
+  /// A picture beside incoming messages.
+  final Widget Function()? incomingAvatar;
 
   /// In place of the advisor's photo.
   final Widget? avatar;
@@ -304,8 +303,9 @@ class ChatRoomExtras {
   final String? hintText;
   final List<ChatTimelineItem> timeline;
 
-  /// Who wrote each team message, by message ID; asked again as messages come.
-  final Future<Map<String, String>> Function()? staffNames;
+  /// A line above some incoming messages, by message ID (the part of the team
+  /// that wrote it), for one page of messages; asked again as messages come.
+  final Future<Map<String, String>> Function({int limit, int offset})? messageLabels;
 
   /// Shown with no messages and nothing in [timeline].
   final Widget? empty;
@@ -378,8 +378,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
   String? _outgoingSeenReadAt;
   Future<void>? _markReadFuture;
   bool _markReadAgain = false;
-  var _staffNames = <String, String>{};
-  Timer? _staffNamesDebounce;
+  var _messageLabels = <String, String>{};
+  Timer? _messageLabelsDebounce;
 
   // Photos, voice notes and files.
   late final ChatMediaApi _media;
@@ -456,6 +456,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
       if (!restored.current || _linksOld) _syncLatestMessages(all: true);
       if (_initialUnread > 0 || restored.incoming > 0 || !restored.current) {
         _markChatRead(source: 'reopen');
+        _refreshMessageLabels(soon: false);
       }
     });
     // While this chat is on screen its messages don't notify, and the ones
@@ -481,7 +482,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     _currentUserID = snap.myUserID;
     _messages = upsertMessages(_messages, snap.messages);
     _pinned = snap.pinned;
-    _staffNames = snap.staffNames;
+    _messageLabels = snap.messageLabels;
     _offset = snap.offset;
     _hasMore = snap.hasMore;
     _outgoingSeenReadAt = snap.outgoingSeenReadAt;
@@ -501,7 +502,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
         myUserID: me,
         messages: [for (final m in _messages) if (!m.isLocal) m],
         pinned: _pinned,
-        staffNames: _staffNames,
+        messageLabels: _messageLabels,
         offset: _offset,
         hasMore: _hasMore,
         outgoingSeenReadAt: _outgoingSeenReadAt,
@@ -526,7 +527,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     _statusSubscription?.cancel();
     _connectionDebounce?.cancel();
     _targetViewingChatTimer?.cancel();
-    _staffNamesDebounce?.cancel();
+    _messageLabelsDebounce?.cancel();
     _typingTimer?.cancel();
     _searchDebounce?.cancel();
     _flashTimer?.cancel();
@@ -614,7 +615,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
       });
       _markChatRead(source: 'initial_load');
       _scrollToBottomSoon();
-      _refreshStaffNames(soon: false);
+      _refreshMessageLabels(soon: false);
     } catch (error) {
       _handleInitialMessageError(error);
     }
@@ -711,17 +712,18 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     if (_otherTyping) setState(() => _otherTyping = false);
   }
 
-  /// Asks again who wrote the team's messages (live events do not say).
-  void _refreshStaffNames({bool soon = true}) {
-    final load = widget.extras?.staffNames;
+  /// Asks for the lines above the team's messages (live events lack them).
+  void _refreshMessageLabels({bool soon = true, int offset = 0}) {
+    final load = widget.extras?.messageLabels;
     if (load == null) return;
-    _staffNamesDebounce?.cancel();
-    _staffNamesDebounce = Timer(soon ? const Duration(milliseconds: 600) : Duration.zero, () async {
+    _messageLabelsDebounce?.cancel();
+    _messageLabelsDebounce = Timer(soon ? const Duration(milliseconds: 600) : Duration.zero, () async {
       try {
-        final names = await load();
-        if (mounted) setState(() => _staffNames = {..._staffNames, ...names});
+        final labels = await load(limit: _pageSize, offset: offset);
+        if (mounted) setState(() => _messageLabels = {..._messageLabels, ...labels});
       } catch (_) {
-        // Names are a nicety; the messages show without them.
+        // Labels are a nicety; the messages show without them. Servers before
+        // Dec 2026 have none.
       }
     });
   }
@@ -756,7 +758,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
         _hasMore = olderMessages.length == _pageSize;
         _isLoadingOlder = false;
       });
-      _refreshStaffNames();
+      _refreshMessageLabels(soon: false, offset: pageOffset);
     } catch (error) {
       if (!mounted) return;
       setState(() => _isLoadingOlder = false);
@@ -821,7 +823,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
         }
         if (message.senderID != _currentUserID) {
           _markChatRead(source: 'incoming_message');
-          _refreshStaffNames();
+          _refreshMessageLabels();
         }
         if (shouldScroll) _scrollToBottomSoon();
         return;
@@ -1728,11 +1730,18 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
             groupedWithNewer: sameRun(newer) && newer is ChatMessage && newer.id != _unreadAnchorID,
             avatarSlot: !isMine && widget.extras?.incomingAvatar != null,
             avatar: !isMine && !(sameRun(newer) && newer is ChatMessage && newer.id != _unreadAnchorID)
-                ? widget.extras?.incomingAvatar?.call(_staffNames[message.id])
+                ? widget.extras?.incomingAvatar?.call()
                 : null,
             message: message,
             isMine: isMine,
-            label: isMine ? null : _staffNames[message.id],
+            // Once at the top of a run of messages with the same line.
+            label: isMine ||
+                    (sameRun(older) &&
+                        day == null &&
+                        message.id != _unreadAnchorID &&
+                        _messageLabels[(older as ChatMessage).id] == _messageLabels[message.id])
+                ? null
+                : _messageLabels[message.id],
             isSelected: message.id == _selectedMessageID,
             isFlashing: message.id == _flashID,
             attachment: _attachmentOf(message),
@@ -2123,7 +2132,7 @@ class _MessageBubbleState extends State<_MessageBubble> {
     final text = attachment == null ? message.content : (attachment.caption ?? '');
     // A photo with no caption is a rounded card of its own: no frame, no tail.
     final photoOnly = photo && text.isEmpty;
-    final showLabel = widget.label != null && !message.isDeleted && !widget.avatarSlot;
+    final showLabel = widget.label != null && !message.isDeleted;
     final showReply = message.replyTo != null && !message.isDeleted;
     final maxBubble = math.min(MediaQuery.of(context).size.width * 0.72, 430.0) - (widget.avatarSlot ? 36 : 0);
     // The photo fills the bubble edge to edge; the caption wraps to its width.
@@ -2228,7 +2237,7 @@ class _MessageBubbleState extends State<_MessageBubble> {
                               Align(
                                 alignment: AlignmentDirectional.centerStart,
                                 child: ReText(
-                                  '${widget.label} از تیم سایمو',
+                                  widget.label!,
                                   color: AppColors.secondary,
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w900,
