@@ -63,34 +63,72 @@ class NotesRepository {
     _cache.stale(_myDecksKey);
   }
 
-  Future<List<StoreNote>> store({String? subject, String? search, bool exams = false}) async {
-    final data = await _q('''
-query NoteStore(\$subject: String, \$search: String, \$kind: NoteKind) {
-  noteStore(subject: \$subject, search: \$search, kind: \$kind, limit: 60) { ${StoreNote.fields} }
-}''', {'subject': subject, 'search': search, 'kind': exams ? 'EXAM' : 'NOTE'});
-    return [
-      for (final n in (data['noteStore'] as List? ?? const []))
-        if (n is Map<String, dynamic>) StoreNote.fromJson(n),
-    ];
-  }
-
-  /// A server from before packages refuses their fields, arguments and kind.
+  /// A server from before a field, argument, type or kind refuses the query.
   static bool _oldServer(Object e) {
     final t = e.toString();
-    return t.contains('Cannot query field') || t.contains('Unknown argument') || t.contains('PACKAGE') || t.contains('DECK');
+    return t.contains('Cannot query field') || t.contains('Unknown argument') || t.contains('Unknown type') || t.contains('PACKAGE') || t.contains('DECK');
+  }
+
+  /// Asks with the newest of [queries] this server knows, newest first.
+  Future<Map<String, dynamic>> _newestOf(List<String> queries, [Map<String, dynamic> variables = const {}]) async {
+    for (var i = 0; ; i++) {
+      try {
+        return await _q(queries[i], variables);
+      } catch (e) {
+        if (i == queries.length - 1 || !_oldServer(e)) rethrow;
+      }
+    }
+  }
+
+  static List<StoreNote> _storeNotes(Object? json) => [
+        for (final n in (json as List? ?? const []))
+          if (n is Map<String, dynamic>) StoreNote.fromJson(n),
+      ];
+
+  Future<List<StoreNote>> store({String? subject, String? search, bool exams = false, List<NoteTag> tags = const []}) {
+    return _store(exams ? 'EXAM' : 'NOTE', StoreNote.fields, 60, subject, search, tags);
+  }
+
+  Future<List<StoreNote>> _store(String kind, String fields, int limit, String? subject, String? search, List<NoteTag> tags) async {
+    // The tags go along only when asked for, so older servers still answer.
+    final tagged = tags.isNotEmpty;
+    final data = await _q('''
+query NoteStore(\$subject: String, \$search: String${tagged ? ', \$tags: [NoteTagInput!]' : ''}) {
+  noteStore(subject: \$subject, search: \$search, kind: $kind, limit: $limit${tagged ? ', tags: \$tags' : ''}) { $fields }
+}''', {
+      'subject': subject,
+      'search': search,
+      if (tagged) 'tags': [for (final t in tags) t.toJson()],
+    });
+    return _storeNotes(data['noteStore']);
   }
 
   /// Card decks on sale; empty from servers without decks.
-  Future<List<StoreNote>> decks({String? subject, String? search}) async {
+  Future<List<StoreNote>> decks({String? subject, String? search, List<NoteTag> tags = const []}) async {
     try {
-      final data = await _q('''
-query NoteDecks(\$subject: String, \$search: String) {
-  noteStore(subject: \$subject, search: \$search, kind: DECK, limit: 60) { ${StoreNote.fieldsV2} }
-}''', {'subject': subject, 'search': search});
-      return [
-        for (final n in (data['noteStore'] as List? ?? const []))
-          if (n is Map<String, dynamic>) StoreNote.fromJson(n),
-      ];
+      return await _store('DECK', StoreNote.fieldsV2, 60, subject, search, tags);
+    } catch (e) {
+      if (_oldServer(e)) return const [];
+      rethrow;
+    }
+  }
+
+  /// Packages on sale; empty from servers without packages.
+  Future<List<StoreNote>> packages({String? subject, String? search, List<NoteTag> tags = const []}) async {
+    try {
+      return await _store('PACKAGE', StoreNote.fieldsV2, 30, subject, search, tags);
+    } catch (e) {
+      if (_oldServer(e)) return const [];
+      rethrow;
+    }
+  }
+
+  /// The tags of what is on sale in [subject] (every subject when null), for
+  /// the store's filter; empty from servers without tags.
+  Future<List<NoteTag>> storeTags({String? subject}) async {
+    try {
+      final data = await _q('query NoteStoreTags(\$subject: String) { noteStoreTags(subject: \$subject) { kind title } }', {'subject': subject});
+      return NoteTag.list(data['noteStoreTags']);
     } catch (e) {
       if (_oldServer(e)) return const [];
       rethrow;
@@ -102,57 +140,12 @@ query NoteDecks(\$subject: String, \$search: String) {
     try {
       final data = await _q('query MyDecks { myNotes(kind: DECK) { ${StoreNote.fieldsV2} } }');
       _cache.put(_myDecksKey, data);
-      return [
-        for (final n in (data['myNotes'] as List? ?? const []))
-          if (n is Map<String, dynamic>) StoreNote.fromJson(n),
-      ];
+      return _storeNotes(data['myNotes']);
     } catch (e) {
       if (_oldServer(e)) return const [];
       rethrow;
     }
   }
-
-  /// Packages on sale; empty from servers without packages.
-  Future<List<StoreNote>> packages({String? subject, String? search}) async {
-    try {
-      final data = await _q('''
-query NotePackages(\$subject: String, \$search: String) {
-  noteStore(subject: \$subject, search: \$search, kind: PACKAGE, limit: 30) { ${StoreNote.fieldsV2} }
-}''', {'subject': subject, 'search': search});
-      return [
-        for (final n in (data['noteStore'] as List? ?? const []))
-          if (n is Map<String, dynamic>) StoreNote.fromJson(n),
-      ];
-    } catch (e) {
-      if (_oldServer(e)) return const [];
-      rethrow;
-    }
-  }
-
-  /// The curriculum tree, for grouping exam sets by chapter; kept for a day.
-  Future<List<CurriculumNode>> tree() async {
-    var data = _cache.get('tree');
-    // An empty tree is asked for again each time: once the admin fills it,
-    // binders and the new-note place steps show up without waiting a day.
-    final empty = (data?['curriculumTree'] as List?)?.isEmpty ?? true;
-    if (data == null || empty || !_cache.isFresh('tree', const Duration(days: 1))) {
-      try {
-        data = await _q('query CurriculumTree { curriculumTree { id parentID title } }');
-        _cache.put('tree', data);
-      } catch (_) {
-        if (data == null) rethrow;
-      }
-    }
-    return [
-      for (final n in (data['curriculumTree'] as List? ?? const []))
-        if (n is Map<String, dynamic>) CurriculumNode.fromJson(n),
-    ];
-  }
-
-  static List<CurriculumNode> cachedTree() => [
-        for (final n in (_cache.get('tree')?['curriculumTree'] as List? ?? const []))
-          if (n is Map<String, dynamic>) CurriculumNode.fromJson(n),
-      ];
 
   Future<List<String>> subjects() async {
     final data = await _q('query NoteStoreSubjects { noteStoreSubjects }');
@@ -163,34 +156,15 @@ query NotePackages(\$subject: String, \$search: String) {
   /// included with a bought note).
   Future<List<StoreNote>> myNotes({bool exams = false}) async {
     final kind = exams ? 'EXAM' : 'NOTE';
-    Map<String, dynamic> data;
-    try {
-      data = await _q('query MyNotes { myNotes(kind: $kind) { ${StoreNote.fieldsV2} } }');
-    } catch (e) {
-      if (!_oldServer(e)) rethrow;
-      data = await _q('query MyNotes { myNotes(kind: $kind) { ${StoreNote.fields} } }');
-    }
+    final data = await _newestOf([
+      for (final fields in const [StoreNote.fieldsV3, StoreNote.fieldsV2, StoreNote.fields]) 'query MyNotes { myNotes(kind: $kind) { $fields } }',
+    ]);
     _cache.put(_myKey(exams), data);
-    return [
-      for (final n in (data['myNotes'] as List? ?? const []))
-        if (n is Map<String, dynamic>) StoreNote.fromJson(n),
-    ];
+    return _storeNotes(data['myNotes']);
   }
 
   Future<NoteDetail> detail(String id) async {
-    Map<String, dynamic> data;
-    try {
-      data = await _q(NoteDetail.queryV3, {'id': id});
-    } catch (e) {
-      if (!_oldServer(e)) rethrow;
-      try {
-        // A server from before binder notes (Dec 2026).
-        data = await _q(NoteDetail.queryV2, {'id': id});
-      } catch (e) {
-        if (!_oldServer(e)) rethrow;
-        data = await _q(NoteDetail.query, {'id': id});
-      }
-    }
+    final data = await _newestOf([NoteDetail.queryV4, NoteDetail.queryV3, NoteDetail.queryV2, NoteDetail.query], {'id': id});
     _cache.put('detail:$id', data);
     return NoteDetail.fromJson(data['noteDetail'] as Map<String, dynamic>);
   }

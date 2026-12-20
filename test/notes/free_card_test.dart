@@ -47,9 +47,6 @@ class _FakeRepo implements NotesRepository {
   Future<List<StoreNote>> myDecks() async => [];
 
   @override
-  Future<List<CurriculumNode>> tree() async => const [];
-
-  @override
   Future<ReviewBox> box() async => NotesStore.instance.box;
 
   @override

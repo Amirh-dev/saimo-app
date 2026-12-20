@@ -9,6 +9,7 @@ import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_kit.dart';
 import 'package:simo_learn/presentation/screens/notes/package_screens.dart';
 import 'package:simo_learn/presentation/screens/notes/pastel_cover.dart';
+import 'package:simo_learn/presentation/screens/notes/store_filter_sheet.dart';
 import 'package:simo_learn/presentation/widgets/re_dots_loader.dart';
 import 'package:simo_learn/utils/_utils.dart';
 import 'package:solar_icons/solar_icons.dart';
@@ -26,7 +27,8 @@ enum StoreKind {
 }
 
 /// The store: everything on sale in one place. Tabs pick a kind (packages,
-/// notes, exam sets, card decks); the subject chips narrow any of them. «همه»
+/// notes, exam sets, card decks); the subject chips and the tag filter (grade,
+/// major, chapter, type) narrow any of them. «همه»
 /// shows a few of each kind, with a way into its tab.
 class StoreScreen extends StatefulWidget {
   const StoreScreen({super.key, this.kind = StoreKind.all});
@@ -45,6 +47,10 @@ class _StoreScreenState extends State<StoreScreen> {
   Map<StoreKind, List<StoreNote>>? _lists;
   List<StoreNote> _newest = const [];
   List<String> _subjects = const [];
+
+  /// The tags in [_subject] that can be filtered by, and the ones picked.
+  List<NoteTag> _tags = const [];
+  Set<NoteTag> _picked = const {};
   bool _searching = false;
   bool _failed = false;
   int _request = 0;
@@ -56,6 +62,7 @@ class _StoreScreenState extends State<StoreScreen> {
   void initState() {
     super.initState();
     load();
+    _loadTags();
     final repo = NotesStore.instance.repository;
     unawaited(repo?.subjects().then((s) {
       if (mounted) setState(() => _subjects = s);
@@ -69,6 +76,26 @@ class _StoreScreenState extends State<StoreScreen> {
     super.dispose();
   }
 
+  /// The filter's choices for the chosen subject; a server without tags (or
+  /// any error) leaves the store without the filter.
+  Future<void> _loadTags() async {
+    final subject = _subject;
+    try {
+      final tags = await NotesStore.instance.repository?.storeTags(subject: subject) ?? const <NoteTag>[];
+      if (mounted && subject == _subject) setState(() => _tags = [for (final t in tags) if (t.kind != NoteTagKind.subject) t]);
+    } catch (_) {}
+  }
+
+  Future<void> _openFilter() async {
+    final picked = await showStoreFilterSheet(context, tags: _tags, picked: _picked, subject: _subject);
+    if (picked != null && mounted) _setTags(picked);
+  }
+
+  void _setTags(Set<NoteTag> tags) {
+    setState(() => _picked = tags);
+    load();
+  }
+
   Future<void> load() async {
     final repo = NotesStore.instance.repository;
     if (repo == null) return;
@@ -77,19 +104,20 @@ class _StoreScreenState extends State<StoreScreen> {
     final search = _search.text.trim().isEmpty ? null : _search.text.trim();
     final subject = _subject;
     final kind = _kind;
+    final tags = _picked.toList();
     bool want(StoreKind k) => kind == StoreKind.all || kind == k;
     const none = <StoreNote>[];
     try {
       final (notes, exams, packages, decks) = await (
-        want(StoreKind.notes) ? repo.store(subject: subject, search: search) : Future.value(none),
-        want(StoreKind.exams) ? repo.store(subject: subject, search: search, exams: true) : Future.value(none),
-        want(StoreKind.packages) ? _safe(() => repo.packages(subject: subject, search: search)) : Future.value(none),
-        want(StoreKind.decks) ? _safe(() => repo.decks(subject: subject, search: search)) : Future.value(none),
+        want(StoreKind.notes) ? repo.store(subject: subject, search: search, tags: tags) : Future.value(none),
+        want(StoreKind.exams) ? repo.store(subject: subject, search: search, tags: tags, exams: true) : Future.value(none),
+        want(StoreKind.packages) ? _safe(() => repo.packages(subject: subject, search: search, tags: tags)) : Future.value(none),
+        want(StoreKind.decks) ? _safe(() => repo.decks(subject: subject, search: search, tags: tags)) : Future.value(none),
       ).wait;
       if (!mounted || request != _request) return;
       setState(() {
         _lists = {StoreKind.notes: notes, StoreKind.exams: exams, StoreKind.packages: packages, StoreKind.decks: decks};
-        if (kind == StoreKind.all && subject == null && search == null) _newest = notes.where((n) => !n.owned).take(3).toList();
+        if (kind == StoreKind.all && subject == null && search == null && tags.isEmpty) _newest = notes.where((n) => !n.owned).take(3).toList();
       });
     } catch (_) {
       if (mounted && request == _request) setState(() => _failed = true);
@@ -121,8 +149,14 @@ class _StoreScreenState extends State<StoreScreen> {
   }
 
   void _setSubject(String? s) {
-    setState(() => _subject = s);
+    if (s == _subject) return;
+    setState(() {
+      _subject = s;
+      // A chapter belongs to its subject; the other tags stay.
+      _picked = {for (final t in _picked) if (t.kind != NoteTagKind.chapter) t};
+    });
     load();
+    _loadTags();
   }
 
   @override
@@ -208,13 +242,21 @@ class _StoreScreenState extends State<StoreScreen> {
             ]),
           ),
         ),
-        if (_subjects.isNotEmpty)
+        if (_subjects.isNotEmpty || _tags.isNotEmpty)
           SizedBox(
             height: 40,
             child: ListView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
               children: [
+                if (_tags.isNotEmpty || _picked.isNotEmpty) ...[
+                  _FilterChip(on: _picked.isNotEmpty, onTap: _openFilter),
+                  const SizedBox(width: 6),
+                  for (final t in _picked) ...[
+                    _PickedTag(label: t.title, onRemove: () => _setTags({..._picked}..remove(t))),
+                    const SizedBox(width: 6),
+                  ],
+                ],
                 for (final f in <String?>[null, ..._subjects]) ...[
                   _SubjectChip(label: f ?? 'همهٔ درس‌ها', on: _subject == f, onTap: () => _setSubject(f)),
                   const SizedBox(width: 6),
@@ -249,7 +291,11 @@ class _StoreScreenState extends State<StoreScreen> {
 
   Widget _empty(bool searching) => NMessage(
         title: 'چیزی پیدا نشد',
-        body: searching ? 'یه کلمه دیگه رو امتحان کن.' : 'این‌جا هنوز چیزی نیست؛ یه درس یا بخش دیگه رو ببین.',
+        body: searching
+            ? 'یه کلمه دیگه رو امتحان کن.'
+            : _picked.isNotEmpty
+                ? 'با این فیلترها چیزی نداریم؛ یکیشون رو بردار.'
+                : 'این‌جا هنوز چیزی نیست؛ یه درس یا بخش دیگه رو ببین.',
         icon: SolarIconsOutline.magnifier,
       );
 
@@ -258,7 +304,7 @@ class _StoreScreenState extends State<StoreScreen> {
     final kinds = [StoreKind.packages, StoreKind.notes, StoreKind.exams, StoreKind.decks].where((k) => lists[k]!.isNotEmpty).toList();
     if (kinds.isEmpty) return [_empty(searching)];
     return [
-      if (_newest.isNotEmpty && !_searching) ...[
+      if (_newest.isNotEmpty && !_searching && _picked.isEmpty) ...[
         _Banner(notes: _newest, onOpen: _open),
         const SizedBox(height: 8),
       ],
@@ -337,6 +383,55 @@ class _SubjectChip extends StatelessWidget {
             border: Border.all(color: on ? AppColors.black1 : const Color(0xFFDADDE3), width: 1.3),
           ),
           child: NText(label, size: 12, weight: on ? 900 : 700, color: on ? AppColors.black1 : AppColors.gray, maxLines: 1),
+        ),
+      );
+}
+
+/// Opens the tag filter; dark while some are on.
+class _FilterChip extends StatelessWidget {
+  const _FilterChip({required this.on, required this.onTap});
+  final bool on;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(color: on ? AppColors.black1 : Colors.white, borderRadius: BorderRadius.circular(100), boxShadow: notesSoftShadow),
+            child: Row(children: [
+              Icon(Icons.tune_rounded, size: 16, color: on ? Colors.white : AppColors.black1),
+              const SizedBox(width: 5),
+              NText('فیلتر', size: 12, weight: 900, color: on ? Colors.white : AppColors.black1, maxLines: 1),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// A tag that is on; a tap takes it off.
+class _PickedTag extends StatelessWidget {
+  const _PickedTag({required this.label, required this.onRemove});
+  final String label;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: 'برداشتن فیلتر',
+        child: GestureDetector(
+          onTap: onRemove,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 11),
+            decoration: BoxDecoration(color: Kit.blue, borderRadius: BorderRadius.circular(100)),
+            child: Row(children: [
+              NText(label, size: 12, weight: 900, color: Kit.blueInk, maxLines: 1),
+              const SizedBox(width: 4),
+              const Icon(Icons.close_rounded, size: 14, color: Kit.blueInk),
+            ]),
+          ),
         ),
       );
 }

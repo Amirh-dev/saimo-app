@@ -53,7 +53,7 @@ class _FakeRepo implements NotesRepository {
             ];
 
   @override
-  Future<List<StoreNote>> store({String? subject, String? search, bool exams = false}) async => [
+  Future<List<StoreNote>> store({String? subject, String? search, bool exams = false, List<NoteTag> tags = const []}) async => [
         _note('s1', 'زیست فصل ۵: از ماده به انرژی', 'زیست', owned: false),
         _note('s2', 'زیست فصل ۶: از انرژی به ماده', 'زیست', owned: false),
         _note('s3', 'مثلثات از صفر', 'ریاضی', price: 0, owned: false),

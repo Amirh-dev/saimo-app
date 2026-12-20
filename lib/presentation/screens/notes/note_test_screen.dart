@@ -215,7 +215,7 @@ class _NoteTestScreenState extends State<NoteTestScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (q.sourceLabel != null) ...[
-                      Align(alignment: AlignmentDirectional.centerStart, child: _MetaPills(question: q, difficulty: false)),
+                      Align(alignment: AlignmentDirectional.centerStart, child: NoteMetaPills(question: q, difficulty: false)),
                       const SizedBox(height: 8),
                     ],
                     Row(
@@ -238,7 +238,7 @@ class _NoteTestScreenState extends State<NoteTestScreen> {
                 _TypedField(controller: _typed, onSubmit: () => _go(_index + 1))
               else
                 for (var i = 0; i < q.options.length; i++) ...[
-                  _OptionButton(index: i, option: q.options[i], selected: picked == i, onTap: () => _pick(i)),
+                  NoteOptionTile(index: i, option: q.options[i], selected: picked == i, onTap: () => _pick(i)),
                   const SizedBox(height: 10),
                 ],
             ],
@@ -296,19 +296,20 @@ class _Clock extends StatelessWidget {
   }
 }
 
-class _OptionButton extends StatelessWidget {
-  const _OptionButton({required this.index, required this.option, required this.selected, required this.onTap});
+/// One choice of a question; only to look at without [onTap].
+class NoteOptionTile extends StatelessWidget {
+  const NoteOptionTile({super.key, required this.index, required this.option, this.selected = false, this.onTap});
 
   final int index;
   final NoteOption option;
   final bool selected;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final fg = selected ? Colors.white : AppColors.black1;
     return Semantics(
-      button: true,
+      button: onTap != null,
       selected: selected,
       child: GestureDetector(
         onTap: onTap,
@@ -665,7 +666,7 @@ class _AnswerCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (item.question.sourceLabel != null || item.question.difficulty != null) ...[
-            _MetaPills(question: item.question),
+            NoteMetaPills(question: item.question),
             const SizedBox(height: 8),
           ],
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -707,8 +708,8 @@ class _AnswerCard extends StatelessWidget {
 
 /// Small grey labels above a question: where it comes from and, after the
 /// test, how hard it is (not shown while answering, so it doesn't bias).
-class _MetaPills extends StatelessWidget {
-  const _MetaPills({required this.question, this.difficulty = true});
+class NoteMetaPills extends StatelessWidget {
+  const NoteMetaPills({super.key, required this.question, this.difficulty = true});
 
   final NoteQuestion question;
   final bool difficulty;

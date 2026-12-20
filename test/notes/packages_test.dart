@@ -96,6 +96,39 @@ NoteDetail _package({bool owned = false}) => NoteDetail.fromJson({
         'package': {'notes': 1, 'exams': 4, 'sections': 8, 'questions': 95, 'cards': 7, 'separateToman': 415000},
       },
       'sections': [],
+      'samples': [
+        {'noteID': 'n1', 'kind': 'NOTE', 'title': 'جزوهٔ حرکت بر خط راست', 'sectionKey': 's1', 'sectionTitle': 'شناخت حرکت', 'questions': [], 'cards': [], 'total': 8},
+        {
+          'noteID': 'e1',
+          'kind': 'EXAM',
+          'title': 'آزمون جامع فصل ۱',
+          'questions': [
+            {
+              'key': 'q1',
+              'type': 'choice',
+              'text': 'متحرکی در ۵ ثانیه ۳۰ متر در جهت مثبت محور جابه‌جا می‌شود. سرعت متوسط آن چقدر است؟',
+              'options': [
+                for (final o in ['۳', '۶', '۱۵', '۱۵۰']) {'text': '$o متر بر ثانیه'},
+              ],
+              'source': {'label': 'کنکور ۱۴۰۲'},
+              'difficulty': 'EASY',
+            },
+            {'key': 'q2', 'type': 'typed', 'text': 'جابه‌جایی یک دور کامل دور میدان چند متر است؟', 'options': []},
+          ],
+          'cards': [],
+          'total': 40,
+        },
+        {
+          'noteID': 'd1',
+          'kind': 'DECK',
+          'title': 'کارت‌های فرمول',
+          'questions': [],
+          'cards': [
+            for (var i = 0; i < 3; i++) {'key': 'c$i', 'kind': 'basic', 'front': _fronts[i], 'back': ''},
+          ],
+          'total': 60,
+        },
+      ],
       'items': [
         _json(_note('n1', 'جزوهٔ حرکت بر خط راست', cards: 7, price: 190000, owned: owned)),
         _json(_note('e1', 'آزمون جامع فصل ۱', exam: true, questions: 40, owned: owned, only: true)),
@@ -170,18 +203,33 @@ void main() {
 
   testWidgets('the package page lists its parts and the price beside the parts', (tester) async {
     final d = _package();
+    final opened = <NoteSample>[];
     await show(
       tester,
       NotesPage(
         bottom: Padding(padding: const EdgeInsets.fromLTRB(20, 12, 20, 12), child: PackageBuyBar(note: d.note, buying: false, onBuy: () {})),
-        child: ListView(padding: const EdgeInsets.fromLTRB(20, 16, 20, 30), children: [PackageBody(detail: d, onOpen: (_) {})]),
+        child: ListView(padding: const EdgeInsets.fromLTRB(20, 16, 20, 30), children: [PackageBody(detail: d, onOpen: (_) {}, onSample: opened.add)]),
       ),
     );
     expect(find.text('توی این بسته'), findsOneWidget);
     expect(find.text('۴ آزمون'), findsWidgets);
     expect(find.textContaining('جدا جدا'), findsOneWidget);
     expect(find.text('۱ آزمون دیگه رو ببین'), findsOneWidget);
+    // Something to look at before buying.
+    expect(find.text('قبل از خرید ببین'), findsOneWidget);
     await shoot(tester, 'page');
+    await tester.tap(find.text('شناخت حرکت'));
+    expect(opened.single.sectionKey, 's1');
+    await tester.tap(find.text('۲ سوال نمونه'));
+    await tester.pumpAndSettle();
+    expect(find.text('سوال‌های نمونه'), findsOneWidget);
+    expect(find.text('۶ متر بر ثانیه'), findsOneWidget);
+    await shoot(tester, 'samples');
+    await tester.tap(find.bySemanticsLabel('برگشت'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('۱ آزمون دیگه رو ببین'));
+    await tester.pumpAndSettle();
+    await shoot(tester, 'page-2');
     await tester.tap(find.text('۱ آزمون دیگه رو ببین'));
     await tester.pumpAndSettle();
     expect(find.text('مبحثی: سرعت لحظه‌ای'), findsOneWidget);

@@ -51,23 +51,41 @@ NoteDetail _deck({bool owned = false}) => NoteDetail.fromJson({
 
 class _FakeRepo implements NotesRepository {
   final kinds = <String>[];
+  List<NoteTag> asked = const [];
+  bool tagsKnown = true;
 
   @override
-  Future<List<StoreNote>> store({String? subject, String? search, bool exams = false}) async {
+  Future<List<NoteTag>> storeTags({String? subject}) async => !tagsKnown
+      ? const []
+      : [
+          const NoteTag(NoteTagKind.grade, 'یازدهم'),
+          const NoteTag(NoteTagKind.grade, 'دوازدهم'),
+          const NoteTag(NoteTagKind.major, 'ریاضی'),
+          const NoteTag(NoteTagKind.major, 'تجربی'),
+          const NoteTag(NoteTagKind.subject, 'فیزیک'),
+          const NoteTag(NoteTagKind.chapter, 'فصل ۱ - حرکت بر خط راست'),
+          const NoteTag(NoteTagKind.chapter, 'فصل ۲ - دینامیک'),
+          const NoteTag(NoteTagKind.type, 'جامع'),
+          const NoteTag(NoteTagKind.type, 'تمرین تیپ'),
+        ];
+
+  @override
+  Future<List<StoreNote>> store({String? subject, String? search, bool exams = false, List<NoteTag> tags = const []}) async {
     kinds.add(exams ? 'EXAM' : 'NOTE');
+    asked = tags;
     return exams
         ? [for (var i = 1; i <= 5; i++) _n(_item('e$i', 'EXAM', 'آزمون مبحثی $i', questions: 20, price: 15000))]
         : [_n(_item('n1', 'NOTE', 'حرکت بر خط راست', cards: 40, price: 190000)), _n(_item('n2', 'NOTE', 'دینامیک', cards: 30, price: 0))];
   }
 
   @override
-  Future<List<StoreNote>> packages({String? subject, String? search}) async {
+  Future<List<StoreNote>> packages({String? subject, String? search, List<NoteTag> tags = const []}) async {
     kinds.add('PACKAGE');
     return [_n(_item('p1', 'PACKAGE', 'بستهٔ فصل ۱ فیزیک دوازدهم', price: 290000))];
   }
 
   @override
-  Future<List<StoreNote>> decks({String? subject, String? search}) async {
+  Future<List<StoreNote>> decks({String? subject, String? search, List<NoteTag> tags = const []}) async {
     kinds.add('DECK');
     return [
       _n(_item('d1', 'DECK', '۱۲۰ کارت فرمول حرکت', cards: 120)),
@@ -87,9 +105,6 @@ class _FakeRepo implements NotesRepository {
 
   @override
   Future<List<StoreNote>> myDecks() async => [_n(_item('d1', 'DECK', '۱۲۰ کارت فرمول حرکت', cards: 120, owned: true, inBox: 30))];
-
-  @override
-  Future<List<CurriculumNode>> tree() async => const [];
 
   @override
   Future<ReviewBox> box() async => NotesStore.instance.box;
@@ -193,5 +208,55 @@ void main() {
     expect(find.text('همه‌چی آماده‌ست'), findsNothing);
     expect(find.text('فلش‌کارت‌های آماده'), findsOneWidget);
     await shoot(tester, 'backpack');
+  });
+
+  testWidgets('the store filters by tags; chapters wait for a subject', (tester) async {
+    final repo = await show(tester, const StoreScreen());
+    await shoot(tester, 'filter-0');
+    await tester.tap(find.text('فیلتر'));
+    await tester.pumpAndSettle();
+    expect(find.text('درس'), findsNothing);
+    expect(find.text('فصل ۲ - دینامیک'), findsNothing);
+    expect(find.textContaining('اول از بالای فروشگاه'), findsOneWidget);
+    await shoot(tester, 'filter-1');
+    await tester.tap(find.text('دوازدهم'));
+    await tester.tap(find.text('ببینم چی هست'));
+    await tester.pumpAndSettle();
+    expect(repo.asked, [const NoteTag(NoteTagKind.grade, 'دوازدهم')]);
+
+    // With a subject its chapters can be picked; leaving the subject drops them.
+    await tester.tap(find.text('فیزیک').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('فیلتر'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('فصل ۲ - دینامیک'));
+    await tester.pumpAndSettle();
+    await shoot(tester, 'filter-2');
+    await tester.tap(find.text('ببینم چی هست'));
+    await tester.pumpAndSettle();
+    expect(repo.asked.length, 2);
+    await shoot(tester, 'filter-3');
+    await tester.drag(find.text('فیلتر'), const Offset(700, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('همهٔ درس‌ها'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    if (repo.asked.length == 2) {
+      await tester.drag(find.text('همهٔ درس‌ها'), const Offset(200, 0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('همهٔ درس‌ها'));
+      await tester.pumpAndSettle();
+    }
+    expect(repo.asked, [const NoteTag(NoteTagKind.grade, 'دوازدهم')]);
+    await tester.drag(find.text('همهٔ درس‌ها'), const Offset(-700, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('دوازدهم'));
+    await tester.pumpAndSettle();
+    expect(repo.asked, isEmpty);
+  });
+
+  testWidgets('a server without tags: no filter', (tester) async {
+    await show(tester, const StoreScreen(), repo: _FakeRepo()..tagsKnown = false);
+    expect(find.text('فیلتر'), findsNothing);
+    expect(find.text('همهٔ درس‌ها'), findsOneWidget);
   });
 }

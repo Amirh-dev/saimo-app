@@ -472,49 +472,41 @@ class ExamGroup {
   final List<StoreNote> exams;
 }
 
-/// Groups exam sets by their tree node (a chapter), in the order of the
-/// tree; exam sets without one go together by subject, last.
-List<ExamGroup> groupExams(List<StoreNote> exams, List<CurriculumNode> tree) {
-  final byId = {for (final n in tree) n.id: n};
-  final order = {for (var i = 0; i < tree.length; i++) tree[i].id: i};
+/// Groups exam sets by their chapter tag, by grade, subject and chapter
+/// number; exam sets without one go together by subject, last.
+List<ExamGroup> groupExams(List<StoreNote> exams) {
   final groups = <String, ExamGroup>{};
   for (final e in exams) {
-    final node = e.nodeId == null ? null : byId[e.nodeId];
-    if (node != null) {
-      final path = <String>[];
-      var parent = node.parentId == null ? null : byId[node.parentId];
-      while (parent != null && path.length < 2) {
-        path.insert(0, parent.title);
-        parent = parent.parentId == null ? null : byId[parent.parentId];
-      }
-      groups.putIfAbsent(node.id, () => ExamGroup(node.title, path.join('، '), [])).exams.add(e);
+    final subject = [e.subject, gradeLabel(e.grade)].where((s) => s.isNotEmpty).join(' ');
+    if (e.chapter.isNotEmpty) {
+      groups.putIfAbsent('0|${e.grade}|${e.subject}|${e.chapter}', () => ExamGroup(e.chapter, subject, [])).exams.add(e);
     } else {
-      final key = 'subject:${e.subject}';
-      groups.putIfAbsent(key, () => ExamGroup(e.subject.isEmpty ? 'آزمون‌های دیگه' : e.subject, e.grade > 0 ? gradeLabel(e.grade) : '', [])).exams.add(e);
+      groups.putIfAbsent('1|${e.subject}', () => ExamGroup(e.subject.isEmpty ? 'آزمون‌های دیگه' : e.subject, gradeLabel(e.grade), [])).exams.add(e);
     }
   }
-  final keys = groups.keys.toList()
-    ..sort((a, b) {
-      final ia = order[a] ?? 1 << 20, ib = order[b] ?? 1 << 20;
-      return ia != ib ? ia.compareTo(ib) : a.compareTo(b);
-    });
+  final keys = groups.keys.toList()..sort((a, b) => _numbered(a).compareTo(_numbered(b)));
   return [for (final k in keys) groups[k]!];
 }
 
+/// [s] with its numbers padded, so «فصل ۲» sorts before «فصل ۱۰».
+String _numbered(String s) => s.replaceAllMapped(RegExp('[0-9۰-۹]+'), (m) {
+      final digits = m[0]!.split('').map((c) => '۰۱۲۳۴۵۶۷۸۹'.contains(c) ? '${'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)}' : c).join();
+      return digits.padLeft(4, '0');
+    });
+
 /// «آزمون‌ها»: the student's exam sets, one card per chapter.
 class ExamsTab extends StatelessWidget {
-  const ExamsTab({super.key, required this.exams, required this.tree, required this.onOpen, this.help});
+  const ExamsTab({super.key, required this.exams, required this.onOpen, this.help});
 
   /// The «؟» beside the heading.
   final Widget? help;
 
   final List<StoreNote> exams;
-  final List<CurriculumNode> tree;
   final ValueChanged<StoreNote> onOpen;
 
   @override
   Widget build(BuildContext context) {
-    final groups = groupExams(exams, tree);
+    final groups = groupExams(exams);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
@@ -553,7 +545,7 @@ class _ExamGroupCardState extends State<_ExamGroupCard> {
     final g = widget.group;
     final (fill, ink) = widget.colour;
     final done = g.exams.where((e) => e.progress?.bestExamPercent != null).length;
-    // Not taken yet first is less useful than the tree's order; keep it.
+    // Not taken yet first is less useful than the author's order; keep it.
     final shown = _all ? g.exams : g.exams.take(3).toList();
     final rest = g.exams.length - shown.length;
     return Container(

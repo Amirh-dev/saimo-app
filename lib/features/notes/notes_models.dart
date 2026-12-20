@@ -75,11 +75,14 @@ class StoreNote {
     this.isPackage = false,
     this.isDeck = false,
     this.package,
-    this.nodeId,
+    this.tags = const [],
   });
 
-  /// Its place in the curriculum tree (newer servers only).
-  final String? nodeId;
+  /// What the author tagged it with (newer servers only).
+  final List<NoteTag> tags;
+
+  /// Its chapter, e.g. «فصل ۱ - حرکت بر خط راست»; empty without one.
+  String get chapter => tags.where((t) => t.kind == NoteTagKind.chapter).firstOrNull?.title ?? '';
 
   /// Cards not yet in the box; 0 when unknown.
   int get cardsLeft {
@@ -129,7 +132,10 @@ class StoreNote {
       'progress { pretestDone sectionsRead sectionCount percent lastSectionKey bestExamPercent boxCount }';
 
   /// [fields] plus package totals; only servers with packages know them.
-  static const fieldsV2 = '$fields nodeID package { notes exams decks sections questions cards separateToman } progress { cardsInBox }';
+  static const fieldsV2 = '$fields package { notes exams decks sections questions cards separateToman } progress { cardsInBox }';
+
+  /// [fieldsV2] plus the tags; servers before 20 Dec 2026 refuse it.
+  static const fieldsV3 = '$fieldsV2 tags { kind title }';
 
   factory StoreNote.fromJson(Map<String, dynamic> j) {
     final author = j['author'];
@@ -153,7 +159,7 @@ class StoreNote {
       isExam: j['kind'] == 'EXAM',
       isPackage: j['kind'] == 'PACKAGE',
       isDeck: j['kind'] == 'DECK',
-      nodeId: _text(j['nodeID']),
+      tags: NoteTag.list(j['tags']),
       package: j['package'] is Map<String, dynamic> ? PackageTotals.fromJson(j['package'] as Map<String, dynamic>) : null,
       comesWithNote: j['comesWithNote'] as bool? ?? false,
       updatedAt: j['updatedAt'] as String? ?? '',
@@ -161,18 +167,43 @@ class StoreNote {
   }
 }
 
-/// What a package holds, counted over its parts.
-/// A place in the curriculum tree (major, grade, subject, chapter).
-class CurriculumNode {
-  const CurriculumNode({required this.id, required this.title, this.parentId});
-  final String id;
-  final String title;
-  final String? parentId;
+/// What a tag says about an item. The order is the store filter's.
+enum NoteTagKind {
+  grade('GRADE', 'پایه'),
+  major('MAJOR', 'رشته'),
+  subject('SUBJECT', 'درس'),
+  chapter('CHAPTER', 'فصل'),
+  type('TYPE', 'نوع');
 
-  factory CurriculumNode.fromJson(Map<String, dynamic> j) =>
-      CurriculumNode(id: j['id'] as String, title: j['title'] as String? ?? '', parentId: _text(j['parentID']));
+  const NoteTagKind(this.api, this.label);
+  final String api;
+  final String label;
 }
 
+/// A tag the author put on a note, exam set, deck or package.
+class NoteTag {
+  const NoteTag(this.kind, this.title);
+  final NoteTagKind kind;
+  final String title;
+
+  Map<String, dynamic> toJson() => {'kind': kind.api, 'title': title};
+
+  /// Kinds this build doesn't know are left out.
+  static List<NoteTag> list(Object? json) => [
+        for (final t in (json as List? ?? const []))
+          if (t is Map<String, dynamic>)
+            for (final k in NoteTagKind.values)
+              if (k.api == t['kind']) NoteTag(k, t['title'] as String? ?? ''),
+      ];
+
+  @override
+  bool operator ==(Object other) => other is NoteTag && other.kind == kind && other.title == title;
+
+  @override
+  int get hashCode => Object.hash(kind, title);
+}
+
+/// What a package holds, counted over its parts.
 class PackageTotals {
   const PackageTotals({this.notes = 0, this.exams = 0, this.decks = 0, this.sections = 0, this.questions = 0, this.cards = 0, this.separateToman = 0});
   final int notes;
@@ -294,9 +325,13 @@ class NoteDetail {
     this.packages = const [],
     this.items = const [],
     this.cardPreview = const [],
+    this.samples = const [],
   });
 
   final StoreNote note;
+
+  /// For a package or exam set not owned yet: what to look at first.
+  final List<NoteSample> samples;
 
   /// For a card deck: its first cards (backs only once owned).
   final List<NoteCardPick> cardPreview;
@@ -353,6 +388,14 @@ query NoteDetail(\$id: ID!) {
   /// [queryV2] with each section's chapter (binder notes); older servers refuse it.
   static String queryV3 = queryV2.replaceFirst('sections { key title free read locked }', 'sections { key title free read locked chapter }');
 
+  /// [queryV3] with tags and samples; servers before 20 Dec 2026 refuse it.
+  static String queryV4 = queryV3.replaceAll(StoreNote.fieldsV2, StoreNote.fieldsV3).replaceFirst('cardPreview {', '''samples {
+      noteID kind title sectionKey sectionTitle total
+      questions { ${NoteQuestion.fields} }
+      cards { key sectionKey sectionTitle kind front back }
+    }
+    cardPreview {''');
+
   /// A binder note: its sections grouped by chapter, in order. Null when no
   /// section has a chapter (a note of one topic).
   List<({String chapter, List<int> sections})>? get chapters {
@@ -389,8 +432,52 @@ query NoteDetail(\$id: ID!) {
         for (final c in (j['cardPreview'] as List? ?? const []))
           if (c is Map<String, dynamic>) NoteCardPick.fromJson(c),
       ],
+      samples: [
+        for (final s in (j['samples'] as List? ?? const []))
+          if (s is Map<String, dynamic>) NoteSample.fromJson(s),
+      ],
     );
   }
+}
+
+/// Something to look at before buying: a lesson note's free section, an exam
+/// set's first questions (no answers) or a deck's first cards (no backs).
+class NoteSample {
+  const NoteSample({
+    required this.noteId,
+    required this.title,
+    this.sectionKey,
+    this.sectionTitle = '',
+    this.questions = const [],
+    this.cards = const [],
+    this.total = 0,
+  });
+
+  final String noteId;
+  final String title;
+  final String? sectionKey;
+  final String sectionTitle;
+  final List<NoteQuestion> questions;
+  final List<NoteCardPick> cards;
+
+  /// How many sections, questions or cards the part has in all.
+  final int total;
+
+  factory NoteSample.fromJson(Map<String, dynamic> j) => NoteSample(
+        noteId: j['noteID'] as String,
+        title: j['title'] as String? ?? '',
+        sectionKey: _text(j['sectionKey']),
+        sectionTitle: j['sectionTitle'] as String? ?? '',
+        questions: [
+          for (final q in (j['questions'] as List? ?? const []))
+            if (q is Map<String, dynamic>) NoteQuestion.fromJson(q),
+        ],
+        cards: [
+          for (final c in (j['cards'] as List? ?? const []))
+            if (c is Map<String, dynamic>) NoteCardPick.fromJson(c),
+        ],
+        total: _int(j['total']),
+      );
 }
 
 class NoteOption {

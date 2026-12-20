@@ -206,7 +206,6 @@ class _ShelfViewState extends State<_ShelfView> {
   List<StoreNote> _decks = NotesRepository.cachedMyDecks() ?? const [];
   List<OwnNote> _own = const [];
   bool _failed = false;
-  List<CurriculumNode> _tree = NotesRepository.cachedTree();
 
   /// The binders as last built, for an open binder page to follow.
   final _binders = ValueNotifier<List<Binder>>(const []);
@@ -220,20 +219,8 @@ class _ShelfViewState extends State<_ShelfView> {
     NotesStore.instance.addListener(_storeChanged);
     load();
     unawaited(ReadingSpots.instance.load());
-    _loadTree();
     _loadCoach();
     unawaited(NotesStore.instance.refresh());
-  }
-
-  Future<void> _loadTree() async {
-    try {
-      final tree = await _repo()?.tree();
-      if (tree != null && mounted) {
-        setState(() => _tree = tree);
-      }
-    } catch (_) {
-      // Without the tree, exams group by subject.
-    }
   }
 
   /// The binder map card on the shelf, until closed once.
@@ -313,10 +300,7 @@ class _ShelfViewState extends State<_ShelfView> {
         BackpackTab.cards => StoreKind.decks,
       };
 
-  void _setTab(BackpackTab t) {
-    setState(() => _tab = t);
-    if (t == BackpackTab.exams && _tree.isEmpty) _loadTree();
-  }
+  void _setTab(BackpackTab t) => setState(() => _tab = t);
 
   Future<void> _pickCards(StoreNote note) async {
     if (_offlineStop()) return;
@@ -685,7 +669,7 @@ class _ShelfViewState extends State<_ShelfView> {
             else if (all == null)
               const Padding(padding: EdgeInsets.all(40), child: Center(child: ReDotsLoader(color: AppColors.black1)))
             else
-              ExamsTab(exams: exams, tree: _tree, onOpen: _openItem, help: help)
+              ExamsTab(exams: exams, onOpen: _openItem, help: help)
           else if (_tab == BackpackTab.cards)
             CardsTab(
               onBox: () => _openBox(context),

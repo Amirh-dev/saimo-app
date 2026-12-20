@@ -18,6 +18,7 @@ import 'package:simo_learn/presentation/screens/notes/note_test_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_tab.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/package_screens.dart';
+import 'package:simo_learn/presentation/screens/notes/sample_screens.dart';
 import 'package:simo_learn/presentation/widgets/re_button.dart';
 import 'package:simo_learn/presentation/widgets/re_dots_loader.dart';
 import 'package:simo_learn/presentation/widgets/re_toast.dart';
@@ -234,6 +235,26 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
     await _load();
   }
 
+  bool _openingSample = false;
+
+  /// A free section of one of this package's notes: the reader needs that
+  /// note's own page first.
+  Future<void> _openSample(NoteSample s) async {
+    final repo = NotesStore.instance.repository;
+    if (repo == null || _openingSample || _offlineStop('درسنامه‌ها آنلاین باز میشن؛ وقتی وصل شدی بزن.')) return;
+    _openingSample = true;
+    try {
+      final d = await repo.detail(s.noteId);
+      if (!mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NoteReaderScreen(detail: d, sectionKey: s.sectionKey)));
+    } catch (error) {
+      if (mounted) showReToast(context, errorText(error, 'این بخش باز نشد. دوباره امتحان کن.'), ReToastType.error);
+    } finally {
+      _openingSample = false;
+    }
+    if (mounted) await _load();
+  }
+
   // ---------------- build ----------------
 
   @override
@@ -313,7 +334,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
     }
     if (note.isPackage) {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        PackageBody(detail: d, onOpen: _openOther),
+        PackageBody(detail: d, onOpen: _openOther, onSample: _openSample),
         if (note.owned && d.items.any((n) => !n.isExam && n.cardCount > 0)) ...[
           const SizedBox(height: 12),
           NCard(
@@ -349,6 +370,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
             const SizedBox(height: 12),
             InPackageRow(package: p, onTap: () => _openOther(p)),
           ],
+        if (!note.owned) SamplesBlock(samples: d.samples, onSection: _openSample, inPackage: false),
         if (note.owned && (d.lastPretest != null || d.lastExam != null)) ...[
           const SizedBox(height: 16),
           Row(children: [

@@ -17,12 +17,7 @@ import '../tasks/support/app_fonts.dart';
 /// The backpack's exams tab (grouped by chapter) and flashcards tab (decks,
 /// cards still to pick).
 
-const _tree = [
-  CurriculumNode(id: 'phy', title: 'فیزیک ۱۲'),
-  CurriculumNode(id: 'ch1', title: 'حرکت بر خط راست', parentId: 'phy'),
-  CurriculumNode(id: 'bio', title: 'زیست ۱۲'),
-  CurriculumNode(id: 'ch5', title: 'تنفس یاخته‌ای', parentId: 'bio'),
-];
+const _chapters = {'ch1': 'فصل ۱ - حرکت بر خط راست', 'ch5': 'فصل ۵ - از ماده به انرژی', 'ch10': 'فصل ۱۰'};
 
 StoreNote _exam(String id, String title, String node, {int? best, int questions = 20}) => StoreNote.fromJson({
       'id': id,
@@ -32,7 +27,10 @@ StoreNote _exam(String id, String title, String node, {int? best, int questions 
       'grade': 12,
       'questionCount': questions,
       'owned': true,
-      'nodeID': node,
+      'tags': [
+        {'kind': 'CHAPTER', 'title': _chapters[node]},
+        {'kind': 'NEW_KIND', 'title': 'x'},
+      ],
       'progress': {'bestExamPercent': best},
     });
 
@@ -59,9 +57,6 @@ final _note = StoreNote.fromJson({
 class _FakeRepo implements NotesRepository {
   @override
   Future<List<StoreNote>> myNotes({bool exams = false}) async => exams ? _exams : [_note];
-
-  @override
-  Future<List<CurriculumNode>> tree() async => _tree;
 
   @override
   Future<ReviewBox> box() async => NotesStore.instance.box;
@@ -146,11 +141,11 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  test('exam sets group by chapter in tree order, the unfiled last', () {
-    final groups = groupExams(_exams, _tree);
-    expect([for (final g in groups) g.title], ['حرکت بر خط راست', 'تنفس یاخته‌ای', 'شیمی']);
-    expect(groups.first.place, 'فیزیک ۱۲');
-    expect(groups.first.exams.length, 5);
+  test('exam sets group by chapter tag, in number order, the untagged last', () {
+    final groups = groupExams([_exam('e9', 'آزمون فصل ۱۰', 'ch10'), ..._exams]);
+    expect([for (final g in groups) g.title], ['فصل ۵ - از ماده به انرژی', 'فصل ۱۰', 'فصل ۱ - حرکت بر خط راست', 'شیمی']);
+    expect(groups[2].place, 'فیزیک دوازدهم');
+    expect(groups[2].exams.length, 5);
   });
 
   test('cards left come from the shelf copy', () {
@@ -270,15 +265,19 @@ void main() {
     await tester.tap(find.text('آزمون‌ها'));
     await tester.pumpAndSettle();
     expect(find.text('آزمون‌های من'), findsOneWidget);
-    expect(find.text('حرکت بر خط راست'), findsOneWidget);
-    expect(find.text('فیزیک ۱۲'), findsOneWidget);
+    expect(find.text('فصل ۱ - حرکت بر خط راست'), findsOneWidget);
+    expect(find.text('فیزیک دوازدهم'), findsOneWidget);
     expect(find.text('۸۰٪'), findsOneWidget);
     expect(find.text('۲ آزمون دیگه'), findsOneWidget);
     await shoot(tester, 'exams');
+    await tester.drag(find.byType(ListView).first, const Offset(0, -400));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('۲ آزمون دیگه'));
     await tester.pumpAndSettle();
     expect(find.text('مبحثی: شتاب'), findsOneWidget);
     // Exams are no longer on the shelf.
+    await tester.drag(find.byType(ListView).first, const Offset(0, 900));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('جزوه‌ها'));
     await tester.pumpAndSettle();
     expect(find.text('آزمون جامع فصل ۱'), findsNothing);

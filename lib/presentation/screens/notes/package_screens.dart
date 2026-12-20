@@ -4,6 +4,7 @@ import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_kit.dart';
 import 'package:simo_learn/presentation/screens/notes/pastel_cover.dart';
+import 'package:simo_learn/presentation/screens/notes/sample_screens.dart';
 import 'package:simo_learn/presentation/widgets/re_dots_loader.dart';
 import 'package:simo_learn/presentation/widgets/re_toast.dart';
 import 'package:simo_learn/utils/_utils.dart';
@@ -70,9 +71,12 @@ class BoxToggle extends StatelessWidget {
 
 /// The hero and the parts of a package, for [NoteDetailScreen].
 class PackageBody extends StatelessWidget {
-  const PackageBody({super.key, required this.detail, required this.onOpen});
+  const PackageBody({super.key, required this.detail, required this.onOpen, required this.onSample});
 
   final NoteDetail detail;
+
+  /// Opens a free section of one of the notes.
+  final void Function(NoteSample) onSample;
   final void Function(StoreNote) onOpen;
 
   @override
@@ -106,6 +110,7 @@ class PackageBody extends StatelessWidget {
         const SizedBox(height: 14),
         NText(detail.description!, size: 13.5, weight: 500, height: 1.9),
       ],
+      if (!note.owned) SamplesBlock(samples: detail.samples, onSection: onSample),
       const Padding(padding: EdgeInsets.fromLTRB(4, 22, 4, 10), child: NText('توی این بسته', size: 18, weight: 1000)),
       for (final n in notes)
         _Part(
