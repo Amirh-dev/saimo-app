@@ -263,6 +263,21 @@ mutation SendChatMessage(\$input: SendMessageInput!) {
     throw const GraphQLRawException('ارسال پیام ناموفق بود');
   }
 
+  /// Changes the text of the user's own message, or an attachment's caption
+  /// (which may become empty), within [ChatMessage.editWindow].
+  Future<ChatMessage> edit(String messageID, String content) async {
+    final data = await _graphql.rawRequest(
+      query: '''
+mutation EditChatMessage(\$messageID: UUID!, \$content: String!) {
+  editMessage(messageID: \$messageID, content: \$content) { $_messageFields }
+}''',
+      variables: {'messageID': messageID, 'content': content},
+    );
+    final edited = data['editMessage'];
+    if (edited is Map) return ChatMessage.fromJson(edited.cast<String, dynamic>());
+    throw const GraphQLRawException('ویرایش پیام ناموفق بود');
+  }
+
   Future<ChatMessage?> pinnedMessage(String chatID) async {
     final data = await _graphql.rawRequest(
       query: '''
@@ -316,7 +331,7 @@ query SearchChat(\$chatID: UUID!, \$query: String!) {
   }
 
   static const String _messageFields =
-      'id content type chatID senderID replyToID isDeleted deletedAt createdAt updatedAt '
+      'id content type chatID senderID replyToID isDeleted deletedAt createdAt updatedAt editedAt '
       'replyTo { id content senderID createdAt } sender { id } $chatAttachmentFields';
 }
 

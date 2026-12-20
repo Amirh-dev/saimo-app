@@ -31,6 +31,8 @@ class ChatComposer extends StatefulWidget {
     this.top,
     this.hintText = 'پیام...',
     this.recorder,
+    this.editing = false,
+    this.focusNode,
   });
 
   final TextEditingController controller;
@@ -47,6 +49,11 @@ class ChatComposer extends StatefulWidget {
   /// Above the input, such as the message being replied to.
   final Widget? top;
   final String hintText;
+
+  /// The text is a sent message being changed: a check mark saves it, and
+  /// there is nothing to record or attach.
+  final bool editing;
+  final FocusNode? focusNode;
 
   /// For tests; otherwise the composer makes its own.
   final VoiceRecorderController? recorder;
@@ -146,7 +153,7 @@ class _ChatComposerState extends State<ChatComposer> with WidgetsBindingObserver
   }
 
   Future<void> _onPointerDown(PointerDownEvent event) async {
-    if (_hasText || _opening || _recorder.stage != VoiceStage.idle) return;
+    if (_hasText || widget.editing || _opening || _recorder.stage != VoiceStage.idle) return;
     _pointerDown = true;
     _downPosition = event.position;
     _downAt = DateTime.now();
@@ -353,12 +360,13 @@ class _ChatComposerState extends State<ChatComposer> with WidgetsBindingObserver
   /// The same widget stays under the finger the whole time it is held.
   Widget _mainButton(VoiceStage stage) {
     final recording = stage == VoiceStage.recording;
-    final showSend = _hasText || stage == VoiceStage.locked || stage == VoiceStage.preview;
+    final editing = widget.editing && stage == VoiceStage.idle;
+    final showSend = editing || _hasText || stage == VoiceStage.locked || stage == VoiceStage.preview;
     final VoidCallback? onTap = switch (stage) {
       VoiceStage.locked => _sendLocked,
       VoiceStage.preview => _sendPreview,
       VoiceStage.recording => null,
-      VoiceStage.idle => _hasText ? widget.onSendText : null,
+      VoiceStage.idle => _hasText || widget.editing ? widget.onSendText : null,
     };
     return Listener(
       key: const ValueKey('chat-mic-slot'),
@@ -373,7 +381,7 @@ class _ChatComposerState extends State<ChatComposer> with WidgetsBindingObserver
           duration: const Duration(milliseconds: 160),
           curve: Curves.easeOutBack,
           child: Container(
-            key: ValueKey(showSend ? 'chat-send' : 'chat-mic'),
+            key: ValueKey(editing ? 'chat-save-edit' : showSend ? 'chat-send' : 'chat-mic'),
             width: 48,
             height: 48,
             decoration: BoxDecoration(
@@ -389,7 +397,7 @@ class _ChatComposerState extends State<ChatComposer> with WidgetsBindingObserver
               ],
             ),
             child: Icon(
-              showSend ? Icons.near_me_rounded : Icons.mic_rounded,
+              editing ? Icons.check_rounded : (showSend ? Icons.near_me_rounded : Icons.mic_rounded),
               color: AppColors.white,
               size: showSend ? 23 : 24,
             ),
@@ -405,8 +413,9 @@ class _ChatComposerState extends State<ChatComposer> with WidgetsBindingObserver
         return _TextInput(
           controller: widget.controller,
           hintText: widget.hintText,
-          onAttach: widget.onAttach,
-          onCamera: widget.onCamera,
+          focusNode: widget.focusNode,
+          onAttach: widget.editing ? null : widget.onAttach,
+          onCamera: widget.editing ? null : widget.onCamera,
         );
       case VoiceStage.recording:
         final c = _recorder.cancelProgress;
@@ -582,11 +591,12 @@ class _ChatComposerState extends State<ChatComposer> with WidgetsBindingObserver
 }
 
 class _TextInput extends StatelessWidget {
-  const _TextInput({required this.controller, required this.hintText, required this.onAttach, this.onCamera});
+  const _TextInput({required this.controller, required this.hintText, this.onAttach, this.onCamera, this.focusNode});
 
   final TextEditingController controller;
   final String hintText;
-  final VoidCallback onAttach;
+  final FocusNode? focusNode;
+  final VoidCallback? onAttach;
   final VoidCallback? onCamera;
 
   Widget _icon(String key, IconData icon, VoidCallback onTap) => GestureDetector(
@@ -611,6 +621,7 @@ class _TextInput extends StatelessWidget {
           Expanded(
             child: TextField(
               controller: controller,
+              focusNode: focusNode,
               minLines: 1,
               maxLines: 4,
               textInputAction: TextInputAction.newline,
@@ -637,7 +648,7 @@ class _TextInput extends StatelessWidget {
           ),
           // Camera and attach live inside the box (left in this RTL app).
           if (onCamera != null) _icon('chat-camera-button', Icons.photo_camera_outlined, onCamera!),
-          _icon('chat-attachment-button', Icons.attach_file_rounded, onAttach),
+          if (onAttach != null) _icon('chat-attachment-button', Icons.attach_file_rounded, onAttach!),
           const SizedBox(width: 4),
         ],
       ),

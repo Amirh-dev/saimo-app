@@ -46,6 +46,9 @@ class ChatReplyMessage {
     );
   }
 
+  ChatReplyMessage withContent(String content) =>
+      ChatReplyMessage(id: id, content: content, senderID: senderID, createdAt: createdAt);
+
   Map<String, dynamic> toJson() => {
         '__typename': 'Message',
         'id': id,
@@ -148,6 +151,7 @@ class ChatMessage {
     this.isSending = false,
     this.isFailed = false,
     this.seenAt,
+    this.editedAt,
     this.attachment,
   });
 
@@ -167,12 +171,26 @@ class ChatMessage {
   final bool isFailed;
   final String? seenAt;
 
+  /// When the sender last changed the text; null when never.
+  final String? editedAt;
+
   /// The photo, voice note or file; its caption replaces [content], which
   /// then only holds a label for app builds that cannot show attachments.
   final ChatAttachment? attachment;
 
   /// The text to show: the caption for an attachment, else the content.
   String get displayText => attachment == null ? content : (attachment!.caption ?? '');
+
+  /// How long after sending the text can change (the server's limit).
+  static const Duration editWindow = Duration(hours: 48);
+
+  /// Whether its sender can still change the text (the caption of a photo,
+  /// voice note or file).
+  bool get isEditable {
+    if (isLocal || isDeleted || type != 'TEXT') return false;
+    final at = DateTime.tryParse(createdAt);
+    return at != null && DateTime.now().difference(at) < editWindow;
+  }
 
   bool get isLocal => id.startsWith('local-');
 
@@ -192,6 +210,7 @@ class ChatMessage {
     bool? isSending,
     bool? isFailed,
     String? seenAt,
+    String? editedAt,
     ChatAttachment? attachment,
   }) {
     return ChatMessage(
@@ -210,6 +229,7 @@ class ChatMessage {
       isSending: isSending ?? this.isSending,
       isFailed: isFailed ?? this.isFailed,
       seenAt: seenAt ?? this.seenAt,
+      editedAt: editedAt ?? this.editedAt,
       attachment: attachment ?? this.attachment,
     );
   }
@@ -235,6 +255,7 @@ class ChatMessage {
           ? ChatUser.fromJson(senderJson)
           : null,
       seenAt: json['seenAt']?.toString(),
+      editedAt: json['editedAt']?.toString(),
       attachment: ChatAttachment.fromJson(json['attachment']),
     );
   }
@@ -314,6 +335,12 @@ sealed class InboxEvent {
                 const <String, dynamic>{},
           ),
         ),
+      'MessageEditedEvent' => MessageEditedInboxEvent(
+          message: ChatMessage.fromJson(
+            (json['message'] as Map?)?.cast<String, dynamic>() ??
+                const <String, dynamic>{},
+          ),
+        ),
       'MessageDeletedEvent' => MessageDeletedInboxEvent(
           messageID: json['messageID']?.toString() ?? '',
           chatID: json['chatID']?.toString() ?? '',
@@ -347,6 +374,13 @@ class NewMessageInboxEvent extends InboxEvent {
   const NewMessageInboxEvent({
     required this.message,
   }) : super('NewMessageEvent');
+
+  final ChatMessage message;
+}
+
+/// The sender changed the text of a message.
+class MessageEditedInboxEvent extends InboxEvent {
+  const MessageEditedInboxEvent({required this.message}) : super('MessageEditedEvent');
 
   final ChatMessage message;
 }

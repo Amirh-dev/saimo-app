@@ -88,6 +88,20 @@ List<ChatMessage> markMessageDeleted(
   ];
 }
 
+/// Puts an edited message's new text in place, and in the replies quoting it.
+/// A message that is not loaded is not added: it comes with its page.
+List<ChatMessage> applyMessageEdit(List<ChatMessage> current, ChatMessage edited) {
+  return [
+    for (final message in current)
+      if (message.id == edited.id && !message.isDeleted)
+        message.copyWith(content: edited.content, editedAt: edited.editedAt, attachment: edited.attachment)
+      else if (message.replyTo?.id == edited.id)
+        message.copyWith(replyTo: message.replyTo!.withContent(edited.content))
+      else
+        message,
+  ];
+}
+
 List<ChatMessage> markMessageFailed(
   List<ChatMessage> current,
   String messageID,
@@ -201,6 +215,9 @@ ChatRoomEventResult applyInboxEventToRoom({
       if (message.chatID == chatID) {
         nextMessages = upsertMessages(nextMessages, [message]);
       }
+      break;
+    case MessageEditedInboxEvent(:final message):
+      if (message.chatID == chatID) nextMessages = applyMessageEdit(nextMessages, message);
       break;
     case MessageDeletedInboxEvent(:final messageID, chatID: final eventChatID):
       if (eventChatID == chatID) {

@@ -41,7 +41,7 @@ class ChatRoomSnapshot {
 }
 
 /// The chats closed in this app run, kept up to date by the live events
-/// (new, deleted, seen, pinned) until they are opened again.
+/// (new, edited, deleted, seen, pinned) until they are opened again.
 class ChatRoomCache {
   ChatRoomCache._();
 
@@ -108,6 +108,11 @@ class ChatRoomCache {
         room.messages = markMessagesSeenForSender(room.messages, chatID: chatID, senderID: room.myUserID, readAt: readAt);
       case ChatPinnedInboxEvent(:final chatID, :final message):
         _rooms[chatID]?.pinned = message;
+      case MessageEditedInboxEvent(:final message):
+        final room = _rooms[message.chatID];
+        if (room == null) return;
+        room.messages = applyMessageEdit(room.messages, message);
+        if (room.pinned?.id == message.id) room.pinned = message;
       case MessageDeletedInboxEvent(:final chatID):
         final room = _rooms[chatID];
         if (room == null) return;

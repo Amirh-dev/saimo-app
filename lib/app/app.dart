@@ -405,6 +405,10 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
   }
 
   void _handleInboxEvent(InboxEvent event) {
+    if (event case MessageEditedInboxEvent(:final message)) {
+      MessagesStore.instance.applyEdit(chatID: message.chatID, messageID: message.id, text: message.content);
+      return;
+    }
     if (event is! NewMessageInboxEvent) return;
     final message = event.message;
     // The header's unread count and «پیام‌ها»: updated here from the event;
@@ -414,6 +418,7 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
     final applied = me != null &&
         MessagesStore.instance.applyNewMessage(
           chatID: message.chatID,
+          messageID: message.id,
           senderID: message.senderID,
           text: message.content,
           at: DateTime.tryParse(message.createdAt)?.toLocal() ?? DateTime.now(),

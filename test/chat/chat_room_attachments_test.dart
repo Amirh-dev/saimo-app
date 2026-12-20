@@ -90,6 +90,8 @@ Map<String, dynamic> _attachment(String id, String kind, {String fileName = 'pho
 class _Server {
   final pins = <String?>[];
   final typing = <String>[];
+  final edits = <Map<String, dynamic>>[];
+  bool editFails = false;
   String? pinned = 'm1';
 
   /// When the counselor last read the chat (null: not yet).
@@ -145,6 +147,18 @@ class _Server {
           _message('m5', _counselor, 'این هفته هر روز ۳۰ تست فیزیک بزن، فصل ۱ و ۲.', const Duration(minutes: 2)),
           _message('m1', _counselor, 'برنامهٔ هفتهٔ سوم: هر روز ۳۰ تست فیزیک، پنجشنبه آزمون جامع فصل ۱ و ۲.', const Duration(hours: 3)),
         ],
+      };
+    }
+    if (query.contains('EditChatMessage')) {
+      edits.add(variables);
+      if (editFails) throw const GraphQLRawException('network');
+      final text = variables['content'] as String;
+      return {
+        'editMessage': {
+          ..._message(variables['messageID'] as String, _me, text, const Duration(minutes: 12)),
+          'editedAt': _ago(Duration.zero),
+          'attachment': _attachment('a2', 'IMAGE', caption: text),
+        },
       };
     }
     if (query.contains('SendChatMessage')) {
@@ -620,6 +634,118 @@ void main() {
     await settle(tester);
     expect(find.text('یه سوال دیگه هم داشتم'), findsOneWidget);
     expect(server.typing, [_chat]);
+    await close(tester);
+  });
+
+  testWidgets('a reply names the writer, quotes the message and can be dropped', (tester) async {
+    await pump(tester, room);
+    await settle(tester);
+    const text = 'این هفته هر روز ۳۰ تست فیزیک بزن، فصل ۱ و ۲.';
+    // Swipe left on the message.
+    await tester.drag(find.text(text), const Offset(-120, 0));
+    await settle(tester, 3);
+    expect(find.text('پاسخ به علیرضا یوسفی'), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus, isTrue);
+    await shot(tester, 'reply');
+    await tester.tap(_key('composer-context-cancel'));
+    await tester.pump();
+    expect(_key('composer-context'), findsNothing);
+
+    // A reply that comes in quotes my photo, and a tap goes to it.
+    inbox.controller.add(NewMessageInboxEvent(
+      message: ChatMessage(
+        id: 'm7',
+        content: 'چون باید شتاب رو هم حساب کنی.',
+        type: 'TEXT',
+        chatID: _chat,
+        senderID: _counselor,
+        replyToID: 'm2',
+        isDeleted: false,
+        createdAt: _ago(Duration.zero),
+        updatedAt: _ago(Duration.zero),
+      ),
+    ));
+    await settle(tester, 6);
+    expect(find.descendant(of: _key('reply-quote-m2'), matching: find.text('خودت')), findsOneWidget);
+    expect(find.descendant(of: _key('reply-quote-m2'), matching: _key('quote-thumb')), findsOneWidget);
+    await shot(tester, 'reply_quote');
+    await tester.tap(_key('reply-quote-m2'));
+    await settle(tester, 6);
+    await tester.pump(const Duration(seconds: 2));
+    await close(tester);
+  });
+
+  testWidgets('editing my message: the draft waits, failures keep the text', (tester) async {
+    await pump(tester, room);
+    await settle(tester);
+    const caption = 'این تست رو نفهمیدم، چرا جوابش ۴ می‌شه؟';
+    Future<void> openMenu(String text) async {
+      await tester.longPress(find.text(text).first);
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    String box() => tester.widget<TextField>(find.byType(TextField)).controller!.text;
+
+    // Not on the counselor's messages.
+    await openMenu('این هفته هر روز ۳۰ تست فیزیک بزن، فصل ۱ و ۲.');
+    expect(_key('action-pin'), findsOneWidget);
+    expect(_key('action-edit'), findsNothing);
+    await tester.tapAt(const Offset(5, 5));
+    await settle(tester, 3);
+
+    await tester.enterText(find.byType(TextField), 'یه سوال دیگه');
+    await settle(tester, 6);
+    final typed = server.typing.length;
+    await openMenu(caption);
+    await shot(tester, 'edit_menu');
+    await tester.tap(_key('action-edit'));
+    await settle(tester, 3);
+    expect(box(), caption);
+    expect(find.text('ویرایش پیام'), findsOneWidget);
+    expect(_key('chat-save-edit'), findsOneWidget);
+    expect(_key('chat-attachment-button'), findsNothing);
+    await shot(tester, 'edit');
+
+    // Cancelling gives the draft back.
+    await tester.tap(_key('composer-context-cancel'));
+    await settle(tester, 6);
+    expect(box(), 'یه سوال دیگه');
+
+    await openMenu(caption);
+    await tester.tap(_key('action-edit'));
+    await settle(tester, 3);
+    await tester.enterText(find.byType(TextField), 'حلش کردم، ممنون');
+    server.editFails = true;
+    await tester.tap(_key('chat-save-edit'));
+    await settle(tester, 3);
+    expect(box(), 'حلش کردم، ممنون');
+    expect(find.text('ویرایش پیام ناموفق بود. دوباره امتحان کن.'), findsOneWidget);
+    server.editFails = false;
+    await tester.tap(_key('chat-save-edit'));
+    await settle(tester, 6);
+    expect(server.edits.last, {'messageID': 'm2', 'content': 'حلش کردم، ممنون'});
+    expect(find.text('حلش کردم، ممنون'), findsOneWidget);
+    expect(find.text(caption), findsNothing);
+    expect(find.text('ویرایش‌شده'), findsOneWidget);
+    expect(box(), 'یه سوال دیگه');
+    expect(server.typing.length, typed);
+    final prefs = await tester.runAsync(SharedPreferences.getInstance);
+    expect(prefs!.getString('chat_draft:$_chat'), 'یه سوال دیگه');
+    await tester.pump(const Duration(seconds: 4));
+    await shot(tester, 'edited');
+    await close(tester);
+  });
+
+  testWidgets('a live edit changes the bubble and the pinned bar', (tester) async {
+    await pump(tester, room);
+    await settle(tester);
+    ChatMessage edited(String id, String text) =>
+        ChatMessage.fromJson({..._message(id, _counselor, text, const Duration(minutes: 2)), 'editedAt': _ago(Duration.zero)});
+    inbox.controller.add(MessageEditedInboxEvent(message: edited('m5', 'این هفته هر روز ۴۰ تست بزن.')));
+    inbox.controller.add(MessageEditedInboxEvent(message: edited('m1', 'برنامهٔ تازه')));
+    await settle(tester, 3);
+    expect(find.text('این هفته هر روز ۴۰ تست بزن.'), findsOneWidget);
+    expect(find.descendant(of: _key('chat-pinned-bar'), matching: find.text('برنامهٔ تازه')), findsOneWidget);
     await close(tester);
   });
 

@@ -442,6 +442,22 @@ subscription Inbox {
         attachment { id kind url fileName mime size durationMs width height waveform caption expired }
       }
     }
+    ... on MessageEditedEvent {
+      message {
+        id
+        content
+        type
+        chatID
+        senderID
+        replyToID
+        isDeleted
+        deletedAt
+        createdAt
+        updatedAt
+        editedAt
+        attachment { id kind url fileName mime size durationMs width height waveform caption expired }
+      }
+    }
     ... on ChatTypingEvent {
       chatID
       userID

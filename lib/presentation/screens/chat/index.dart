@@ -365,6 +365,14 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
   Timer? _connectionDebounce;
   Timer? _targetViewingChatTimer;
   ChatMessage? _replyingTo;
+
+  /// My message whose text is in the box to be changed.
+  ChatMessage? _editing;
+
+  /// What was being typed when the edit began; back in the box after it.
+  String _draftBeforeEdit = '';
+  bool _savingEdit = false;
+  final _composerFocus = FocusNode();
   String? _selectedMessageID;
   String? _currentUserID;
   String? _error;
@@ -532,10 +540,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     _searchDebounce?.cancel();
     _flashTimer?.cancel();
     _draftDebounce?.cancel();
-    unawaited(_saveDraft(_messageController.text));
+    unawaited(_saveDraft(_editing == null ? _messageController.text : _draftBeforeEdit));
     unawaited(ChatVoicePlayer.instance.stop());
     _scrollController.dispose();
     _messageController.dispose();
+    _composerFocus.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -665,7 +674,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
       final prefs = await SharedPreferences.getInstance();
       final draft = prefs.getString(_draftKey);
       if (draft == null || draft.trim().isEmpty || !mounted) return;
-      if (_messageController.text.isNotEmpty) return;
+      if (_messageController.text.isNotEmpty || _editing != null) return;
       _restoringDraft = true;
       _messageController
         ..text = draft
@@ -675,7 +684,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
   }
 
   void _saveDraftSoon() {
-    if (_restoringDraft) return;
+    // An edit is not the chat's draft.
+    if (_restoringDraft || _editing != null) return;
     _draftDebounce?.cancel();
     final text = _messageController.text;
     _draftDebounce = Timer(const Duration(milliseconds: 400), () => _saveDraft(text));
@@ -695,7 +705,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
   // Typing.
 
   void _sendTyping() {
-    if (_restoringDraft) return;
+    if (_restoringDraft || _editing != null) return;
     unawaited(_media.typing(widget.chatID).catchError((Object _) {}));
   }
 
@@ -894,6 +904,16 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
       if (event case ChatPinnedInboxEvent(chatID: final pinnedChatID, :final message)) {
         if (pinnedChatID == widget.chatID) setState(() => _pinned = message);
         return;
+      }
+
+      if (event case MessageEditedInboxEvent(:final message)) {
+        if (message.chatID == widget.chatID) _applyEdited(message);
+        return;
+      }
+
+      if (event case MessageDeletedInboxEvent(:final messageID)) {
+        if (_editing?.id == messageID) _cancelEdit();
+        if (_replyingTo?.id == messageID) _replyingTo = null;
       }
 
       final result = applyInboxEventToRoom(
@@ -1101,6 +1121,97 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     _markReadFuture = future;
   }
 
+  // Replying and editing, as in Telegram.
+
+  void _focusComposer() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _composerFocus.requestFocus();
+    });
+  }
+
+  void _startReply(ChatMessage message) {
+    if (_savingEdit) return;
+    _cancelEdit();
+    setState(() => _replyingTo = message);
+    _focusComposer();
+  }
+
+  void _startEdit(ChatMessage message) {
+    if (_savingEdit) return;
+    if (_editing == null) {
+      _draftBeforeEdit = _messageController.text;
+      // Typed less than a moment ago: keep it before the box changes.
+      _draftDebounce?.cancel();
+      unawaited(_saveDraft(_draftBeforeEdit));
+    }
+    final text = _displayTextOf(message);
+    setState(() {
+      _editing = message;
+      _replyingTo = null;
+    });
+    _messageController.value =
+        TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+    _focusComposer();
+  }
+
+  void _cancelEdit() {
+    if (_editing == null) return;
+    final draft = _draftBeforeEdit;
+    _draftBeforeEdit = '';
+    // Still marked as restoring: the draft coming back is not typing.
+    _restoringDraft = true;
+    setState(() => _editing = null);
+    _messageController.value =
+        TextEditingValue(text: draft, selection: TextSelection.collapsed(offset: draft.length));
+    _restoringDraft = false;
+  }
+
+  Future<void> _saveEdit() async {
+    final target = _editing;
+    final text = _messageController.text.trim();
+    if (target == null || _savingEdit) return;
+    if (text.isEmpty && target.attachment == null) return;
+    if (text == _displayTextOf(target).trim()) return _cancelEdit();
+    _savingEdit = true;
+    try {
+      final edited = await _media.edit(target.id, text);
+      if (!mounted) return;
+      _applyEdited(edited);
+      if (_editing?.id == target.id) _cancelEdit();
+    } catch (error) {
+      if (!mounted) return;
+      // The text stays in the box for another try.
+      showReToast(
+        context,
+        error.toString().contains('too old')
+            ? 'بیشتر از ۴۸ ساعت از این پیام گذشته و دیگه نمی‌شه ویرایشش کرد.'
+            : 'ویرایش پیام ناموفق بود. دوباره امتحان کن.',
+        ReToastType.failed,
+      );
+    } finally {
+      _savingEdit = false;
+    }
+  }
+
+  void _applyEdited(ChatMessage edited) {
+    setState(() {
+      _messages = applyMessageEdit(_messages, edited);
+      if (_pinned?.id == edited.id) _pinned = edited;
+    });
+  }
+
+  /// Whose words a reply quotes.
+  String _nameOf(String senderID) =>
+      senderID == _currentUserID ? 'خودت' : (widget.title ?? 'مشاورت');
+
+  /// The photo of a quoted message, when the message is loaded.
+  ChatAttachment? _quotedPhoto(String id) {
+    for (final m in _messages) {
+      if (m.id == id) return _attachmentOf(m);
+    }
+    return null;
+  }
+
   Future<void> _deleteMessage(ChatMessage message) async {
     try {
       final deletedMessage = await _chatRepository.deleteMessage(message.id);
@@ -1159,8 +1270,14 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
         },
         onReply: () {
           Navigator.of(dialogContext).pop();
-          setState(() => _replyingTo = message);
+          _startReply(message);
         },
+        onEdit: message.senderID == _currentUserID && message.isEditable
+            ? () {
+                Navigator.of(dialogContext).pop();
+                _startEdit(message);
+              }
+            : null,
         onCopy: () {
           Navigator.of(dialogContext).pop();
           _copyMessage(message);
@@ -1604,17 +1721,30 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
                   Expanded(child: _buildMessagesBody()),
                   ChatComposer(
                     controller: _messageController,
-                    onSendText: _sendMessage,
+                    onSendText: _editing == null ? _sendMessage : _saveEdit,
+                    editing: _editing != null,
+                    focusNode: _composerFocus,
                     onAttach: _openAttachSheet,
                     onCamera: _openCamera,
                     onVoice: _sendVoice,
                     onTyping: _sendTyping,
-                    top: _replyingTo == null
-                        ? null
-                        : _ComposerReplyPreview(
-                            message: _withAttachment(_replyingTo!),
-                            onCancel: () => setState(() => _replyingTo = null),
-                          ),
+                    top: switch ((_editing, _replyingTo)) {
+                      (final ChatMessage m, _) => _ComposerContextBar(
+                          icon: SolarIconsOutline.pen,
+                          title: 'ویرایش پیام',
+                          message: m,
+                          onTap: () => _jumpToMessage(m.id),
+                          onCancel: _cancelEdit,
+                        ),
+                      (_, final ChatMessage m) => _ComposerContextBar(
+                          icon: SolarIconsOutline.reply,
+                          title: 'پاسخ به ${_nameOf(m.senderID)}',
+                          message: _withAttachment(m),
+                          onTap: () => _jumpToMessage(m.id),
+                          onCancel: () => setState(() => _replyingTo = null),
+                        ),
+                      _ => null,
+                    },
                     hintText: widget.extras?.hintText ??
                         (widget.advisor == null ? 'پیام...' : 'پیام به مشاور...'),
                   ),
@@ -1751,7 +1881,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
             uploadProgress: uploading ? outgoing.progress : null,
             onCancelUpload: uploading ? outgoing.cancel : null,
             highlight: _searching ? _searchQuery : '',
-            onReply: () => setState(() => _replyingTo = message),
+            onReply: () => _startReply(message),
+            replyName: message.replyTo == null ? '' : _nameOf(message.replyTo!.senderID),
+            replyPhoto: message.replyTo == null ? null : _quotedPhoto(message.replyTo!.id),
+            onOpenReply: message.replyTo == null ? null : () => _jumpToMessage(message.replyTo!.id),
             onLongPress: (position) => _openMessageActions(message, position),
           )),
         );
@@ -2036,7 +2169,15 @@ class _MessageBubble extends StatefulWidget {
     this.groupedWithNewer = false,
     this.avatarSlot = false,
     this.avatar,
+    this.replyName = '',
+    this.replyPhoto,
+    this.onOpenReply,
   });
+
+  /// Who wrote the quoted message, its photo if any, and going to it.
+  final String replyName;
+  final ChatAttachment? replyPhoto;
+  final VoidCallback? onOpenReply;
 
   /// Incoming bubbles in the team chat sit beside the sender's picture (no
   /// name inside the message); [avatar] is null on all but the newest of a run.
@@ -2097,6 +2238,8 @@ class _MessageBubbleState extends State<_MessageBubble> {
         (_dragOffset + details.delta.dx).clamp(-_replySwipeMaxOffset, 0.0);
     final isArmed = nextOffset.abs() >= _replySwipeThreshold;
     if (nextOffset == _dragOffset && isArmed == _replyArmed) return;
+    // Felt at the point where letting go will reply.
+    if (isArmed && !_replyArmed) HapticFeedback.mediumImpact();
     setState(() {
       _dragOffset = nextOffset.toDouble();
       _replyArmed = isArmed;
@@ -2110,7 +2253,6 @@ class _MessageBubbleState extends State<_MessageBubble> {
       _replyArmed = false;
     });
     if (!shouldReply) return;
-    HapticFeedback.selectionClick();
     widget.onReply();
   }
 
@@ -2246,7 +2388,9 @@ class _MessageBubbleState extends State<_MessageBubble> {
                             if (showReply)
                               _InlineReplyPreview(
                                 reply: message.replyTo!,
-                                isMine: isMine,
+                                name: widget.replyName,
+                                photo: widget.replyPhoto,
+                                onTap: widget.onOpenReply,
                                 onBlue: onBlue,
                               ).bMargin(7).hPadding(photo ? 8 : 0),
                             if (attachment != null)
@@ -2392,6 +2536,8 @@ class _MessageBubbleState extends State<_MessageBubble> {
             color: onPhoto || onBlue ? AppColors.white : (message.seenAt == null ? AppColors.secondary : AppColors.done),
             size: onPhoto ? 14 : 16,
           ).lMargin(4),
+        if (message.editedAt != null)
+          ReText('ویرایش‌شده', color: faint, fontSize: 10, fontWeight: FontWeight.w600).lMargin(5),
         ReText(
           _formatMessageTime(message.createdAt),
           color: faint,
@@ -2520,6 +2666,7 @@ class _MessageActionsDialog extends StatelessWidget {
     this.canPin = false,
     this.isPinned = false,
     this.onPin,
+    this.onEdit,
   });
 
   final Offset anchor;
@@ -2529,6 +2676,9 @@ class _MessageActionsDialog extends StatelessWidget {
   final bool canPin;
   final bool isPinned;
   final VoidCallback? onPin;
+
+  /// Null when the message cannot be edited.
+  final VoidCallback? onEdit;
   final VoidCallback onReply;
   final VoidCallback onCopy;
   final VoidCallback onDelete;
@@ -2540,6 +2690,7 @@ class _MessageActionsDialog extends StatelessWidget {
     final itemCount = 1 +
         (canCopy ? 1 : 0) +
         (canPin ? 1 : 0) +
+        (onEdit != null ? 1 : 0) +
         (canRetry ? 1 : 0) +
         (canDelete ? 1 : 0);
     final menuHeight = 14.0 + itemCount * 39.0;
@@ -2585,13 +2736,6 @@ class _MessageActionsDialog extends StatelessWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (canPin)
-                        _CompactActionRow(
-                          key: const ValueKey('action-pin'),
-                          icon: SolarIconsOutline.pin,
-                          title: isPinned ? 'برداشتن سنجاق' : 'سنجاق کن',
-                          onTap: onPin ?? () {},
-                        ),
                       _CompactActionRow(
                         icon: SolarIconsOutline.reply,
                         title: 'پاسخ',
@@ -2602,6 +2746,20 @@ class _MessageActionsDialog extends StatelessWidget {
                           icon: SolarIconsOutline.copy,
                           title: 'کپی',
                           onTap: onCopy,
+                        ),
+                      if (canPin)
+                        _CompactActionRow(
+                          key: const ValueKey('action-pin'),
+                          icon: SolarIconsOutline.pin,
+                          title: isPinned ? 'برداشتن سنجاق' : 'سنجاق کن',
+                          onTap: onPin ?? () {},
+                        ),
+                      if (onEdit != null)
+                        _CompactActionRow(
+                          key: const ValueKey('action-edit'),
+                          icon: SolarIconsOutline.pen,
+                          title: 'ویرایش',
+                          onTap: onEdit!,
                         ),
                       if (canRetry)
                         _CompactActionRow(
@@ -2801,90 +2959,156 @@ class _DeleteMessageSheet extends StatelessWidget {
   }
 }
 
+/// A quoted photo, small, beside the quote.
+Widget? _quoteThumb(ChatAttachment? photo, double size) {
+  final url = photo?.url;
+  if (photo == null || photo.kind != ChatAttachmentKind.image || photo.expired || url == null || url.isEmpty) {
+    return null;
+  }
+  return ClipRRect(
+    key: const ValueKey('quote-thumb'),
+    borderRadius: BorderRadius.circular(6),
+    child: Image(
+      image: chatImageProvider(photo),
+      width: size,
+      height: size,
+      fit: BoxFit.cover,
+      errorBuilder: (_, __, ___) => SizedBox(width: size, height: size),
+    ),
+  );
+}
+
+/// The quoted message inside a reply; a tap goes to it.
 class _InlineReplyPreview extends StatelessWidget {
-  const _InlineReplyPreview({required this.reply, required this.isMine, this.onBlue = false});
+  const _InlineReplyPreview({required this.reply, required this.name, this.photo, this.onTap, this.onBlue = false});
 
   final ChatReplyMessage reply;
-  final bool isMine;
+  final String name;
+  final ChatAttachment? photo;
+  final VoidCallback? onTap;
   final bool onBlue;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
-      decoration: BoxDecoration(
-        color: onBlue ? AppColors.white.withOpacity(0.18) : AppColors.gray1,
-        borderRadius: BorderRadius.circular(12),
-        border: Border(
-          right: BorderSide(
-            color: onBlue ? AppColors.white : AppColors.primary,
-            width: 3,
+    final accent = onBlue ? AppColors.white : AppColors.secondary;
+    final thumb = _quoteThumb(photo, 32);
+    return GestureDetector(
+      key: ValueKey('reply-quote-${reply.id}'),
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        width: double.infinity,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: onBlue ? AppColors.white.withOpacity(0.18) : AppColors.secondary.withOpacity(0.08),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 5, 9, 6),
+          decoration: BoxDecoration(border: Border(right: BorderSide(color: accent, width: 3))),
+          child: Row(
+            children: [
+              if (thumb != null) ...[thumb, const SizedBox(width: 8)],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ReText(
+                      name,
+                      color: accent,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w900,
+                      maxLines: 1,
+                      textAlign: TextAlign.right,
+                    ),
+                    ReText(
+                      reply.content,
+                      color: onBlue ? AppColors.white.withOpacity(0.88) : AppColors.black1.withOpacity(0.62),
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      maxLines: 1,
+                      textAlign: TextAlign.right,
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
-      ),
-      child: ReText(
-        reply.content,
-        color: onBlue ? AppColors.white.withOpacity(0.85) : AppColors.black1.withOpacity(0.58),
-        fontSize: 10.5,
-        fontWeight: FontWeight.w700,
-        maxLines: 2,
       ),
     );
   }
 }
 
-class _ComposerReplyPreview extends StatelessWidget {
-  const _ComposerReplyPreview({required this.message, required this.onCancel});
+/// Above the message box: the message being answered or edited. A tap goes to
+/// it.
+class _ComposerContextBar extends StatelessWidget {
+  const _ComposerContextBar({
+    required this.icon,
+    required this.title,
+    required this.message,
+    required this.onTap,
+    required this.onCancel,
+  });
 
+  final IconData icon;
+  final String title;
   final ChatMessage message;
+  final VoidCallback onTap;
   final VoidCallback onCancel;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(10, 8, 14, 8),
-      decoration: BoxDecoration(
-        color: AppColors.gray1,
-        borderRadius: BorderRadius.circular(18),
-      ),
+    final thumb = _quoteThumb(message.attachment, 32);
+    return Padding(
+      key: const ValueKey('composer-context'),
+      padding: const EdgeInsets.fromLTRB(4, 4, 12, 0),
       child: Row(
         children: [
-          GestureDetector(
-            onTap: onCancel,
-            child: Container(
-              width: 28,
-              height: 28,
-              decoration: const BoxDecoration(
-                color: AppColors.white,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.close_rounded,
-                size: 16,
-                color: AppColors.gray,
+          Icon(icon, size: 21, color: AppColors.secondary),
+          const SizedBox(width: 12),
+          Container(
+            width: 3,
+            height: 32,
+            decoration: BoxDecoration(color: AppColors.secondary, borderRadius: BorderRadius.circular(3)),
+          ),
+          const SizedBox(width: 9),
+          if (thumb != null) ...[thumb, const SizedBox(width: 8)],
+          Expanded(
+            child: GestureDetector(
+              onTap: onTap,
+              behavior: HitTestBehavior.opaque,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ReText(
+                    title,
+                    color: AppColors.secondary,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w900,
+                    maxLines: 1,
+                    textAlign: TextAlign.right,
+                  ),
+                  ReText(
+                    chatMessagePreview(message),
+                    color: AppColors.black1.withOpacity(0.65),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    maxLines: 1,
+                    textAlign: TextAlign.right,
+                  ),
+                ],
               ),
             ),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                const ReText(
-                  'پاسخ به پیام',
-                  color: AppColors.secondary,
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w900,
-                ),
-                ReText(
-                  chatMessagePreview(message),
-                  color: AppColors.black1.withOpacity(0.60),
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                  maxLines: 1,
-                ),
-              ],
+          GestureDetector(
+            key: const ValueKey('composer-context-cancel'),
+            onTap: onCancel,
+            behavior: HitTestBehavior.opaque,
+            child: const SizedBox(
+              width: 40,
+              height: 40,
+              child: Icon(Icons.close_rounded, size: 21, color: AppColors.gray),
             ),
           ),
         ],

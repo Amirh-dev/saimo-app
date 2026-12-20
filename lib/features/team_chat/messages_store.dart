@@ -31,6 +31,7 @@ class ChatPeek {
     this.lastText,
     this.lastSenderID,
     this.lastAt,
+    this.lastID,
   });
 
   final String chatID;
@@ -41,6 +42,9 @@ class ChatPeek {
   final String? lastText;
   final String? lastSenderID;
   final DateTime? lastAt;
+
+  /// The last message's ID, to follow its edits.
+  final String? lastID;
 
   factory ChatPeek.fromJson(Map<String, dynamic> json) {
     final last = json['lastMessage'];
@@ -56,6 +60,7 @@ class ChatPeek {
       lastText: lastMap == null ? null : (deleted ? 'این پیام حذف شده' : lastMap['content']?.toString()),
       lastSenderID: lastMap?['senderID']?.toString(),
       lastAt: DateTime.tryParse(lastMap?['createdAt']?.toString() ?? '')?.toLocal(),
+      lastID: lastMap?['id']?.toString(),
     );
   }
 }
@@ -83,7 +88,7 @@ query MessagesList {
     id
     participants { userID }
     unreadCount
-    lastMessage { content senderID createdAt isDeleted }
+    lastMessage { id content senderID createdAt isDeleted }
   }
 }
 ''');
@@ -228,6 +233,7 @@ class MessagesStore extends ChangeNotifier {
     required DateTime at,
     required bool fromMe,
     required bool viewing,
+    String? messageID,
   }) {
     final chat = _chats.where((c) => c.chatID == chatID).firstOrNull;
     if (chat == null) return false;
@@ -237,11 +243,19 @@ class MessagesStore extends ChangeNotifier {
       lastText: text,
       lastSenderID: senderID,
       lastAt: at,
+      lastID: messageID,
     );
     return true;
   }
 
-  void _replace(ChatPeek chat, {int? unread, String? lastText, String? lastSenderID, DateTime? lastAt}) {
+  /// A live edit: the list shows the new text when it was the last message.
+  void applyEdit({required String chatID, required String messageID, required String text}) {
+    final chat = _chats.where((c) => c.chatID == chatID).firstOrNull;
+    if (chat == null || chat.lastID != messageID) return;
+    _replace(chat, lastText: text);
+  }
+
+  void _replace(ChatPeek chat, {int? unread, String? lastText, String? lastSenderID, DateTime? lastAt, String? lastID}) {
     _chats = [
       for (final c in _chats)
         c.chatID == chat.chatID
@@ -252,6 +266,7 @@ class MessagesStore extends ChangeNotifier {
                 lastText: lastText ?? c.lastText,
                 lastSenderID: lastSenderID ?? c.lastSenderID,
                 lastAt: lastAt ?? c.lastAt,
+                lastID: lastID ?? c.lastID,
               )
             : c,
     ];
