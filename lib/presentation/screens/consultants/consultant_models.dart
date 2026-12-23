@@ -96,6 +96,7 @@ class CounselorReview {
     required this.createdAt,
     this.comment,
     this.authorAvatarUrl,
+    this.edited = false,
   });
 
   factory CounselorReview.fromJson(Map<String, dynamic> json) {
@@ -113,6 +114,7 @@ class CounselorReview {
       comment: (comment == null || comment.isEmpty) ? null : comment,
       authorAvatarUrl:
           (avatar != null && avatar.startsWith('http')) ? avatar : null,
+      edited: json['edited'] == true,
     );
   }
 
@@ -122,6 +124,42 @@ class CounselorReview {
   final int score;
   final DateTime createdAt;
   final String? comment;
+
+  /// The student changed it after writing it (only read for their own).
+  final bool edited;
+}
+
+/// The student's own review of one counselor and whether they may write it.
+class MyCounselorReview {
+  const MyCounselorReview({
+    this.review,
+    this.canReview = false,
+    this.availableAt,
+  });
+
+  factory MyCounselorReview.fromJson(Map<String, dynamic> json) {
+    final review = json['review'];
+    return MyCounselorReview(
+      review: review is Map<String, dynamic>
+          ? CounselorReview.fromJson(review)
+          : null,
+      canReview: json['canReview'] == true,
+      availableAt:
+          DateTime.tryParse(json['availableAt'] as String? ?? '')?.toLocal(),
+    );
+  }
+
+  /// Null until the student has written one.
+  final CounselorReview? review;
+
+  /// True when the student can write or edit the review now.
+  final bool canReview;
+
+  /// When an active counseling becomes reviewable (3 days after it starts).
+  final DateTime? availableAt;
+
+  /// The student had this counselor: show them their review spot.
+  bool get hadCounselor => canReview || review != null || availableAt != null;
 }
 
 /// A recent good review from any counselor's student, with that counselor's

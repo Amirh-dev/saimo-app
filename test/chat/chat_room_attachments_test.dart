@@ -102,6 +102,11 @@ class _Server {
 
   Map<String, dynamic> raw(String query, Map<String, dynamic> variables) {
     asked.add(RegExp(r'(?:query|mutation)\s+(\w+)').firstMatch(query)?.group(1) ?? query);
+    if (query.contains('myCounselorReview')) {
+      return {
+        'myCounselorReview': {'canReview': true, 'availableAt': null, 'review': null},
+      };
+    }
     if (query.contains('query ChatMessages')) {
       // One page, each message with its attachment.
       final files = {
@@ -389,6 +394,34 @@ void main() {
     expect(find.text('دیروز'), findsOneWidget);
     expect(find.text('این پیام حذف شد'), findsOneWidget);
     await shot(tester, 'room_yesterday');
+    await close(tester);
+  });
+
+  testWidgets('the advisor chat offers a review: header pill and the week card', (tester) async {
+    await pump(
+      tester,
+      ChatRoomScreen(
+        chatID: _chat,
+        currentUserID: _me,
+        targetUserID: _counselor,
+        title: 'علیرضا یوسفی',
+        advisor: ActiveCounselor(
+          userID: _counselor,
+          avatar: '',
+          name: 'علیرضا یوسفی',
+          title: 'مشاور تحصیلی کنکور',
+          profileID: 'profile-1',
+          startDate: DateTime.now().subtract(const Duration(days: 8)),
+          endDate: DateTime.now().add(const Duration(days: 60)),
+        ),
+      ),
+    );
+    await settle(tester);
+    expect(_key('chat-my-review'), findsOneWidget);
+    expect(find.text('نظر بده'), findsOneWidget);
+    expect(_key('chat-review-prompt'), findsOneWidget);
+    expect(find.text('یک هفته با علیرضا یوسفی گذشت'), findsOneWidget);
+    await shot(tester, 'room_review');
     await close(tester);
   });
 

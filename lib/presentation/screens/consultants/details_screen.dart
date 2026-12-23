@@ -6,6 +6,7 @@ import 'package:simo_learn/data/analytics/analytics_events.dart';
 import 'package:simo_learn/data/analytics/app_analytics.dart';
 import 'package:simo_learn/presentation/screens/consultants/consultant_models.dart';
 import 'package:simo_learn/presentation/screens/consultants/consultant_repository.dart';
+import 'package:simo_learn/presentation/screens/consultants/my_review.dart';
 import 'package:simo_learn/presentation/screens/consultants/reviews_sheet.dart';
 import 'package:simo_learn/presentation/widgets/_widgets.dart';
 import 'package:simo_learn/utils/_utils.dart';
@@ -60,15 +61,41 @@ class _ConsultantDetailsScreenState extends State<ConsultantDetailsScreen> {
   final Set<String> _openReviews = {};
   bool _storyOpen = false;
 
+  /// The student's own review, for those who had this counselor.
+  MyReviewController? _myReview;
+
   Consultant get _c => widget.consultant;
 
   @override
   void initState() {
     super.initState();
+    final repository = widget.repository;
+    if (repository != null) {
+      _myReview = MyReviewController(
+          repository: repository, counselorProfileID: _c.id)
+        ..addListener(_onMyReview)
+        ..load();
+    }
     AppAnalytics.instance
       ..screen('counselor_details')
       ..counselorViewed(_c.id);
     _load();
+  }
+
+  @override
+  void dispose() {
+    _myReview?.dispose();
+    super.dispose();
+  }
+
+  /// After the student saves, the preview list may hold the old text.
+  void _onMyReview() {
+    final mine = _myReview?.review;
+    if (mine == null || !mounted) return;
+    setState(() => _reviews = [
+          for (final review in _reviews)
+            if (review.id != mine.id) review,
+        ]);
   }
 
   /// Both figures are extras: a failure only leaves them out.
@@ -83,7 +110,13 @@ class _ConsultantDetailsScreenState extends State<ConsultantDetailsScreen> {
     try {
       final reviews =
           await repository.fetchReviews(_c.id, limit: _previewReviews);
-      if (mounted) setState(() => _reviews = reviews);
+      final mine = _myReview?.review?.id;
+      if (mounted) {
+        setState(() => _reviews = [
+              for (final review in reviews)
+                if (review.id != mine) review,
+            ]);
+      }
     } catch (_) {}
   }
 
@@ -176,6 +209,10 @@ class _ConsultantDetailsScreenState extends State<ConsultantDetailsScreen> {
                     if (_c.ratingCount > 0) ...[
                       const SizedBox(height: 22),
                       _buildReviews(),
+                    ] else if (_myReview != null) ...[
+                      const SizedBox(height: 22),
+                      MyReviewCard(
+                          controller: _myReview!, counselorName: _c.name),
                     ],
                   ],
                 ),
@@ -426,6 +463,10 @@ class _ConsultantDetailsScreenState extends State<ConsultantDetailsScreen> {
             ],
           ),
         ),
+        if (_myReview != null) ...[
+          const SizedBox(height: 14),
+          MyReviewCard(controller: _myReview!, counselorName: _c.name),
+        ],
         for (final review in _reviews) ...[
           const SizedBox(height: 12),
           CounselorReviewCard(

@@ -1,3 +1,4 @@
+import 'package:simo_learn/features/counselor_exam/counselor_exam.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -57,7 +58,7 @@ class ChatPeek {
           if (p is Map && p['userID'] != null) p['userID'].toString(),
       ],
       unread: (json['unreadCount'] as num?)?.toInt() ?? 0,
-      lastText: lastMap == null ? null : (deleted ? 'این پیام حذف شده' : lastMap['content']?.toString()),
+      lastText: lastMap == null ? null : (deleted ? 'این پیام حذف شده' : chatExamPreview(lastMap['content']?.toString() ?? '')),
       lastSenderID: lastMap?['senderID']?.toString(),
       lastAt: DateTime.tryParse(lastMap?['createdAt']?.toString() ?? '')?.toLocal(),
       lastID: lastMap?['id']?.toString(),
@@ -240,7 +241,7 @@ class MessagesStore extends ChangeNotifier {
     _replace(
       chat,
       unread: fromMe || viewing ? chat.unread : chat.unread + 1,
-      lastText: text,
+      lastText: chatExamPreview(text),
       lastSenderID: senderID,
       lastAt: at,
       lastID: messageID,

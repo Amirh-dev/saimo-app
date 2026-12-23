@@ -1,3 +1,5 @@
+import 'package:simo_learn/features/counselor_exam/counselor_exam.dart';
+
 enum InboxConnectionStatus {
   idle,
   connecting,
@@ -153,6 +155,7 @@ class ChatMessage {
     this.seenAt,
     this.editedAt,
     this.attachment,
+    this.counselorExam,
   });
 
   final String id;
@@ -178,8 +181,12 @@ class ChatMessage {
   /// then only holds a label for app builds that cannot show attachments.
   final ChatAttachment? attachment;
 
+  /// An exam the counselor sent; [content] then only holds a label for app
+  /// builds that cannot open it.
+  final ChatExam? counselorExam;
+
   /// The text to show: the caption for an attachment, else the content.
-  String get displayText => attachment == null ? content : (attachment!.caption ?? '');
+  String get displayText => attachment == null ? chatExamPreview(content) : (attachment!.caption ?? '');
 
   /// How long after sending the text can change (the server's limit).
   static const Duration editWindow = Duration(hours: 48);
@@ -187,7 +194,7 @@ class ChatMessage {
   /// Whether its sender can still change the text (the caption of a photo,
   /// voice note or file).
   bool get isEditable {
-    if (isLocal || isDeleted || type != 'TEXT') return false;
+    if (isLocal || isDeleted || type != 'TEXT' || counselorExam != null) return false;
     final at = DateTime.tryParse(createdAt);
     return at != null && DateTime.now().difference(at) < editWindow;
   }
@@ -212,6 +219,7 @@ class ChatMessage {
     String? seenAt,
     String? editedAt,
     ChatAttachment? attachment,
+    ChatExam? counselorExam,
   }) {
     return ChatMessage(
       id: id ?? this.id,
@@ -231,6 +239,7 @@ class ChatMessage {
       seenAt: seenAt ?? this.seenAt,
       editedAt: editedAt ?? this.editedAt,
       attachment: attachment ?? this.attachment,
+      counselorExam: counselorExam ?? this.counselorExam,
     );
   }
 
@@ -257,6 +266,7 @@ class ChatMessage {
       seenAt: json['seenAt']?.toString(),
       editedAt: json['editedAt']?.toString(),
       attachment: ChatAttachment.fromJson(json['attachment']),
+      counselorExam: ChatExam.fromJson(json['counselorExam']),
     );
   }
 

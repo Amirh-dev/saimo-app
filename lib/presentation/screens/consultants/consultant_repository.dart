@@ -120,10 +120,30 @@ class ConsultantRepository {
     }
   ''';
 
+  static const String _ownReviewFields =
+      'id authorName authorAvatarURL createdAt score comment edited';
+
+  static const String _myReviewQuery = '''
+    query MyCounselorReview(\$counselorProfileID: ID!) {
+      myCounselorReview(counselorProfileID: \$counselorProfileID) {
+        canReview
+        availableAt
+        review { $_ownReviewFields }
+      }
+    }
+  ''';
+
+  static const String _submitReviewMutation = '''
+    mutation SubmitCounselorReview(\$input: SubmitCounselorReviewInput!) {
+      submitCounselorReview(input: \$input) { $_ownReviewFields }
+    }
+  ''';
+
   static const String _myActiveCounselorQuery = r'''
     query MyActiveCounselor {
       myActiveCounselor {
         status
+        startDate
         endDate
         counselor {
           id
@@ -290,6 +310,46 @@ class ConsultantRepository {
         .toList();
   }
 
+  /// The student's own review of the counselor and whether they may write it.
+  Future<MyCounselorReview> fetchMyReview(String counselorProfileID) async {
+    final data = await _rawRequest(
+      query: _myReviewQuery,
+      variables: {'counselorProfileID': counselorProfileID},
+    );
+    final raw = data['myCounselorReview'];
+    return raw is Map<String, dynamic>
+        ? MyCounselorReview.fromJson(raw)
+        : const MyCounselorReview();
+  }
+
+  /// Writes the student's review of the counselor, or edits the one they
+  /// wrote. [issues] and [teamNote] reach only the Saimo team.
+  Future<CounselorReview> submitReview({
+    required String counselorProfileID,
+    required int score,
+    String? comment,
+    List<String> issues = const [],
+    String? teamNote,
+  }) async {
+    final data = await _rawRequest(
+      query: _submitReviewMutation,
+      variables: {
+        'input': {
+          'counselorProfileID': counselorProfileID,
+          'score': score,
+          'comment': comment ?? '',
+          if (issues.isNotEmpty) 'issues': issues,
+          if (teamNote != null && teamNote.isNotEmpty) 'teamNote': teamNote,
+        },
+      },
+    );
+    final raw = data['submitCounselorReview'];
+    if (raw is! Map<String, dynamic>) {
+      throw StateError('submitCounselorReview returned no review');
+    }
+    return CounselorReview.fromJson(raw);
+  }
+
   /// The review the Saimo team sent this student, or null. Older servers
   /// without alerts answer with an error, which the caller treats as none.
   Future<StudentAlert?> fetchMyStudentAlert() async {
@@ -385,6 +445,9 @@ class ConsultantRepository {
     final counselor = subscription['counselor'];
     if (counselor is! Map<String, dynamic>) return null;
 
+    final profileID = counselor['id'];
+    final startDate =
+        DateTime.tryParse(subscription['startDate'] as String? ?? '');
     final userID = counselor['userID'];
     if (userID is! String || userID.isEmpty) return null;
 
@@ -403,6 +466,9 @@ class ConsultantRepository {
           ? avatarUrl
           : _sampleAvatar,
       title: (title != null && title.isNotEmpty) ? title : null,
+      profileID:
+          profileID is String && profileID.isNotEmpty ? profileID : null,
+      startDate: startDate,
       endDate: endDate,
     );
   }
@@ -725,6 +791,8 @@ class ActiveCounselor {
     this.name,
     this.username,
     this.title,
+    this.profileID,
+    this.startDate,
     this.endDate,
   });
 
@@ -735,6 +803,12 @@ class ActiveCounselor {
 
   /// The counselor's professional title, e.g. "مشاور تحصیلی کنکور".
   final String? title;
+
+  /// The counselor's profile id; reviews are keyed by it.
+  final String? profileID;
+
+  /// When the student's subscription to this counselor started.
+  final DateTime? startDate;
 
   /// When the student's subscription to this counselor ends.
   final DateTime? endDate;

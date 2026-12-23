@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:simo_learn/data/graphql/graphql_endpoints.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/data/http/app_http_client.dart';
+import 'package:simo_learn/features/counselor_exam/counselor_exam.dart';
 
 import '../chat_models.dart';
 import 'chat_upload_transport.dart';
@@ -332,7 +333,7 @@ query SearchChat(\$chatID: UUID!, \$query: String!) {
 
   static const String _messageFields =
       'id content type chatID senderID replyToID isDeleted deletedAt createdAt updatedAt editedAt '
-      'replyTo { id content senderID createdAt } sender { id } $chatAttachmentFields';
+      'replyTo { id content senderID createdAt } sender { id } $chatAttachmentFields $chatExamFields';
 }
 
 /// A request body handed over in pieces only as fast as the connection takes

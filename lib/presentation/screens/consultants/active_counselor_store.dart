@@ -108,6 +108,10 @@ class ActiveCounselorStore extends ChangeNotifier {
               name: json['name'] as String?,
               username: json['username'] as String?,
               title: json['title'] as String?,
+              profileID: json['profileID'] as String?,
+              startDate:
+                  DateTime.tryParse(json['startDate'] as String? ?? ''),
+              endDate: DateTime.tryParse(json['endDate'] as String? ?? ''),
             )
           : null;
       notifyListeners();
@@ -128,6 +132,9 @@ class ActiveCounselorStore extends ChangeNotifier {
                 'name': counselor.name,
                 'username': counselor.username,
                 'title': counselor.title,
+                'profileID': counselor.profileID,
+                'startDate': counselor.startDate?.toIso8601String(),
+                'endDate': counselor.endDate?.toIso8601String(),
               }),
       );
     }).catchError((Object error) {
@@ -137,7 +144,12 @@ class ActiveCounselorStore extends ChangeNotifier {
   }
 
   static bool _same(ActiveCounselor? a, ActiveCounselor? b) =>
-      a?.userID == b?.userID && a?.avatar == b?.avatar && a?.name == b?.name;
+      a?.userID == b?.userID &&
+      a?.avatar == b?.avatar &&
+      a?.name == b?.name &&
+      a?.profileID == b?.profileID &&
+      a?.startDate == b?.startDate &&
+      a?.endDate == b?.endDate;
 
   @visibleForTesting
   void debugReset() {
