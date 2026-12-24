@@ -172,7 +172,8 @@ void main() {
     await tester.tapAt(Offset(box.right - 28 - slot / 2, box.top + 120));
     await tester.pumpAndSettle();
     expect(find.textContaining('شنبه'), findsWidgets);
-    expect(find.textContaining('۲ تسک'), findsOneWidget);
+    // With its separator: the week's own total may read «۱۲ تسک انجام شد».
+    expect(find.textContaining('، ۲ تسک'), findsOneWidget);
   });
 }
 
