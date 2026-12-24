@@ -28,7 +28,7 @@ object TextImages {
 
     private val faces = HashMap<Int, Typeface>()
 
-    private fun face(context: Context, weight: Int): Typeface = faces.getOrPut(weight) {
+    fun face(context: Context, weight: Int): Typeface = faces.getOrPut(weight) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 Typeface.Builder(context.assets, FONT)

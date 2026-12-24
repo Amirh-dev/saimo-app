@@ -10,6 +10,7 @@ import 'package:vibration/vibration.dart';
 
 import '../../presentation/screens/tasks/task_timer_service.dart';
 import '../../utils/colors.dart';
+import 'notification_channels.dart';
 import 'notification_service.dart';
 import 'timer_end_platform.dart';
 import 'timer_end_web.dart';
@@ -176,8 +177,10 @@ String _persianDigits(String text) {
 }
 
 class _PluginTimerEndPlatform implements TimerEndPlatform {
+  /// The channel exists from the first start on, so focus mode can let it
+  /// through before the app goes to the background.
   @override
-  void prepare() {}
+  void prepare() => unawaited(_ensureReady());
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
@@ -197,7 +200,8 @@ class _PluginTimerEndPlatform implements TimerEndPlatform {
     if (!await NotificationService.instance.ensureLocalNotificationsReady()) {
       return false;
     }
-    await _android?.createNotificationChannel(
+    await createChannelOnce(
+      _android,
       AndroidNotificationChannel(
         _channelId,
         _channelName,

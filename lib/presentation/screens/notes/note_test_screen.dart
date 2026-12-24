@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:simo_learn/features/focus/focus_mode.dart';
+import 'package:simo_learn/features/focus/focus_sheets.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/presentation/screens/notes/note_reader_screen.dart';
@@ -42,12 +44,21 @@ class _NoteTestScreenState extends State<NoteTestScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    if (_exam && FocusMode.instance.shouldAsk) {
+      // Before the questions load: the exam's clock starts with them.
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        await askFocusOnce(context);
+        if (mounted) await _load();
+      });
+    } else {
+      _load();
+    }
   }
 
   @override
   void dispose() {
     _clock?.cancel();
+    FocusMode.instance.endExam(this);
     _typed.dispose();
     super.dispose();
   }
@@ -63,6 +74,7 @@ class _NoteTestScreenState extends State<NoteTestScreen> {
       _syncTyped();
       if (_exam && t.minutes > 0) {
         _secondsLeft = t.minutes * 60;
+        FocusMode.instance.beginExam(this, DateTime.now().add(Duration(minutes: t.minutes)));
         _clock = Timer.periodic(const Duration(seconds: 1), (_) {
           if (!mounted) return;
           setState(() => _secondsLeft--);
@@ -116,6 +128,7 @@ class _NoteTestScreenState extends State<NoteTestScreen> {
     try {
       final seconds = DateTime.now().difference(_started).inSeconds;
       final result = await repo.submitTest(widget.detail.note.id, widget.kind, _answers, seconds);
+      FocusMode.instance.endExam(this);
       if (!mounted) return;
       if (timeUp) showReToast(context, 'وقت تموم شد.', ReToastType.info);
       await Navigator.of(context).pushReplacement(MaterialPageRoute<void>(

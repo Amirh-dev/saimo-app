@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simo_learn/data/auth/token_storage.dart';
 import 'package:simo_learn/data/graphql/graphql_console_logger.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
+import 'package:simo_learn/features/focus/focus_mode.dart';
 import 'package:simo_learn/features/free_study/free_study.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar_store.dart';
 import 'package:simo_learn/features/study_hall/hall_sounds.dart';
@@ -33,6 +34,22 @@ class _FakeTimerRepository extends TaskTimerRepository {
   Future<dynamic> pauseTimedTask(String id) async => calls.add('pause $id');
   @override
   Future<dynamic> completeTimedTask(String id) async => calls.add('complete $id');
+}
+
+/// A phone that still has to allow Do Not Disturb.
+class _FocusPhone implements FocusPlatform {
+  final off = {FocusNeed.quiet};
+  final calls = <String>[];
+  @override
+  Future<Set<FocusNeed>?> missing() async => {...off};
+  @override
+  Future<void> open(FocusNeed need) async => off.remove(need);
+  @override
+  Future<List<PhoneApp>> apps() async => const [];
+  @override
+  Future<void> start({required bool quiet, required Set<String> apps, required DateTime until}) async => calls.add('start');
+  @override
+  Future<void> stop() async => calls.add('stop');
 }
 
 class _FakeTasks implements TasksApi {
@@ -651,6 +668,41 @@ void main() {
     expect(completed.single['id'], 't1');
     expect(find.text('تسک بعدی'), findsOneWidget);
     await close(tester);
+  });
+
+  testWidgets('the first start asks for silence, then the phone is quiet while it runs', (tester) async {
+    final before = FocusMode.instance;
+    final phone = _FocusPhone();
+    SharedPreferences.setMockInitialValues({});
+    final focus = FocusMode.instance = FocusMode(timer, phone);
+    await focus.attach();
+    addTearDown(() {
+      focus.detach();
+      FocusMode.instance = before;
+    });
+    final (repo, _, _) = await open(tester, saver: true, autostart: true);
+    await settle(tester);
+    expect(find.byKey(const ValueKey('focus-ask-open')), findsOneWidget);
+    expect(repo.calls, isEmpty);
+    await tester.tap(find.byKey(const ValueKey('focus-ask-open')));
+    focus.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    await settle(tester);
+    expect(repo.calls, ['start t1']);
+    expect(phone.calls.last, 'start');
+    if (shotDir != null) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await settle(tester);
+      final b = tester.renderObject<RenderRepaintBoundary>(find.byKey(const ValueKey('shot')));
+      final png = await tester.runAsync(() async =>
+          (await (await b.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List());
+      File('$shotDir/desk_focus.png').writeAsBytesSync(png!);
+    }
+    await tester.tap(find.byKey(const ValueKey('desk-focus')));
+    await settle(tester);
+    expect(find.text('حالت تمرکز'), findsOneWidget);
+    await close(tester);
+    await tester.pump();
+    expect(phone.calls.last, 'stop');
   });
 
   testWidgets('empty desk screenshot', skip: shotDir == null, (tester) async {

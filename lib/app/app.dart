@@ -55,6 +55,7 @@ import 'package:simo_learn/presentation/screens/dashboard/live_tasks.dart';
 import 'package:simo_learn/presentation/screens/profile/index.dart';
 import 'package:simo_learn/presentation/screens/goals/index.dart';
 import 'package:simo_learn/presentation/screens/statistics/index.dart';
+import 'package:simo_learn/features/focus/focus_mode.dart';
 import 'package:simo_learn/presentation/screens/tasks/simo_guard.dart';
 import 'package:simo_learn/presentation/screens/tasks/add_task/index.dart';
 import 'package:simo_learn/presentation/screens/tasks/task_alarm_screen.dart';
@@ -333,6 +334,9 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
     NotificationService.instance.onOpen = _openFromNotification;
     // A timer running out: a chime in the app, a notification outside it.
     TimerEndNotice.instance.attach();
+    // Do Not Disturb and locked apps while a timer or an exam runs. After
+    // the notice: at time-up the sound comes back before anything rings.
+    unawaited(FocusMode.instance.attach());
     // Register this device's FCM token with the backend so the server can push
     // to it. Fires on first token fetch and on every refresh; registration only
     // succeeds once authenticated, so [_handleAuthState] also retries on login.

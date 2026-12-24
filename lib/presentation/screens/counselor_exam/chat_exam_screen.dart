@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/features/counselor_exam/counselor_exam.dart';
+import 'package:simo_learn/features/focus/focus_mode.dart';
+import 'package:simo_learn/features/focus/focus_sheets.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/presentation/screens/notes/note_test_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
@@ -145,6 +147,7 @@ class _ChatExamScreenState extends State<ChatExamScreen> {
   void dispose() {
     _clock?.cancel();
     _saveTimer?.cancel();
+    FocusMode.instance.endExam(this);
     if (_unsaved && _run?.exam.state == ChatExamState.inProgress) {
       unawaited(_api.save(widget.messageID, _answers).catchError((_) {}));
     }
@@ -170,6 +173,7 @@ class _ChatExamScreenState extends State<ChatExamScreen> {
     widget.onChanged?.call(run.exam);
     _clock?.cancel();
     if (run.exam.state == ChatExamState.inProgress) {
+      FocusMode.instance.beginExam(this, DateTime.now().add(Duration(seconds: _secondsLeft)));
       _clock = Timer.periodic(const Duration(seconds: 1), (_) {
         if (!mounted) return;
         setState(() {});
@@ -178,6 +182,8 @@ class _ChatExamScreenState extends State<ChatExamScreen> {
           _submit(timeUp: true);
         }
       });
+    } else {
+      FocusMode.instance.endExam(this);
     }
   }
 
@@ -190,6 +196,8 @@ class _ChatExamScreenState extends State<ChatExamScreen> {
   Future<void> _start() async {
     setState(() => _busy = true);
     try {
+      await askFocusOnce(context);
+      if (!mounted) return;
       final run = await _api.start(widget.messageID);
       _index = 0;
       _show(run);
@@ -388,6 +396,7 @@ class _ChatExamScreenState extends State<ChatExamScreen> {
             _Rule('نتیجه‌ت خودکار برای مشاورت فرستاده می‌شه.'),
           ]),
         ),
+        const FocusEntryCard(),
       ],
     );
   }

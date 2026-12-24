@@ -1,6 +1,7 @@
 package app.ravi.saimo
 
 import android.app.AppOpsManager
+import android.app.NotificationManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -10,6 +11,8 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.os.Process
 import android.provider.MediaStore
@@ -18,6 +21,8 @@ import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import app.ravi.saimo.focus.AppCatalog
+import app.ravi.saimo.focus.FocusSession
 import app.ravi.saimo.widgets.HomeWidgets
 import app.ravi.saimo.widgets.WidgetStore
 
@@ -137,6 +142,44 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
+        // FocusMode (Dart): Do Not Disturb and locked apps while studying.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.ravi.saimo/focus")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "access" -> result.success(focusAccess())
+                    "openSetting" -> result.success(openSetting(call.arguments as? String))
+                    "start" -> {
+                        FocusSession.start(
+                            applicationContext,
+                            quiet = call.argument<Boolean>("quiet") == true,
+                            apps = call.argument<List<String>>("apps").orEmpty().toSet(),
+                            until = call.argument<Number>("until")?.toLong() ?: 0L,
+                        )
+                        result.success(null)
+                    }
+                    "stop" -> {
+                        FocusSession.stop(applicationContext)
+                        result.success(null)
+                    }
+                    "channelCreated" -> {
+                        FocusSession.letOwnThrough(applicationContext)
+                        result.success(null)
+                    }
+                    // Reads every app's name and icon: off the main thread.
+                    "apps" -> Thread {
+                        val apps = try {
+                            AppCatalog.list(applicationContext)
+                        } catch (e: Exception) {
+                            null
+                        }
+                        runOnUiThread {
+                            if (apps == null) result.error("apps", null, null) else result.success(apps)
+                        }
+                    }.start()
+                    else -> result.notImplemented()
+                }
+            }
+
         // HomeWidgets (Dart) hands over today's tasks whenever they change;
         // the home-screen widgets draw from that snapshot.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.ravi.saimo/widgets")
@@ -216,9 +259,30 @@ class MainActivity : FlutterActivity() {
         )
     }
 
-    // The timer-end tune, as a notification sound: its volume, and silent
-    // when the phone is on silent or vibrate.
+    // Null for "popup" on phones without that switch.
+    private fun focusAccess(): Map<String, Any?> {
+        val ops = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+        @Suppress("DEPRECATION")
+        val usage = ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName)
+        val notifications = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        return mapOf(
+            "quiet" to notifications.isNotificationPolicyAccessGranted,
+            "usage" to (usage == AppOpsManager.MODE_ALLOWED),
+            "overlay" to Settings.canDrawOverlays(this),
+            "popup" to if (isXiaomi()) miuiOp(10021) else null,
+        )
+    }
+
+    // The timer-end tune. Do Not Disturb would mute it, so the session's
+    // silence ends first; Android needs a moment to apply that.
     private fun playChime() {
+        FocusSession.restoreSound(applicationContext)
+        Handler(Looper.getMainLooper()).postDelayed({ ringChime() }, 250)
+    }
+
+    // As a notification sound: its volume, and silent when the phone is on
+    // silent or vibrate.
+    private fun ringChime() {
         val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
         val attributes = AudioAttributes.Builder()
@@ -272,6 +336,17 @@ class MainActivity : FlutterActivity() {
                     .putExtra("package_name", packageName)
                     .putExtra("package_label", applicationInfo.loadLabel(packageManager).toString())
             }
+            "quiet" -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    pages += Intent("android.settings.NOTIFICATION_POLICY_ACCESS_DETAIL_SETTINGS", Uri.fromParts("package", packageName, null))
+                }
+                pages += Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+            }
+            "usage" -> {
+                pages += Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.fromParts("package", packageName, null))
+                pages += Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+            }
+            "overlay" -> pages += Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", packageName, null))
             "notifications" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 pages += Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)

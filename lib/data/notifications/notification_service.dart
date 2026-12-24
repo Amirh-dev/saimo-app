@@ -9,6 +9,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import 'active_chat_tracker.dart';
 import 'announcement_push.dart';
+import 'notification_channels.dart';
 import 'task_reminder_service.dart';
 
 /// Android notification channel id. Must match the value declared in
@@ -633,7 +634,8 @@ Future<void> _createChannels(FlutterLocalNotificationsPlugin plugin) async {
   final android = plugin.resolvePlatformSpecificImplementation<
       AndroidFlutterLocalNotificationsPlugin>();
   if (android == null) return;
-  await android.createNotificationChannel(
+  await createChannelOnce(
+    android,
     const AndroidNotificationChannel(
       kMessagesChannelId,
       _messagesChannelName,
@@ -641,7 +643,8 @@ Future<void> _createChannels(FlutterLocalNotificationsPlugin plugin) async {
       importance: Importance.high,
     ),
   );
-  await android.createNotificationChannel(
+  await createChannelOnce(
+    android,
     const AndroidNotificationChannel(
       _generalChannelId,
       _generalChannelName,

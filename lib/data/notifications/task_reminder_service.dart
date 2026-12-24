@@ -10,6 +10,7 @@ import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../graphql/graphql_repository.dart';
+import 'notification_channels.dart';
 import 'notification_service.dart';
 
 /// Old reminder channel (a plain notification). Kept only so it can be
@@ -540,7 +541,8 @@ Future<void> _createChannel(FlutterLocalNotificationsPlugin plugin) async {
   final android = plugin
       .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
   await android?.deleteNotificationChannel(_legacyChannelId);
-  await android?.createNotificationChannel(
+  await createChannelOnce(
+    android,
     AndroidNotificationChannel(
       _channelId,
       _channelName,

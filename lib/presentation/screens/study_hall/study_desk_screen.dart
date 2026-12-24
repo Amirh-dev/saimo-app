@@ -7,6 +7,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
+import 'package:simo_learn/features/focus/focus_mode.dart';
+import 'package:simo_learn/features/focus/focus_sheets.dart';
 import 'package:simo_learn/features/free_study/free_study.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar_store.dart';
@@ -416,6 +418,8 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
       if (_timer.isRunning) {
         await _timer.pause();
       } else {
+        await askFocusOnce(context);
+        if (!mounted) return;
         final started = await _timer.start();
         if (!started && !_timer.isCompleted && mounted) {
           showReToast(context, 'شروع تایمر ناموفق بود. دوباره امتحان کن.', ReToastType.failed);
@@ -685,6 +689,24 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
                 child: Icon(Icons.chevron_left_rounded, color: fg, size: 26),
               ),
               Expanded(child: ReText('میز کار من', fontSize: 17, fontWeight: 1000, color: fg, textAlign: TextAlign.center)),
+              ListenableBuilder(
+                listenable: FocusMode.instance,
+                builder: (context, _) {
+                  final focus = FocusMode.instance;
+                  if (!focus.available) return const SizedBox.shrink();
+                  final on = focus.quietReady || focus.lockReady;
+                  return Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 8),
+                    child: _Round(
+                      key: const ValueKey('desk-focus'),
+                      day: day,
+                      onTap: () => showFocusSheet(context),
+                      color: on ? AppColors.success : null,
+                      child: Icon(Icons.notifications_off_rounded, color: on ? Colors.white : fg, size: 20),
+                    ),
+                  );
+                },
+              ),
               _Round(
                 key: const ValueKey('desk-saver'),
                 day: day,
