@@ -264,6 +264,8 @@ void main() {
       );
       repository.onCreate = _created;
 
+      await tester.ensureVisible(_key('task-form-minutes-90'));
+      await tester.pumpAndSettle();
       await tester.tap(_key('task-form-minutes-90'));
       await tester.pumpAndSettle();
       await tester.tap(_key('task-form-submit'));

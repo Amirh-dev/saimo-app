@@ -156,7 +156,7 @@ class NoteCover extends StatelessWidget {
 
 /// A network image that may be an SVG (note diagrams usually are).
 class NoteImage extends StatelessWidget {
-  const NoteImage(this.url, {super.key, this.height, this.fitWidth = false});
+  const NoteImage(this.url, {super.key, this.height, this.fitWidth = false, this.overlay});
 
   final String url;
   final double? height;
@@ -165,18 +165,37 @@ class NoteImage extends StatelessWidget {
   /// things laid over it (occlusion masks) line up with the picture.
   final bool fitWidth;
 
+  /// Laid over a [fitWidth] picture, and only once the picture shows: masks
+  /// over a picture that is loading or missing would hide nothing.
+  final Widget? overlay;
+
+  Widget _covered(Widget picture) => overlay == null ? picture : Stack(children: [picture, Positioned.fill(child: overlay!)]);
+
   @override
   Widget build(BuildContext context) {
     final isSvg = Uri.tryParse(url)?.path.toLowerCase().endsWith('.svg') ?? false;
     if (fitWidth) {
       return LayoutBuilder(builder: (context, c) {
         final w = c.maxWidth;
+        Widget waiting({bool failed = false}) => Container(
+              width: w,
+              height: w * 0.6,
+              color: AppColors.gray1,
+              alignment: Alignment.center,
+              child: failed ? const NText('عکس باز نشد. اینترنتت وصله؟', size: 13, weight: 700, color: AppColors.gray) : null,
+            );
         return isSvg
             ? FutureBuilder<String>(
                 future: _svgText(url),
-                builder: (context, snap) => snap.hasData ? SvgPicture.string(snap.data!, width: w, fit: BoxFit.fitWidth) : SizedBox(width: w, height: w * 0.6),
+                builder: (context, snap) => snap.hasData ? _covered(SvgPicture.string(snap.data!, width: w, fit: BoxFit.fitWidth)) : waiting(failed: snap.hasError),
               )
-            : NetImage(url, width: w, fit: BoxFit.fitWidth, errorBuilder: (_, __, ___) => SizedBox(width: w, height: w * 0.6));
+            : NetImage(
+                url,
+                width: w,
+                fit: BoxFit.fitWidth,
+                frameBuilder: (_, child, frame, __) => frame == null ? waiting() : _covered(child),
+                errorBuilder: (_, __, ___) => waiting(failed: true),
+              );
       });
     }
     final child = isSvg

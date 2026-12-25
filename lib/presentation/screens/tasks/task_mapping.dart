@@ -240,12 +240,12 @@ Map<String, dynamic> plannedTaskFromApi(Map<String, dynamic> task) {
   return task['type'] == 'TIMED' ? timedTaskFromApi(task) : taskFromApi(task);
 }
 
-/// Durations, in minutes, offered for timed tasks wherever they are created,
-/// and the one picked by default.
-const List<int> kTaskDurations = [25, 45, 60, 90, 120];
+/// Durations, in minutes, offered wherever a study length is chosen (timed
+/// tasks and free study): 5 to 150, every 5. And the one picked by default.
+final List<int> kTaskDurations = List.unmodifiable([for (var m = 5; m <= 150; m += 5) m]);
 const int kDefaultTaskMinutes = 45;
 
 /// The durations this user is offered: test accounts also get 1 minute, to
 /// try the timer and its end notice without waiting.
 List<int> get taskDurationOptions =>
-    isTestAccount ? const [1, ...kTaskDurations] : kTaskDurations;
+    isTestAccount ? [1, ...kTaskDurations] : kTaskDurations;

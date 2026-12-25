@@ -397,6 +397,7 @@ class _ChatExamScreenState extends State<ChatExamScreen> {
           ]),
         ),
         const FocusEntryCard(),
+        const FocusLockButton(margin: EdgeInsets.only(top: 12)),
       ],
     );
   }

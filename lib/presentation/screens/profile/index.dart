@@ -15,6 +15,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
+import 'package:simo_learn/features/focus/focus_mode.dart';
+import 'package:simo_learn/features/focus/focus_sheets.dart';
 import 'package:simo_learn/features/auth/cubit/auth_cubit.dart';
 import 'package:simo_learn/features/dashboard/cubit/dashboard_cubit.dart';
 import 'package:simo_learn/features/dashboard/dashboard_repository.dart' show DashboardGoal;
@@ -1837,7 +1839,9 @@ class _ProfileSettingsContentState extends State<_ProfileSettingsContent> {
                 ),
               ],
             ),
-            child: _SettingsRow(
+            child: Column(children: [
+              const _FocusSettings(),
+              _SettingsRow(
               key: const ValueKey('settings-news'),
               title: 'اخبار و اطلاع‌رسانی‌ها',
               subtitle: 'دریافت خبرهای تازه سایمو',
@@ -1846,7 +1850,8 @@ class _ProfileSettingsContentState extends State<_ProfileSettingsContent> {
                 value: _newsEnabled,
                 onChanged: _setNews,
               ),
-            ),
+              ),
+            ]),
           ),
           const SizedBox(height: 18),
           const AppVersionWidget(),
@@ -1855,6 +1860,41 @@ class _ProfileSettingsContentState extends State<_ProfileSettingsContent> {
       ),
     );
   }
+}
+
+/// The app lock and the silence of study time. Nothing where the phone has
+/// neither (iOS, web).
+class _FocusSettings extends StatelessWidget {
+  const _FocusSettings();
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: FocusMode.instance,
+        builder: (context, _) {
+          final focus = FocusMode.instance;
+          if (!focus.available) return const SizedBox.shrink();
+          return Column(children: [
+            InkWell(
+              key: const ValueKey('settings-lock'),
+              borderRadius: BorderRadius.circular(22),
+              onTap: () => focus.lockReady ? showFocusLockSheet(context) : toggleFocusLock(context),
+              child: _SettingsRow(
+                title: kFocusLockName,
+                subtitle: focusLockHint(),
+                icon: SolarIconsOutline.lock,
+                trailing: _SettingsToggle(value: focus.lockReady, onChanged: (_) => toggleFocusLock(context)),
+              ),
+            ),
+            _SettingsRow(
+              key: const ValueKey('settings-quiet'),
+              title: kFocusQuietName,
+              subtitle: 'بقیه‌ی برنامه‌ها صدا نمی‌دن',
+              icon: SolarIconsOutline.bellOff,
+              trailing: _SettingsToggle(value: focus.quietReady, onChanged: (_) => toggleFocusQuiet()),
+            ),
+          ]);
+        },
+      );
 }
 
 /// The app's version as a quiet line under the settings: information, not

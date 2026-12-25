@@ -13,6 +13,7 @@ import '../../utils/colors.dart';
 import 'notification_channels.dart';
 import 'notification_service.dart';
 import 'timer_end_platform.dart';
+import 'timer_end_vibration.dart';
 import 'timer_end_web.dart';
 
 export 'timer_end_platform.dart';
@@ -20,7 +21,10 @@ export 'timer_end_platform.dart';
 /// Payload `type` of the timer-end notice; a tap opens the tasks tab.
 const String kPushTypeTimerEnd = 'TIMER_END';
 
-const String _channelId = 'timer_end_channel';
+/// A phone never changes the vibration of a channel it already has, so the
+/// heartbeat came with a new channel; [_oldChannelId] had a plain buzz.
+const String _channelId = 'timer_end_heartbeat_channel';
+const String _oldChannelId = 'timer_end_channel';
 const String _channelName = 'پایان تایمر';
 const String _channelDescription = 'یه صدای کوتاه وقتی تایمر تسک تموم می‌شه';
 
@@ -158,7 +162,7 @@ class TimerEndNotice with WidgetsBindingObserver {
   }
 }
 
-const String timerEndTitle = 'تسکت رو به پایان رسوندی ✅';
+const String timerEndTitle = 'تموم شد، خسته نباشی ✅';
 
 /// «۴۵ دقیقه · ریاضی – فصل ۳»; minutes first so its digits never touch
 /// digits at the end of the title.
@@ -200,18 +204,24 @@ class _PluginTimerEndPlatform implements TimerEndPlatform {
     if (!await NotificationService.instance.ensureLocalNotificationsReady()) {
       return false;
     }
+    final channels = await _android?.getNotificationChannels();
+    final old = channels?.where((c) => c.id == _oldChannelId).firstOrNull;
     await createChannelOnce(
       _android,
       AndroidNotificationChannel(
         _channelId,
         _channelName,
         description: _channelDescription,
-        importance: Importance.high,
+        // Whoever turned the old channel off keeps it off.
+        importance: old?.importance == Importance.none
+            ? Importance.none
+            : Importance.high,
         sound: _sound,
         enableVibration: true,
-        vibrationPattern: Int64List.fromList([0, 250, 150, 250]),
+        vibrationPattern: Int64List.fromList(timerEndPulses),
       ),
     );
+    if (old != null) await _android?.deleteNotificationChannel(_oldChannelId);
     return true;
   }
 
@@ -233,7 +243,7 @@ class _PluginTimerEndPlatform implements TimerEndPlatform {
           priority: Priority.high,
           sound: _sound,
           enableVibration: true,
-          vibrationPattern: Int64List.fromList([0, 250, 150, 250]),
+          vibrationPattern: Int64List.fromList(timerEndPulses),
           icon: '@drawable/ic_stat_notification',
           largeIcon: const DrawableResourceAndroidBitmap('@mipmap/launcher_icon'),
           color: AppColors.primary,
@@ -264,8 +274,14 @@ class _PluginTimerEndPlatform implements TimerEndPlatform {
     } on MissingPluginException {
       // Not built for this platform (iOS): the vibration alone.
     }
-    if (await Vibration.hasVibrator()) {
-      await Vibration.vibrate(pattern: [0, 250, 150, 250]);
+    if (!await Vibration.hasVibrator()) return;
+    if (await Vibration.hasAmplitudeControl()) {
+      await Vibration.vibrate(
+        pattern: [for (final step in timerEndHeartbeat) step.ms],
+        intensities: [for (final step in timerEndHeartbeat) step.strength],
+      );
+    } else {
+      await Vibration.vibrate(pattern: timerEndPulses);
     }
   }
 }

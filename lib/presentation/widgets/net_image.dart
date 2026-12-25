@@ -28,6 +28,7 @@ class NetImage extends StatelessWidget {
     this.cacheHeight,
     this.errorBuilder,
     this.loadingBuilder,
+    this.frameBuilder,
     this.webHtmlElementStrategy = WebHtmlElementStrategy.never,
   });
 
@@ -41,6 +42,9 @@ class NetImage extends StatelessWidget {
   final int? cacheHeight;
   final ImageErrorWidgetBuilder? errorBuilder;
   final ImageLoadingBuilder? loadingBuilder;
+
+  /// Its `frame` is null until the picture is there to be drawn.
+  final ImageFrameBuilder? frameBuilder;
   final WebHtmlElementStrategy webHtmlElementStrategy;
 
   @override
@@ -57,6 +61,7 @@ class NetImage extends StatelessWidget {
         cacheHeight: cacheHeight,
         errorBuilder: errorBuilder,
         loadingBuilder: loadingBuilder,
+        frameBuilder: frameBuilder,
         webHtmlElementStrategy: webHtmlElementStrategy,
       );
     }
@@ -73,6 +78,7 @@ class NetImage extends StatelessWidget {
       color: color,
       errorBuilder: errorBuilder,
       loadingBuilder: loadingBuilder,
+      frameBuilder: frameBuilder,
     );
   }
 }

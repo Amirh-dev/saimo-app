@@ -9,6 +9,7 @@ import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/notes_repository.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/presentation/screens/notes/box_art.dart';
+import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/review_screen.dart';
 
 import '../tasks/support/app_fonts.dart';
@@ -55,6 +56,11 @@ void main() {
     HttpOverrides.global = null;
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((req) {
+      if (req.uri.path == '/missing.svg') {
+        req.response.statusCode = HttpStatus.notFound;
+        req.response.close();
+        return;
+      }
       req.response.headers.contentType = ContentType('image', 'svg+xml', charset: 'utf-8');
       req.response.write(_triangle);
       req.response.close();
@@ -225,6 +231,55 @@ void main() {
     expect(find.byIcon(Icons.question_mark_rounded), findsNothing);
     expect(find.text('ضلع مقابل'), findsOneWidget);
     await shoot(tester, 'occlusion-back');
+  });
+
+  // Each picture has its own address: a drawing loaded in one test never
+  // arrives in the next one, whose clock is another.
+  testWidgets('occlusion: a long answer on a thin label at the edge reads in full', (tester) async {
+    const answer = 'پیراپوست شامل چوب پنبه، کامبیوم چوب پنبه‌ساز و پارانشیم';
+    await show(
+      tester,
+      item(ReviewKind.occlusion, back: answer, image: 'http://127.0.0.1:${server.port}/img/edge.svg', masks: const [
+        ReviewMask(x: 88, y: 1, w: 12, h: 4, target: true, label: answer),
+        ReviewMask(x: 60, y: 1, w: 26, h: 4, target: false, label: 'وتر'),
+      ]),
+    );
+    final picture = tester.getRect(find.byType(NoteImage));
+    final mark = tester.getRect(find.ancestor(of: find.byIcon(Icons.question_mark_rounded), matching: find.byType(Container)).first);
+    // The «؟» has room, and stays inside the picture.
+    expect(mark.height, greaterThanOrEqualTo(20));
+    expect(mark.top, greaterThanOrEqualTo(picture.top));
+    expect(mark.right, lessThanOrEqualTo(picture.right + 0.01));
+    await tester.tap(find.text('نشونم بده'));
+    await tester.pumpAndSettle();
+    // Under the picture, not over it.
+    expect(tester.getRect(find.text(answer)).top, greaterThanOrEqualTo(tester.getRect(find.byType(NoteImage)).bottom));
+  });
+
+  testWidgets('occlusion: several asked places keep their names inside the picture', (tester) async {
+    await show(
+      tester,
+      item(ReviewKind.occlusion, back: 'ضلع مقابل، ضلع مجاور', image: 'http://127.0.0.1:${server.port}/img/several.svg', masks: const [
+        ReviewMask(x: 90, y: 30, w: 10, h: 10, target: true, label: 'ضلع مقابل به زاویه'),
+        ReviewMask(x: 0, y: 92, w: 10, h: 8, target: true, label: 'ضلع مجاور به زاویه'),
+      ]),
+    );
+    await tester.tap(find.text('نشونم بده'));
+    await tester.pumpAndSettle();
+    final picture = tester.getRect(find.byType(NoteImage));
+    for (final name in ['ضلع مقابل به زاویه', 'ضلع مجاور به زاویه']) {
+      final at = tester.getRect(find.text(name));
+      expect(picture.contains(at.topLeft) && picture.contains(at.bottomRight), isTrue, reason: name);
+    }
+  });
+
+  testWidgets('occlusion: a picture that does not open says so, with no masks over nothing', (tester) async {
+    await show(
+      tester,
+      item(ReviewKind.occlusion, back: 'وتر', image: 'http://127.0.0.1:${server.port}/missing.svg', masks: const [ReviewMask(x: 10, y: 10, w: 20, h: 10, target: true, label: 'وتر')]),
+    );
+    expect(find.byIcon(Icons.question_mark_rounded), findsNothing);
+    expect(find.text('عکس باز نشد. اینترنتت وصله؟'), findsOneWidget);
   });
 
   testWidgets('typed: a wrong answer shows what was written and the answer', (tester) async {

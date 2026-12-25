@@ -885,72 +885,79 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
 
   List<Widget> _occlusionBody(ReviewItem item, bool revealed) {
     final url = item.frontImageUrl;
+    final targets = item.masks.where((m) => m.target).toList();
+    // One place: its answer reads under the picture, never over it, where a
+    // long name would be cut off or hide the figure. Several places: each
+    // name has to sit on its own place.
+    final below = targets.length > 1 ? '' : (targets.isEmpty ? item.back.trim() : _maskAnswer(item, targets.first));
     return [
       NText(revealed ? 'بخشی که علامت خورده:' : (item.front.trim().isEmpty ? 'زیر «؟» چی بود؟' : item.front), size: 15, weight: 800, color: revealed ? AppColors.gray : AppColors.black1),
       const SizedBox(height: 12),
       if (url != null)
         ClipRRect(
           borderRadius: BorderRadius.circular(16),
-          child: Stack(children: [
-            NoteImage(url, fitWidth: true),
-            Positioned.fill(
-              child: LayoutBuilder(builder: (context, c) {
-                return Stack(clipBehavior: Clip.none, children: [
-                  for (final m in item.masks)
-                    if (!(m.target && revealed))
-                      Positioned(
-                        left: c.maxWidth * m.x / 100,
-                        top: c.maxHeight * m.y / 100,
-                        width: c.maxWidth * m.w / 100,
-                        height: c.maxHeight * m.h / 100,
+          child: NoteImage(
+            url,
+            fitWidth: true,
+            overlay: LayoutBuilder(builder: (context, c) {
+              final size = c.biggest;
+              return Stack(children: [
+                for (final m in item.masks)
+                  if (!m.target)
+                    Positioned.fromRect(
+                      rect: _maskRect(m, size),
+                      child: DecoratedBox(decoration: BoxDecoration(color: const Color(0xFFD9D9DF), borderRadius: BorderRadius.circular(8))),
+                    ),
+                // The asked places go last, so no other mask covers them.
+                for (final m in targets)
+                  if (!revealed)
+                    Positioned.fromRect(
+                      rect: _maskRect(m, size, least: const Size(30, 22)),
+                      child: Container(
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(8)),
+                        child: const Icon(Icons.question_mark_rounded, color: Colors.white, size: 16),
+                      ),
+                    )
+                  else if (below.isNotEmpty || _maskAnswer(item, m).isEmpty)
+                    Positioned.fromRect(
+                      rect: _maskRect(m, size, grow: 3),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(border: Border.all(color: kRightInk, width: 2), borderRadius: BorderRadius.circular(8)),
+                      ),
+                    )
+                  else
+                    Positioned.fill(
+                      child: CustomSingleChildLayout(
+                        delegate: _InsidePicture(_maskRect(m, size).center),
                         child: Container(
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: m.target ? AppColors.primary : const Color(0xFFD9D9DF),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: m.target ? const Icon(Icons.question_mark_rounded, color: Colors.white, size: 18) : null,
-                        ),
-                      )
-                    else if (_maskAnswer(item, m).isEmpty)
-                      // No name to show: a frame where the mask was.
-                      Positioned(
-                        left: c.maxWidth * m.x / 100,
-                        top: c.maxHeight * m.y / 100,
-                        width: c.maxWidth * m.w / 100,
-                        height: c.maxHeight * m.h / 100,
-                        child: Container(
-                          decoration: BoxDecoration(border: Border.all(color: kRightInk, width: 2.5), borderRadius: BorderRadius.circular(8)),
-                        ),
-                      )
-                    else
-                      // The answer sits where the mask was.
-                      Positioned(
-                        left: c.maxWidth * (m.x + m.w / 2) / 100,
-                        top: c.maxHeight * (m.y + m.h / 2) / 100,
-                        child: FractionalTranslation(
-                          translation: const Offset(-0.5, -0.5),
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(maxWidth: c.maxWidth * 0.6),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: kRightInk,
-                                borderRadius: BorderRadius.circular(100),
-                                boxShadow: const [BoxShadow(color: Color(0x400F8A48), blurRadius: 10, offset: Offset(0, 4))],
-                              ),
-                              child: NText(_maskAnswer(item, m), size: 14, weight: 900, color: Colors.white, align: TextAlign.center, maxLines: 2),
-                            ),
-                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(color: kRightInk, borderRadius: BorderRadius.circular(14)),
+                          child: NText(_maskAnswer(item, m), size: 13, weight: 900, color: Colors.white, align: TextAlign.center),
                         ),
                       ),
-                ]);
-              }),
-            ),
-          ]),
+                    ),
+              ]);
+            }),
+          ),
         ),
-      if (revealed && url == null) ...[const SizedBox(height: 12), NText(item.back, size: 20, weight: 1000, height: 1.8, align: TextAlign.center)],
+      if (revealed && below.isNotEmpty) ...[
+        const SizedBox(height: 14),
+        NText(below, size: 20, weight: 1000, height: 1.7, color: kRightInk, align: TextAlign.center),
+      ],
     ];
+  }
+
+  /// Where a mask lies on a picture of [size], kept inside the picture. Thin
+  /// book labels are only a few pixels high on a phone: [least] keeps room
+  /// for the «؟».
+  Rect _maskRect(ReviewMask m, Size size, {Size least = Size.zero, double grow = 0}) {
+    final raw = Rect.fromLTWH(size.width * m.x / 100, size.height * m.y / 100, size.width * m.w / 100, size.height * m.h / 100).inflate(grow);
+    final w = math.min(math.max(raw.width, least.width), size.width);
+    final h = math.min(math.max(raw.height, least.height), size.height);
+    final left = (raw.center.dx - w / 2).clamp(0.0, size.width - w);
+    final top = (raw.center.dy - h / 2).clamp(0.0, size.height - h);
+    return Rect.fromLTWH(left, top, w, h);
   }
 
   List<Widget> _choiceBody(ReviewItem item, bool revealed) {
@@ -1409,4 +1416,23 @@ class _BackVoice extends StatelessWidget {
       },
     );
   }
+}
+
+/// Centres its child on [at], moved just enough to stay inside the picture.
+class _InsidePicture extends SingleChildLayoutDelegate {
+  const _InsidePicture(this.at);
+
+  final Offset at;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) => BoxConstraints(maxWidth: constraints.maxWidth * 0.6, maxHeight: constraints.maxHeight);
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) => Offset(
+        (at.dx - childSize.width / 2).clamp(0.0, math.max(0.0, size.width - childSize.width)),
+        (at.dy - childSize.height / 2).clamp(0.0, math.max(0.0, size.height - childSize.height)),
+      );
+
+  @override
+  bool shouldRelayout(_InsidePicture old) => old.at != at;
 }

@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simo_learn/features/task_kind/task_kind.dart';
 import 'package:simo_learn/features/free_study/free_study.dart';
+import 'package:simo_learn/presentation/screens/tasks/task_form_widgets.dart';
+import 'package:simo_learn/presentation/screens/tasks/task_mapping.dart';
 import 'package:simo_learn/presentation/widgets/re_text.dart';
 import 'package:simo_learn/utils/_utils.dart';
 
@@ -29,7 +31,6 @@ class DeskFreeSheet extends StatefulWidget {
 
 class _DeskFreeSheetState extends State<DeskFreeSheet> {
   static const _step = 5;
-  static const _presets = [15, 25, 45, 60, 90, 120];
 
   int _minutes = 45;
   List<TaskKind> _kinds = const [TaskKind.study];
@@ -193,31 +194,11 @@ class _DeskFreeSheetState extends State<DeskFreeSheet> {
                     ],
                   ),
                   const SizedBox(height: 14),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final m in _presets)
-                        GestureDetector(
-                          key: ValueKey('desk-free-preset-$m'),
-                          onTap: () => _set(m),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 160),
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                            decoration: BoxDecoration(
-                              color: m == _minutes ? AppColors.black1 : AppColors.gray1,
-                              borderRadius: BorderRadius.circular(100),
-                            ),
-                            child: ReText(
-                              convertToPersianNumbers('$m'),
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: m == _minutes ? AppColors.white : AppColors.black1,
-                            ),
-                          ),
-                        ),
-                    ],
+                  TaskDurationPicker(
+                    options: kTaskDurations,
+                    selected: _minutes,
+                    keyPrefix: 'desk-free',
+                    onChanged: _set,
                   ),
                   const SizedBox(height: 24),
                   SizedBox(

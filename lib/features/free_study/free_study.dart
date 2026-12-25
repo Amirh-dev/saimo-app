@@ -117,4 +117,4 @@ mutation FreeStudyDelete($id: ID!) {
 }
 
 /// The longest free session a student can set.
-const int kFreeStudyMaxChosenMinutes = 120;
+const int kFreeStudyMaxChosenMinutes = 150;

@@ -371,7 +371,7 @@ class _Counter extends StatelessWidget {
 
 /// The durations a timed task can take, one tap each. Keys are
 /// `'$keyPrefix-minutes-$minutes'`.
-class TaskDurationPicker extends StatelessWidget {
+class TaskDurationPicker extends StatefulWidget {
   const TaskDurationPicker({
     super.key,
     required this.options,
@@ -386,24 +386,90 @@ class TaskDurationPicker extends StatelessWidget {
   final String keyPrefix;
 
   @override
+  State<TaskDurationPicker> createState() => _TaskDurationPickerState();
+}
+
+/// A strip to swipe, with the chosen length in the middle: it opens there and
+/// follows the choice.
+class _TaskDurationPickerState extends State<TaskDurationPicker> {
+  static const _width = 58.0;
+  static const _gap = 8.0;
+
+  /// Keeps the first and last lengths clear of the faded ends.
+  static const _pad = 16.0;
+
+  ScrollController? _scroll;
+
+  @override
+  void didUpdateWidget(TaskDurationPicker old) {
+    super.didUpdateWidget(old);
+    if (old.selected == widget.selected) return;
+    final scroll = _scroll;
+    if (scroll == null || !scroll.hasClients) return;
+    final position = scroll.position;
+    scroll.animateTo(
+      _offsetFor(position.viewportDimension),
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  void dispose() {
+    _scroll?.dispose();
+    super.dispose();
+  }
+
+  double _offsetFor(double viewport) {
+    final index = math.max(0, widget.options.indexOf(widget.selected));
+    final content = widget.options.length * (_width + _gap) - _gap + _pad * 2;
+    final centred = _pad + index * (_width + _gap) + _width / 2 - viewport / 2;
+    return centred.clamp(0.0, math.max(0.0, content - viewport));
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: Row(
-        children: [
-          for (var index = 0; index < options.length; index++) ...[
-            if (index > 0) const SizedBox(width: 8),
-            Expanded(
-              child: _MinutesOption(
-                key: ValueKey('$keyPrefix-minutes-${options[index]}'),
-                minutes: options[index],
-                selected: options[index] == selected,
-                onTap: () => onChanged(options[index]),
-              ),
+      child: LayoutBuilder(builder: (context, box) {
+        final scroll = _scroll ??=
+            ScrollController(initialScrollOffset: _offsetFor(box.maxWidth));
+        return ShaderMask(
+          // The ends fade out: there is more to swipe to.
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (rect) => const LinearGradient(
+            colors: [
+              Color(0x00000000),
+              Color(0xFF000000),
+              Color(0xFF000000),
+              Color(0x00000000),
+            ],
+            stops: [0, 0.07, 0.93, 1],
+          ).createShader(rect),
+          child: SingleChildScrollView(
+            controller: scroll,
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: _pad),
+            child: Row(
+              children: [
+                for (var index = 0; index < widget.options.length; index++) ...[
+                  if (index > 0) const SizedBox(width: _gap),
+                  SizedBox(
+                    width: _width,
+                    child: _MinutesOption(
+                      key: ValueKey(
+                          '${widget.keyPrefix}-minutes-${widget.options[index]}'),
+                      minutes: widget.options[index],
+                      selected: widget.options[index] == widget.selected,
+                      onTap: () => widget.onChanged(widget.options[index]),
+                    ),
+                  ),
+                ],
+              ],
             ),
-          ],
-        ],
-      ),
+          ),
+        );
+      }),
     );
   }
 }

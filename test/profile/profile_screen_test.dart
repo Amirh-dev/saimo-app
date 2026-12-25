@@ -23,7 +23,9 @@ import 'package:simo_learn/data/graphql/graphql_console_logger.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/features/dashboard/cubit/dashboard_cubit.dart';
 import 'package:simo_learn/features/dashboard/dashboard_repository.dart';
+import 'package:simo_learn/features/focus/focus_mode.dart';
 import 'package:simo_learn/features/profile/profile_cubit.dart';
+import 'package:simo_learn/presentation/screens/tasks/task_timer_service.dart';
 import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
 import 'package:simo_learn/presentation/screens/profile/index.dart';
 import 'package:simo_learn/presentation/screens/profile/friendship_models.dart';
@@ -33,6 +35,19 @@ import 'package:simo_learn/presentation/widgets/app_bottom_navigation_bar.dart';
 import 'package:url_launcher_platform_interface/link.dart';
 // ignore: depend_on_referenced_packages
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
+
+class _FocusPhone implements FocusPlatform {
+  @override
+  Future<Set<FocusNeed>?> missing() async => {};
+  @override
+  Future<void> open(FocusNeed need) async {}
+  @override
+  Future<List<PhoneApp>> apps() async => const [];
+  @override
+  Future<void> start({required bool quiet, required Set<String> apps, required DateTime until}) async {}
+  @override
+  Future<void> stop() async {}
+}
 
 void main() {
   testWidgets('profile uses shape-matched shimmer until server data arrives',
@@ -188,6 +203,50 @@ void main() {
     await tester.tap(credit);
     await tester.pumpAndSettle();
     expect(launcher.launched, ['https://ravisite.com']);
+  });
+
+  testWidgets('settings hold the app lock and the silence of study time', (tester) async {
+    PackageInfo.setMockInitialValues(appName: 'سایمو', packageName: 'simo.learn', version: '1.0.1', buildNumber: '1', buildSignature: '');
+    tester.view.physicalSize = const Size(390 * 2, 844 * 2);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(loadAppFonts);
+    SharedPreferences.setMockInitialValues({'focus_locked_apps': <String>['a', 'b', 'c']});
+    final before = FocusMode.instance;
+    final focus = FocusMode.instance = FocusMode(TaskTimerService.instance, _FocusPhone());
+    await focus.attach();
+    addTearDown(() {
+      focus.detach();
+      FocusMode.instance = before;
+    });
+    final storage = await TokenStorage.create();
+    await tester.pumpWidget(RepaintBoundary(
+      key: const ValueKey('settings-shot'),
+      child: _profileTestApp(_ProfileGraphQLRepository(storage), const ProfileScreen()),
+    ));
+    await tester.pumpAndSettle();
+    final settings = find.byKey(const ValueKey('open-profile-settings'));
+    await tester.ensureVisible(settings);
+    await tester.pumpAndSettle();
+    await tester.tap(settings);
+    await tester.pumpAndSettle();
+    expect(find.text('تا درست تموم نشده، سراغشون نرو'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('settings-lock')));
+    await tester.pumpAndSettle();
+    expect(focus.lockReady, isTrue);
+    expect(find.text('موقع درس، ۳ تا برنامه قفله'), findsOneWidget);
+    final dir = Platform.environment['SCREENSHOT_DIR'];
+    if (dir != null) {
+      final box = tester.renderObject<RenderRepaintBoundary>(find.byKey(const ValueKey('settings-shot')));
+      await tester.runAsync(() async {
+        final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+        File('$dir/lock_settings.png').writeAsBytesSync(png!.buffer.asUint8List());
+      });
+    }
+    // Once on, the row opens the lock's sheet, to change the apps.
+    await tester.tap(find.text('قفل برنامه‌ها'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('focus-apps')), findsOneWidget);
   });
 
   group('support button', () {

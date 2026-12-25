@@ -136,7 +136,7 @@ class FocusLockService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_notification)
-            .setContentTitle("حالت تمرکز روشنه")
+            .setContentTitle("قفل برنامه‌ها روشنه")
             .setContentText("برنامه‌هایی که انتخاب کردی فعلاً قفلن.")
             .setContentIntent(open)
             .setOngoing(true)

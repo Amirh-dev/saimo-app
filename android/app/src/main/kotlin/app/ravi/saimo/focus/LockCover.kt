@@ -29,7 +29,7 @@ class LockCover(private val context: Context) {
 
     fun show(app: String) {
         // The mark keeps a Latin app name from turning the line left to right.
-        val text = if (app.isEmpty()) "این برنامه فعلاً قفله" else "\u200F«$app» فعلاً قفله"
+        val text = if (app.isEmpty()) "الان وقت درسه، این برنامه قفله" else "\u200Fالان وقت درسه، «$app» قفله"
         if (view != null) {
             title?.text = text
             return
@@ -119,8 +119,8 @@ class LockCover(private val context: Context) {
 
         add(ImageView(context).apply { setImageResource(R.mipmap.launcher_icon) }, dp(76), dp(76), 0)
         add(text(heading, 21f, 900, Color.WHITE).also { title = it }, fill, wrap, dp(22))
-        add(text("وقتی درست تموم بشه، خودش باز می‌شه.", 14f, 500, Color.parseColor("#A9ACC9")), fill, wrap, dp(8))
-        add(button("برگرد سر درس", Color.parseColor("#F14922")) { openSaimo() }, fill, dp(54), dp(34))
+        add(text("درست که تموم شد، خودش باز می‌شه.", 14f, 500, Color.parseColor("#A9ACC9")), fill, wrap, dp(8))
+        add(button("برمی‌گردم سر درسم", Color.parseColor("#F14922")) { openSaimo() }, fill, dp(54), dp(34))
         add(button("بستن", Color.parseColor("#2A2D47")) { hide() }, fill, dp(54), dp(10))
 
         // The back key closes the cover; the locked app is already gone.

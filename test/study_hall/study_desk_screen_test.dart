@@ -232,11 +232,19 @@ void main() {
     tester.widget<FilledButton>(find.byKey(const ValueKey('desk-free'))).onPressed!();
     await settle(tester);
     expect(find.text('چند دقیقه می‌خونی؟'), findsOneWidget);
-    // No more than 120.
-    await tester.tap(find.byKey(const ValueKey('desk-free-preset-120')));
+    // 5 to 150 minutes, every 5.
+    for (var m = 5; m <= 150; m += 5) {
+      expect(find.byKey(ValueKey('desk-free-minutes-$m')), findsOneWidget);
+    }
+    expect(find.byKey(const ValueKey('desk-free-minutes-155')), findsNothing);
+    await tester.ensureVisible(find.byKey(const ValueKey('desk-free-minutes-150')));
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('desk-free-minutes-150')));
     await settle(tester);
     expect(tester.widget<GestureDetector>(find.ancestor(of: find.byIcon(Icons.add_rounded), matching: find.byType(GestureDetector)).first).onTap, isNull);
-    await tester.tap(find.byKey(const ValueKey('desk-free-preset-25')));
+    await tester.ensureVisible(find.byKey(const ValueKey('desk-free-minutes-25')));
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('desk-free-minutes-25')));
     await settle(tester);
     tester.widget<FilledButton>(find.byKey(const ValueKey('desk-free-start'))).onPressed!();
     await settle(tester);
@@ -699,11 +707,47 @@ void main() {
     }
     await tester.tap(find.byKey(const ValueKey('desk-focus')));
     await settle(tester);
-    expect(find.text('حالت تمرکز'), findsOneWidget);
+    expect(find.text('Mute موقع درس یا آزمون'), findsOneWidget);
     await close(tester);
     await tester.pump();
     expect(phone.calls.last, 'stop');
   });
+
+  for (final (name, clock, on, size) in [
+    ('night-off', _night, false, const Size(390, 844)),
+    ('night-on', _night, true, const Size(390, 844)),
+    ('day-off', _day, false, const Size(390, 844)),
+    ('small', _day, false, const Size(360, 640)),
+  ]) {
+    testWidgets('the app lock has its own button in words on the desk: $name', (tester) async {
+      final before = FocusMode.instance;
+      SharedPreferences.setMockInitialValues({
+        if (on) ...{'focus_lock': true, 'focus_locked_apps': <String>['a', 'b', 'c']},
+      });
+      final focus = FocusMode.instance = FocusMode(timer, _FocusPhone()..off.clear());
+      await focus.attach();
+      addTearDown(() {
+        focus.detach();
+        FocusMode.instance = before;
+      });
+      await open(tester, saver: true, clock: clock, size: size);
+      await settle(tester);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.text('قفل برنامه‌ها'), findsOneWidget);
+      expect(find.text(on ? 'موقع درس، ۳ تا برنامه قفله' : 'روشن کن'), findsOneWidget);
+      // In view without scrolling, on small phones too.
+      expect(tester.getRect(find.byKey(const ValueKey('focus-lock-button'))).bottom, lessThanOrEqualTo(size.height));
+      if (shotDir != null) {
+        final b = tester.renderObject<RenderRepaintBoundary>(find.byKey(const ValueKey('shot')));
+        final png = await tester.runAsync(() async =>
+            (await (await b.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List());
+        File('$shotDir/lock_$name.png').writeAsBytesSync(png!);
+      }
+      await close(tester);
+    });
+  }
 
   testWidgets('empty desk screenshot', skip: shotDir == null, (tester) async {
     await open(tester, saver: true, clock: _night, task: const {});
@@ -719,7 +763,9 @@ void main() {
     File('$shotDir/desk_empty.png').writeAsBytesSync(png!);
     tester.widget<FilledButton>(find.byKey(const ValueKey('desk-free'))).onPressed!();
     await settle(tester);
-    await tester.tap(find.byKey(const ValueKey('desk-free-preset-25')));
+    await tester.ensureVisible(find.byKey(const ValueKey('desk-free-minutes-25')));
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('desk-free-minutes-25')));
     await settle(tester);
     final png2 = await tester.runAsync(() async {
       final image = await b.toImage(pixelRatio: 2);

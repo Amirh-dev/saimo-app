@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simo_learn/data/notifications/push_destination.dart';
 import 'package:simo_learn/data/notifications/timer_end_notice.dart';
+import 'package:simo_learn/data/notifications/timer_end_vibration.dart';
 import 'package:simo_learn/presentation/screens/tasks/task_timer_service.dart';
 
 class _FakePlatform implements TimerEndPlatform {
@@ -72,7 +73,7 @@ void main() {
 
     expect(platform.calls, ['schedule']);
     expect(platform.at, started.add(const Duration(minutes: 45)));
-    expect(platform.title, 'تسکت رو به پایان رسوندی ✅');
+    expect(platform.title, 'تموم شد، خسته نباشی ✅');
     expect(platform.body, '۴۵ دقیقه · ریاضی – فصل ۳');
   });
 
@@ -136,5 +137,33 @@ void main() {
 
   test('tapping the notice opens the tasks tab', () {
     expect(pushDestination({'type': kPushTypeTimerEnd}), PushDestination.tasks);
+  });
+
+  test('the vibration is soft, short, and keeps one rhythm on every phone', () {
+    // Android refuses a pattern that is all zeros or has a strength over 255.
+    expect(timerEndHeartbeat.every((s) => s.ms >= 0 && s.strength >= 0 && s.strength <= 160), isTrue);
+    expect(timerEndHeartbeat.first.strength, 0);
+    expect(timerEndHeartbeat.last.strength, lessThan(40));
+    final total = timerEndHeartbeat.fold(0, (sum, s) => sum + s.ms);
+    expect(total, lessThan(2000));
+    // Off/on pairs: an even count ends on a pulse, five pulses in all.
+    expect(timerEndPulses.length, 10);
+    // Each pulse starts at the same moment in both versions.
+    List<int> starts(Iterable<({int ms, bool on})> steps) {
+      final out = <int>[];
+      var at = 0;
+      var was = false;
+      for (final s in steps) {
+        if (s.on && !was) out.add(at);
+        was = s.on;
+        at += s.ms;
+      }
+      return out;
+    }
+
+    expect(
+      starts([for (final (i, ms) in timerEndPulses.indexed) (ms: ms, on: i.isOdd)]),
+      starts([for (final s in timerEndHeartbeat) (ms: s.ms, on: s.strength > 0)]),
+    );
   });
 }

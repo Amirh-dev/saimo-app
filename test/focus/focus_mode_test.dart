@@ -170,6 +170,29 @@ void main() {
     });
   }
 
+  Future<void> lockHost(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390 * 2, 844 * 2);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(loadAppFonts);
+    await tester.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      builder: (_, child) => RepaintBoundary(key: const ValueKey('shot'), child: child),
+      home: const Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(body: Center(child: Padding(padding: EdgeInsets.all(16), child: FocusLockButton(day: false)))),
+      ),
+    ));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('no lock button where focus mode does not exist', (tester) async {
+    phone.off = null;
+    await tester.runAsync(open);
+    await lockHost(tester);
+    expect(find.byKey(const ValueKey('focus-lock-button')), findsNothing);
+  });
+
   testWidgets('the permission is asked once, and «فعلاً نه» goes on', (tester) async {
     phone.off = {FocusNeed.quiet};
     await tester.runAsync(open);
@@ -199,12 +222,41 @@ void main() {
     expect(focus.quietReady, isTrue);
   });
 
+  testWidgets('stuck: the support chat opens over the sheet and back returns to it', (tester) async {
+    final page = focusHelpPage;
+    addTearDown(() => focusHelpPage = page);
+    focusHelpPage = (_) => const Scaffold(body: Text('support'));
+    phone.off = {FocusNeed.quiet};
+    await tester.runAsync(open);
+    await host(tester, askFocusOnce);
+    await tester.tap(find.byKey(const ValueKey('focus-help')));
+    await tester.pumpAndSettle();
+    expect(find.text('support'), findsOneWidget);
+    // The permission given meanwhile must not close the chat.
+    phone.off = {};
+    focus.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('support'), findsOneWidget);
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('support'), findsNothing);
+    expect(find.byKey(const ValueKey('focus-ask-open')), findsNothing);
+    expect(find.text('go'), findsOneWidget);
+  });
+
   testWidgets('turning the lock on: permissions, then apps, then it is on', (tester) async {
     phone.off = {FocusNeed.usage, FocusNeed.overlay};
     await tester.runAsync(open);
     await host(tester, showFocusSheet);
+    // The bell's sheet is about silence only.
+    expect(find.text('قفل برنامه‌ها'), findsNothing);
     await shot(tester, 'focus-sheet');
-    await tester.tap(find.byKey(const ValueKey('focus-lock')));
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    await lockHost(tester);
+    expect(find.text('قفل برنامه‌ها'), findsOneWidget);
+    expect(find.text('روشن کن'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('focus-lock-button')));
     await tester.pumpAndSettle();
     await shot(tester, 'focus-needs');
     for (final need in ['usage', 'overlay']) {
@@ -221,13 +273,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(focus.lockReady, isTrue);
     expect(focus.lockedApps, {'insta'});
-    await shot(tester, 'focus-sheet-on');
+    // On, the button says so and opens the lock's own sheet.
+    expect(find.text('موقع درس، ۱ تا برنامه قفله'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('focus-lock-button')));
+    await tester.pumpAndSettle();
+    await shot(tester, 'focus-lock-sheet');
+    await tester.tap(find.byKey(const ValueKey('focus-lock')));
+    await tester.pumpAndSettle();
+    expect(focus.lock, isFalse);
+    // The apps are remembered: one tap turns it back on.
+    await tester.tap(find.byKey(const ValueKey('focus-lock')));
+    await tester.pumpAndSettle();
+    expect(focus.lockReady, isTrue);
   });
 
   testWidgets('closing the app list without a choice leaves the lock off', (tester) async {
     await tester.runAsync(open);
-    await host(tester, showFocusSheet);
-    await tester.tap(find.byKey(const ValueKey('focus-lock')));
+    await lockHost(tester);
+    await tester.tap(find.byKey(const ValueKey('focus-lock-button')));
     await tester.pumpAndSettle();
     await tester.tapAt(const Offset(20, 20));
     await tester.pumpAndSettle();

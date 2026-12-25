@@ -228,7 +228,9 @@ void main() {
 
     expect(_isOn(tester, 'desk-free-kind-study'), isTrue);
     await tester.tap(_key('desk-free-kind-test'));
-    await tester.tap(_key('desk-free-preset-60'));
+    await tester.ensureVisible(_key('desk-free-minutes-60'));
+    await tester.pumpAndSettle();
+    await tester.tap(_key('desk-free-minutes-60'));
     await tester.pumpAndSettle();
     // The default study gives way to the first pick.
     expect(find.text('شروع ۶۰ دقیقه تست'), findsOneWidget);

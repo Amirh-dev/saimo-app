@@ -108,7 +108,7 @@ void main() {
       await _waitForSuggestions(tester);
       expect(_key('quick-add-simple-tags'), findsOneWidget);
 
-      await tester.tap(_key('quick-add-minutes-60'));
+      await _tapInSheet(tester, 'quick-add-minutes-60');
       await tester.pump();
       await tester.tap(_key('quick-add-submit'));
       await tester.pumpAndSettle();
@@ -126,7 +126,7 @@ void main() {
         (tester) async {
       await openQuickAdd(tester, firstTask: true);
       await tester.enterText(_key('quick-add-title'), 'خلاصه زیست');
-      await tester.tap(_key('quick-add-minutes-25'));
+      await _tapInSheet(tester, 'quick-add-minutes-25');
       await tester.pump();
 
       await tester.tap(_key('quick-add-simple-more'));

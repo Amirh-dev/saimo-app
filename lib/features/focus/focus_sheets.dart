@@ -1,8 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:simo_learn/features/focus/focus_mode.dart';
+import 'package:simo_learn/presentation/screens/messages/messages_screen.dart' show TeamChatScreen;
 import 'package:simo_learn/presentation/widgets/re_dots_loader.dart';
 import 'package:simo_learn/presentation/widgets/re_text.dart';
 import 'package:simo_learn/utils/colors.dart';
+
+/// The names of the two features, the same everywhere.
+const String kFocusLockName = 'قفل برنامه‌ها';
+const String kFocusQuietName = 'Mute موقع درس یا آزمون';
+
+/// Where [_HelpLink] leads: the chat with the team. Tests put a plain page here.
+@visibleForTesting
+WidgetBuilder focusHelpPage = (_) => const TeamChatScreen();
 
 /// Asks for Do Not Disturb access once, before the first timer or exam.
 /// Never in the way: «فعلاً نه» (or closing it) goes on to the start.
@@ -14,8 +23,42 @@ Future<void> askFocusOnce(BuildContext context) async {
   await _show<void>(context, const _AskSheet());
 }
 
-/// The two switches of focus mode.
-Future<void> showFocusSheet(BuildContext context) => _show<void>(context, const _FocusSheet());
+/// Silence while studying: its switch.
+Future<void> showFocusSheet(BuildContext context) => _show<void>(context, const _QuietSheet());
+
+/// The app lock, once it is on: its switch and its apps.
+Future<void> showFocusLockSheet(BuildContext context) => _show<void>(context, const _LockSheet());
+
+Future<void> toggleFocusQuiet() async {
+  final focus = FocusMode.instance;
+  if (focus.quietReady) return focus.setQuiet(false);
+  await focus.setQuiet(true);
+  if (!focus.quietReady) await focus.open(FocusNeed.quiet);
+}
+
+/// Turning the lock on walks through what is missing: the permissions, then
+/// the apps. Leaving either one leaves the lock off.
+Future<void> toggleFocusLock(BuildContext context) async {
+  final focus = FocusMode.instance;
+  if (focus.lockReady) return focus.setLock(false);
+  if (focus.lockNeeds.isNotEmpty) {
+    await _show<void>(context, const _LockNeedsSheet());
+    if (focus.lockNeeds.isNotEmpty || !context.mounted) return;
+  }
+  if (focus.lockedApps.isEmpty) {
+    await _show<void>(context, const FocusAppsSheet());
+    if (focus.lockedApps.isEmpty) return;
+  }
+  await focus.setLock(true);
+}
+
+/// The lock in one line, for its button and the settings.
+String focusLockHint() {
+  final focus = FocusMode.instance;
+  if (focus.lockReady) return 'موقع درس، ${focus.lockedApps.length} تا برنامه قفله';
+  if (focus.lock && focus.lockNeeds.isNotEmpty) return 'یکی از دسترسی‌ها قطع شده';
+  return 'تا درست تموم نشده، سراغشون نرو';
+}
 
 Future<T?> _show<T>(BuildContext context, Widget body) => showModalBottomSheet<T>(
       context: context,
@@ -69,6 +112,30 @@ Widget _button(String label, {Key? key, required VoidCallback? onTap, bool main 
       ),
     );
 
+/// The way out for whoever is stuck: the support chat, over the sheet, so
+/// going back lands on the same step.
+class _HelpLink extends StatelessWidget {
+  const _HelpLink({this.onBack});
+
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: TextButton.icon(
+          key: const ValueKey('focus-help'),
+          style: TextButton.styleFrom(foregroundColor: AppColors.black1, minimumSize: const Size.fromHeight(44)),
+          onPressed: () async {
+            await Navigator.of(context).push(MaterialPageRoute<void>(builder: focusHelpPage));
+            onBack?.call();
+          },
+          icon: const Icon(Icons.headset_mic_rounded, size: 18),
+          label: const ReText('جایی گیر کردی؟ به پشتیبانی پیام بده',
+              fontSize: 12.5, fontWeight: 900, color: AppColors.black1, decoration: TextDecoration.underline),
+        ),
+      );
+}
+
 // -------------------------------------------------------------- first ask
 
 class _AskSheet extends StatefulWidget {
@@ -95,7 +162,8 @@ class _AskSheetState extends State<_AskSheet> {
 
   /// Back from the settings with the permission given: straight to the start.
   void _check() {
-    if (!mounted || !_focus.quietReady) return;
+    // With the support chat on top, wait until it is closed.
+    if (!mounted || !_focus.quietReady || ModalRoute.of(context)?.isCurrent == false) return;
     _focus.removeListener(_check);
     Navigator.of(context).pop();
   }
@@ -114,14 +182,15 @@ class _AskSheetState extends State<_AskSheet> {
               ),
             ),
             const SizedBox(height: 14),
-            _title('موقع درس، گوشیت ساکت باشه؟'),
+            _title('موقع درس، گوشیت رو Mute کنیم؟'),
             const SizedBox(height: 4),
-            _text('تا وقتی تایمر یا آزمون روشنه، اعلان برنامه‌های دیگه بی‌صدا می‌شه و بعدش گوشیت خودش برمی‌گرده به حالت قبل. '
-                'تو صفحه‌ای که باز می‌شه، سایمو رو روشن کن و برگرد.'),
+            _text('تا وقتی درس می‌خونی یا آزمون می‌دی، اعلان بقیه‌ی برنامه‌ها صدا نمی‌ده. بعدش گوشیت مثل قبل می‌شه. '
+                'تو صفحه‌ی بعد، سایمو رو روشن کن و برگرد.'),
             const SizedBox(height: 16),
-            _button('روشنش می‌کنم', key: const ValueKey('focus-ask-open'), onTap: () => _focus.open(FocusNeed.quiet)),
+            _button('آره، Mute کن', key: const ValueKey('focus-ask-open'), onTap: () => _focus.open(FocusNeed.quiet)),
             const SizedBox(height: 8),
             _button('فعلاً نه', key: const ValueKey('focus-ask-later'), main: false, onTap: () => Navigator.of(context).pop()),
+            _HelpLink(onBack: _check),
           ],
         ),
       );
@@ -129,29 +198,8 @@ class _AskSheetState extends State<_AskSheet> {
 
 // --------------------------------------------------------------- settings
 
-class _FocusSheet extends StatelessWidget {
-  const _FocusSheet();
-
-  Future<void> _toggleQuiet() async {
-    final focus = FocusMode.instance;
-    if (focus.quietReady) return focus.setQuiet(false);
-    await focus.setQuiet(true);
-    if (!focus.quietReady) await focus.open(FocusNeed.quiet);
-  }
-
-  Future<void> _toggleLock(BuildContext context) async {
-    final focus = FocusMode.instance;
-    if (focus.lockReady) return focus.setLock(false);
-    if (focus.lockNeeds.isNotEmpty) {
-      await _show<void>(context, const _LockNeedsSheet());
-      if (focus.lockNeeds.isNotEmpty || !context.mounted) return;
-    }
-    if (focus.lockedApps.isEmpty) {
-      await _show<void>(context, const FocusAppsSheet());
-      if (focus.lockedApps.isEmpty) return;
-    }
-    await focus.setLock(true);
-  }
+class _QuietSheet extends StatelessWidget {
+  const _QuietSheet();
 
   @override
   Widget build(BuildContext context) {
@@ -162,37 +210,133 @@ class _FocusSheet extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _title('حالت تمرکز'),
+            _title(kFocusQuietName),
             const SizedBox(height: 4),
-            _text('فقط وقتی تایمر یا آزمون روشنه کار می‌کنه. با توقف یا استراحت، همه‌چی برمی‌گرده به حالت قبل.'),
+            _text('فقط وقتی تایمر یا آزمون روشنه کار می‌کنه. با توقف یا استراحت، گوشیت برمی‌گرده به حالت قبل.'),
             const SizedBox(height: 14),
             _SwitchRow(
               key: const ValueKey('focus-quiet'),
               icon: Icons.notifications_off_rounded,
-              title: 'بی‌صدا کردن بقیه‌ی برنامه‌ها',
-              hint: focus.quiet && !focus.quietReady ? 'اجازه‌ش داده نشده. بزن تا روشنش کنی.' : 'زنگ ساعت و اعلان‌های خود سایمو سر جاشونن.',
+              title: focus.quietReady ? 'روشنه' : 'خاموشه',
+              hint: focus.quiet && !focus.quietReady ? 'هنوز دسترسی نداره؛ بزن تا روشنش کنی.' : 'زنگ ساعت و اعلان‌های سایمو مثل همیشه صدا می‌دن.',
               value: focus.quietReady,
-              onTap: _toggleQuiet,
+              onTap: toggleFocusQuiet,
             ),
-            const SizedBox(height: 10),
-            _SwitchRow(
-              key: const ValueKey('focus-lock'),
-              icon: Icons.lock_rounded,
-              title: 'قفل برنامه‌های دیگه',
-              hint: 'برنامه‌هایی که خودت انتخاب می‌کنی باز نمی‌شن.',
-              value: focus.lockReady,
-              onTap: () => _toggleLock(context),
-            ),
-            if (focus.lockReady) ...[
-              const SizedBox(height: 10),
-              _button('${focus.lockedApps.length} برنامه قفل می‌شه، تغییرش بده',
-                  key: const ValueKey('focus-apps'), main: false, onTap: () => _show<void>(context, const FocusAppsSheet())),
-            ],
+            const _HelpLink(),
           ],
         ),
       ),
     );
   }
+}
+
+class _LockSheet extends StatelessWidget {
+  const _LockSheet();
+
+  @override
+  Widget build(BuildContext context) {
+    final focus = FocusMode.instance;
+    return ListenableBuilder(
+      listenable: focus,
+      builder: (context, _) => SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _title(kFocusLockName),
+            const SizedBox(height: 4),
+            _text('با شروع تایمر یا آزمون قفل می‌شن. هر وقت تایمر رو نگه داری یا استراحت کنی، باز می‌شن.'),
+            const SizedBox(height: 14),
+            _SwitchRow(
+              key: const ValueKey('focus-lock'),
+              icon: Icons.lock_rounded,
+              title: focus.lockReady ? 'قفل روشنه' : 'قفل خاموشه',
+              hint: focusLockHint(),
+              value: focus.lockReady,
+              onTap: () => toggleFocusLock(context),
+            ),
+            if (focus.lockReady) ...[
+              const SizedBox(height: 10),
+              _button('تغییر برنامه‌ها', key: const ValueKey('focus-apps'), main: false, onTap: () => _show<void>(context, const FocusAppsSheet())),
+            ],
+            const _HelpLink(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The app lock's own button, in words: one tap turns it on; once on, it
+/// opens the lock's sheet. Hidden where focus mode does not exist.
+class FocusLockButton extends StatelessWidget {
+  const FocusLockButton({super.key, this.day = true, this.margin = EdgeInsets.zero});
+
+  /// The desk is dark at night.
+  final bool day;
+  final EdgeInsets margin;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: FocusMode.instance,
+        builder: (context, _) {
+          final focus = FocusMode.instance;
+          if (!focus.available) return const SizedBox.shrink();
+          final on = focus.lockReady;
+          final fg = day ? AppColors.black1 : Colors.white;
+          return Padding(
+            padding: margin,
+            child: Material(
+              color: day ? Colors.white : const Color(0xFF1F2238),
+              borderRadius: BorderRadius.circular(22),
+              child: InkWell(
+                key: const ValueKey('focus-lock-button'),
+                borderRadius: BorderRadius.circular(22),
+                onTap: () => on ? showFocusLockSheet(context) : toggleFocusLock(context),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 11, 14, 11),
+                  child: Row(children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: on ? AppColors.success : (day ? AppColors.gray1 : Colors.white.withAlpha(20)),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Icon(on ? Icons.lock_rounded : Icons.lock_open_rounded, size: 20, color: on ? Colors.white : fg),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        ReText(kFocusLockName, fontSize: 14, fontWeight: 1000, color: fg, textAlign: TextAlign.right, maxLines: 1),
+                        // Shrinks a little on narrow phones, never cut.
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: ReText(focusLockHint(),
+                              fontSize: 11.5,
+                              fontWeight: 700,
+                              color: day ? const Color(0xFF6B6B73) : const Color(0xFFB9BBCB),
+                              textAlign: TextAlign.right,
+                              maxLines: 1),
+                        ),
+                      ]),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: on ? (day ? AppColors.gray1 : Colors.white.withAlpha(20)) : (day ? AppColors.black1 : Colors.white),
+                        borderRadius: BorderRadius.circular(100),
+                      ),
+                      child: ReText(on ? 'تغییر' : 'روشن کن',
+                          fontSize: 12.5, fontWeight: 1000, color: on ? fg : (day ? Colors.white : AppColors.black1)),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          );
+        },
+      );
 }
 
 class _SwitchRow extends StatelessWidget {
@@ -241,7 +385,7 @@ class _SwitchRow extends StatelessWidget {
 }
 
 /// On the exam's first page: whether the phone will be quiet, and the way to
-/// the switches. Hidden where focus mode does not exist.
+/// its switch. Hidden where focus mode does not exist.
 class FocusEntryCard extends StatelessWidget {
   const FocusEntryCard({super.key});
 
@@ -251,12 +395,7 @@ class FocusEntryCard extends StatelessWidget {
         builder: (context, _) {
           final focus = FocusMode.instance;
           if (!focus.available) return const SizedBox.shrink();
-          final state = switch ((focus.quietReady, focus.lockReady)) {
-            (true, true) => 'بقیه‌ی برنامه‌ها بی‌صدا و قفل می‌شن',
-            (true, false) => 'بقیه‌ی برنامه‌ها بی‌صدا می‌شن',
-            (false, true) => 'برنامه‌ها قفل می‌شن',
-            _ => 'خاموشه',
-          };
+          final state = focus.quietReady ? 'بقیه‌ی برنامه‌ها صدا نمی‌دن' : 'خاموشه';
           return Padding(
             padding: const EdgeInsets.only(top: 12),
             child: Material(
@@ -273,7 +412,7 @@ class FocusEntryCard extends StatelessWidget {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        const ReText('حالت تمرکز', fontSize: 14, fontWeight: 900, color: AppColors.black1, textAlign: TextAlign.right),
+                        const ReText(kFocusQuietName, fontSize: 14, fontWeight: 900, color: AppColors.black1, textAlign: TextAlign.right),
                         ReText(state, fontSize: 12, fontWeight: 600, color: AppColors.gray, textAlign: TextAlign.right),
                       ]),
                     ),
@@ -304,8 +443,8 @@ class _LockNeedsSheetState extends State<_LockNeedsSheet> {
 
   static (String, String) _copy(FocusNeed need) => switch (need) {
         FocusNeed.quiet => ('مزاحم نشوید', ''),
-        FocusNeed.usage => ('دسترسی به میزان استفاده', 'که بفهمیم کدوم برنامه باز شده'),
-        FocusNeed.overlay => ('نمایش روی برنامه‌های دیگه', 'که صفحه‌ی قفل رو نشون بدیم'),
+        FocusNeed.usage => ('دسترسی به میزان استفاده', 'تا بفهمیم کدوم برنامه رو باز کردی'),
+        FocusNeed.overlay => ('نمایش روی برنامه‌های دیگه', 'تا صفحه‌ی قفل بیاد روی اون برنامه'),
         FocusNeed.popup => ('نمایش پنجره در پس‌زمینه', 'تو «سایر مجوزها» روشنش کن'),
       };
 
@@ -318,10 +457,10 @@ class _LockNeedsSheetState extends State<_LockNeedsSheet> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _title('برای قفل کردن برنامه‌ها'),
+                _title('قبلش چند تا دسترسی لازمه'),
                 const SizedBox(height: 4),
-                _text('این‌ها رو روشن کن. هر کدوم رو بزنی صفحه‌ش باز می‌شه، سایمو رو روشن کن و برگرد. '
-                    'اسم برنامه‌هات فقط روی گوشی خودت می‌مونه.'),
+                _text('روی هر کدوم بزن، سایمو رو تو لیست پیدا کن و روشنش کن، بعد برگرد همین‌جا. '
+                    'اسم برنامه‌هات هم از گوشیت بیرون نمی‌ره.'),
                 const SizedBox(height: 14),
                 for (final need in _needs) ...[
                   _needRow(need, done: !left.contains(need)),
@@ -329,6 +468,7 @@ class _LockNeedsSheetState extends State<_LockNeedsSheet> {
                 ],
                 const SizedBox(height: 8),
                 _button('ادامه', key: const ValueKey('focus-needs-done'), onTap: left.isEmpty ? () => Navigator.of(context).pop() : null),
+                const _HelpLink(),
               ],
             ),
           );
@@ -434,7 +574,7 @@ class _FocusAppsSheetState extends State<FocusAppsSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(children: [
-          Expanded(child: _title('کدوم‌ها قفل بشن؟')),
+          Expanded(child: _title('کدوم برنامه‌ها حواست رو پرت می‌کنن؟')),
           if (apps != null)
             TextButton(
               key: const ValueKey('focus-apps-all'),
@@ -448,6 +588,7 @@ class _FocusAppsSheetState extends State<FocusAppsSheet> {
           _text('لیست برنامه‌ها باز نشد.'),
           const SizedBox(height: 12),
           _button('دوباره امتحان کن', main: false, onTap: _load),
+          const _HelpLink(),
         ] else if (apps == null)
           const SizedBox(height: 160, child: Center(child: ReDotsLoader(color: AppColors.black1)))
         else ...[
@@ -459,7 +600,7 @@ class _FocusAppsSheetState extends State<FocusAppsSheet> {
             ),
           ),
           const SizedBox(height: 12),
-          _button(_picked.isEmpty ? 'یه برنامه انتخاب کن' : 'قفل کردن ${_picked.length} برنامه',
+          _button(_picked.isEmpty ? 'حداقل یه برنامه انتخاب کن' : 'قفل کردن ${_picked.length} برنامه',
               key: const ValueKey('focus-apps-save'), onTap: _picked.isEmpty ? null : _save),
         ],
       ],

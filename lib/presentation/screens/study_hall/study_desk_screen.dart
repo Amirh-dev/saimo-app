@@ -360,7 +360,7 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
   /// False while the student only looks at the desk, before picking a task.
   bool get _hasTask => _task['id'] is String;
 
-  /// Free study from the empty desk: only a length (at most 120 minutes);
+  /// Free study from the empty desk: only a length (at most 150 minutes);
   /// what it was is asked at the end. Then the timer starts.
   Future<void> _startFree() async {
     final choice = await showDeskFreeSheet(context);
@@ -694,7 +694,7 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
                 builder: (context, _) {
                   final focus = FocusMode.instance;
                   if (!focus.available) return const SizedBox.shrink();
-                  final on = focus.quietReady || focus.lockReady;
+                  final on = focus.quietReady;
                   return Padding(
                     padding: const EdgeInsetsDirectional.only(end: 8),
                     child: _Round(
@@ -726,14 +726,19 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
         ),
         Expanded(
           child: LayoutBuilder(builder: (context, box) {
-            final sceneH = math.min(box.maxWidth * 372 / 390, math.max(210.0, box.maxHeight - 316));
+            final sceneH = math.min(box.maxWidth * 372 / 390, math.max(210.0, box.maxHeight - (FocusMode.instance.available ? 390 : 316)));
             return Column(
               children: [
                 SizedBox(height: sceneH, width: double.infinity, child: _scene(day)),
                 Expanded(
                   child: SingleChildScrollView(
                     padding: EdgeInsets.fromLTRB(16, 16, 16, 24 + MediaQuery.paddingOf(context).bottom),
-                    child: Column(children: [_card(day), const SizedBox(height: 12), _hallCard(day)]),
+                    child: Column(children: [
+                      _card(day),
+                      const SizedBox(height: 12),
+                      FocusLockButton(day: day, margin: const EdgeInsets.only(bottom: 12)),
+                      _hallCard(day),
+                    ]),
                   ),
                 ),
               ],
