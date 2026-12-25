@@ -9,6 +9,7 @@ import 'package:simo_learn/features/notes/notes_repository.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/package_screens.dart';
+import 'package:simo_learn/utils/_utils.dart';
 
 import '../tasks/support/app_fonts.dart';
 
@@ -154,7 +155,20 @@ Map<String, dynamic> _json(StoreNote n) => {
     };
 
 void main() {
-  setUpAll(loadAppFonts);
+  late HttpServer server;
+  setUpAll(() async {
+    await loadAppFonts();
+    // Widget tests block the network; the picture comes from a local server.
+    HttpOverrides.global = null;
+    server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((r) {
+      r.response.headers.contentType = ContentType('image', 'svg+xml', charset: 'utf-8');
+      r.response.write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260"><rect width="400" height="260" fill="#fbeee0"/>'
+          '<circle cx="200" cy="130" r="80" fill="#e58a8a"/><rect x="20" y="30" width="90" height="26" fill="#333"/><rect x="290" y="200" width="90" height="26" fill="#333"/></svg>');
+      r.response.close();
+    });
+  });
+  tearDownAll(() => server.close(force: true));
 
   Future<void> shoot(WidgetTester tester, String name) async {
     const dir = String.fromEnvironment('SHOT_DIR');
@@ -244,6 +258,62 @@ void main() {
     await tester.tap(find.text('۶ تای باقی‌مونده رو هم بذار'));
     await tester.pumpAndSettle();
     expect(repo.allCalls, ['n1']);
+  });
+
+  testWidgets('a picture card shows its picture, covered then open with the names', (tester) async {
+    final card = NoteCardPick.fromJson({
+      'key': 'fig',
+      'sectionKey': 's0',
+      'sectionTitle': 'قلب',
+      'kind': 'occlusion',
+      'front': 'کارت تصویری',
+      'back': 'بطن چپ، آئورت',
+      'inBox': false,
+      'frontImageURL': 'http://127.0.0.1:${server.port}/heart.svg',
+      'masks': [
+        {'x': 5, 'y': 11.5, 'w': 22.5, 'h': 10, 'target': true, 'label': 'بطن چپ'},
+        {'x': 72.5, 'y': 77, 'w': 22.5, 'h': 10, 'target': true, 'label': 'آئورت'},
+      ],
+    });
+    // Toggling the box keeps the picture.
+    expect(card.withInBox(true).masks.length, 2);
+    expect(card.withInBox(true).isPicture, isTrue);
+    final repo = await show(tester, const SizedBox());
+    repo.cards.insert(0, card);
+    await tester.pumpWidget(RepaintBoundary(
+      child: MaterialApp(home: Directionality(textDirection: TextDirection.rtl, child: CardPickScreen(key: UniqueKey(), parts: _package(owned: true).items))),
+    ));
+    Future<void> load() async {
+      for (var i = 0; i < 6; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpAndSettle();
+    await load();
+    expect(find.text('کارت تصویری'), findsNothing);
+    Finder places(Color? fill) => find.descendant(
+        of: find.byType(PickPicture),
+        matching: find.byWidgetPredicate((w) => w is DecoratedBox && w.decoration is BoxDecoration && (w.decoration as BoxDecoration).color == fill));
+    expect(places(AppColors.primary), findsNWidgets(2));
+    // The covers lie on the picture itself, also in the small card.
+    final small = tester.getSize(find.byType(PickPicture));
+    expect(small.width / small.height, closeTo(400 / 260, 0.02));
+    await shoot(tester, 'picture-pick');
+    await tester.tap(find.byType(CardThumb).first);
+    await tester.pumpAndSettle();
+    await load();
+    expect(find.text('اسم جاهای پوشیده چیه؟'), findsOneWidget);
+    await shoot(tester, 'picture-front');
+    await tester.tap(find.text('اسم جاهای پوشیده چیه؟'));
+    await tester.pumpAndSettle();
+    expect(find.text('بطن چپ، آئورت'), findsOneWidget);
+    expect(find.text('—'), findsNothing);
+    expect(places(AppColors.primary), findsNothing);
+    expect(places(null), findsNWidgets(2));
+    await shoot(tester, 'picture-back');
   });
 
   testWidgets('the gallery flips, moves and toggles one card', (tester) async {

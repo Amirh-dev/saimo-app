@@ -237,6 +237,9 @@ class NoteCardPick {
     required this.front,
     required this.back,
     required this.inBox,
+    this.frontImageUrl,
+    this.backImageUrl,
+    this.masks = const [],
   });
   final String key;
   final String sectionKey;
@@ -246,8 +249,28 @@ class NoteCardPick {
   final String back;
   final bool inBox;
 
-  NoteCardPick withInBox(bool v) =>
-      NoteCardPick(key: key, sectionKey: sectionKey, sectionTitle: sectionTitle, kind: kind, front: front, back: back, inBox: v);
+  /// The card's pictures; null in store previews and from older servers.
+  final String? frontImageUrl;
+  final String? backImageUrl;
+
+  /// A picture card's hidden places.
+  final List<ReviewMask> masks;
+
+  /// A picture card with its picture here, not just the text about it.
+  bool get isPicture => kind == 'occlusion' && frontImageUrl != null;
+
+  NoteCardPick withInBox(bool v) => NoteCardPick(
+        key: key,
+        sectionKey: sectionKey,
+        sectionTitle: sectionTitle,
+        kind: kind,
+        front: front,
+        back: back,
+        inBox: v,
+        frontImageUrl: frontImageUrl,
+        backImageUrl: backImageUrl,
+        masks: masks,
+      );
 
   factory NoteCardPick.fromJson(Map<String, dynamic> j) => NoteCardPick(
         key: j['key'] as String,
@@ -257,6 +280,12 @@ class NoteCardPick {
         front: j['front'] as String? ?? '',
         back: j['back'] as String? ?? '',
         inBox: j['inBox'] as bool? ?? false,
+        frontImageUrl: _text(j['frontImageURL']),
+        backImageUrl: _text(j['backImageURL']),
+        masks: [
+          for (final m in (j['masks'] as List? ?? const []))
+            if (m is Map<String, dynamic>) ReviewMask.fromJson(m),
+        ],
       );
 }
 
@@ -751,6 +780,11 @@ class ReviewMask {
   final double h;
   final bool target;
   final String? label;
+
+  factory ReviewMask.fromJson(Map<String, dynamic> j) {
+    double d(Object? v) => v is num ? v.toDouble() : 0;
+    return ReviewMask(x: d(j['x']), y: d(j['y']), w: d(j['w']), h: d(j['h']), target: j['target'] == true, label: _text(j['label']));
+  }
 }
 
 class ReviewItem {

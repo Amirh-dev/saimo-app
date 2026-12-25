@@ -650,15 +650,59 @@ class CardThumb extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Container(width: 18, height: 4, decoration: BoxDecoration(color: card.ink, borderRadius: BorderRadius.circular(9))),
                 const SizedBox(height: 7),
-                Expanded(
-                  child: Text(card.card.front,
-                      style: Kit.style(size: 11, weight: 800, color: Kit.ink, height: 1.65), maxLines: height < 110 ? 3 : 4, overflow: TextOverflow.ellipsis),
-                ),
+                if (card.card.isPicture)
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: OverflowBox(
+                        minHeight: 0,
+                        maxHeight: double.infinity,
+                        child: PickPicture(card: card.card),
+                      ),
+                    ),
+                  )
+                else
+                  Expanded(
+                    child: Text(card.card.front,
+                        style: Kit.style(size: 11, weight: 800, color: Kit.ink, height: 1.65), maxLines: height < 110 ? 3 : 4, overflow: TextOverflow.ellipsis),
+                  ),
               ]),
             ),
           ),
           if (toggle) PositionedDirectional(top: -7, end: -7, child: BoxToggle(on: card.card.inBox, size: 28)),
         ]),
+      );
+}
+
+/// A picture card's picture, with its hidden places covered or [open].
+class PickPicture extends StatelessWidget {
+  const PickPicture({super.key, required this.card, this.open = false});
+  final NoteCardPick card;
+  final bool open;
+
+  @override
+  Widget build(BuildContext context) => NoteImage(
+        card.frontImageUrl!,
+        fitWidth: true,
+        overlay: LayoutBuilder(builder: (context, c) {
+          final size = c.biggest;
+          return Stack(children: [
+            for (final m in card.masks)
+              Positioned(
+                left: size.width * m.x / 100,
+                top: size.height * m.y / 100,
+                width: size.width * m.w / 100,
+                height: size.height * m.h / 100,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: open ? null : AppColors.primary,
+                    border: open ? Border.all(color: kRightInk, width: 1.5) : null,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+          ]);
+        }),
       );
 }
 
@@ -715,6 +759,30 @@ class _CardGalleryScreenState extends State<CardGalleryScreen> {
     } finally {
       if (mounted) setState(() => _busy.remove(i));
     }
+  }
+
+  /// One side of a card: its picture, if it has one, and its text.
+  Widget _face(NoteCardPick card, bool back) {
+    final picture = card.isPicture;
+    final image = back ? card.backImageUrl : card.frontImageUrl;
+    final text = back
+        ? card.back
+        : picture
+            ? 'اسم جاهای پوشیده چیه؟'
+            : card.front;
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      if (picture)
+        ClipRRect(borderRadius: BorderRadius.circular(12), child: PickPicture(card: card, open: back))
+      else if (image != null)
+        ClipRRect(borderRadius: BorderRadius.circular(12), child: NoteImage(image, fitWidth: true)),
+      if ((picture || image != null) && text.isNotEmpty) const SizedBox(height: 12),
+      if (text.isNotEmpty || (!picture && image == null))
+        Text(
+          text.isEmpty ? 'این کارت متنی نداره.' : text,
+          style: Kit.style(size: picture ? 15 : 20, weight: 900, color: Kit.ink, height: 1.8),
+          textAlign: TextAlign.center,
+        ),
+    ]);
   }
 
   @override
@@ -786,11 +854,8 @@ class _CardGalleryScreenState extends State<CardGalleryScreen> {
                                 Expanded(
                                   child: Center(
                                     child: SingleChildScrollView(
-                                      child: Text(
-                                        back ? (c.card.back.isEmpty ? '—' : c.card.back) : c.card.front,
-                                        style: Kit.style(size: 20, weight: 900, color: Kit.ink, height: 1.8),
-                                        textAlign: TextAlign.center,
-                                      ),
+                                      padding: const EdgeInsets.symmetric(vertical: 10),
+                                      child: _face(c.card, back),
                                     ),
                                   ),
                                 ),

@@ -271,10 +271,11 @@ mutation SetNoteReviewItem($noteID: ID!, $source: ReviewSource!, $key: String!, 
 
   /// An owned note's cards with whether each is in the box.
   Future<List<NoteCardPick>> noteCards(String noteId) async {
-    final data = await _q(r'''
-query NoteCards($noteID: ID!) {
-  noteCards(noteID: $noteID) { key sectionKey sectionTitle kind front back inBox }
-}''', {'noteID': noteId});
+    String query(String more) => '''
+query NoteCards(\$noteID: ID!) {
+  noteCards(noteID: \$noteID) { key sectionKey sectionTitle kind front back inBox$more }
+}''';
+    final data = await _newestOf([query(' frontImageURL backImageURL masks { x y w h target label }'), query('')], {'noteID': noteId});
     return [
       for (final c in (data['noteCards'] as List? ?? const []))
         if (c is Map<String, dynamic>) NoteCardPick.fromJson(c),
