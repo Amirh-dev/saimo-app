@@ -10,6 +10,8 @@ import 'package:simo_learn/presentation/screens/consultants/my_review.dart';
 import 'package:simo_learn/presentation/screens/consultants/reviews_sheet.dart';
 import 'package:simo_learn/presentation/widgets/_widgets.dart';
 import 'package:simo_learn/utils/_utils.dart';
+import 'package:simo_learn/utils/jalali_text.dart';
+import 'package:shamsi_date/shamsi_date.dart';
 import 'package:solar_icons/solar_icons.dart';
 
 /// Opens a counselor's details page («جزئیات» on the list card). [onSelect]
@@ -32,8 +34,9 @@ Future<void> openConsultantDetails(
 }
 
 /// Everything a student needs to choose a counselor, top to bottom: who they
-/// are and their numbers, why them, academic record, what counseling with
-/// them gives, personality, the verified student card and reviews. Every
+/// are with their numbers and résumé, why them and their personality, reviews,
+/// what counseling with them gives, and the academic record with the verified
+/// student card. Every
 /// section is left out when the counselor has not filled it in. Pops `true`
 /// when the student taps «انتخاب مشاور».
 class ConsultantDetailsScreen extends StatefulWidget {
@@ -52,13 +55,12 @@ class ConsultantDetailsScreen extends StatefulWidget {
 }
 
 class _ConsultantDetailsScreenState extends State<ConsultantDetailsScreen> {
-  /// Reviews previewed on the page; the rest open in the reviews sheet.
-  static const int _previewReviews = 2;
+  /// Reviews in the sideways row; the rest open in the reviews sheet.
+  static const int _previewReviews = 6;
 
   final GlobalKey _reviewsKey = GlobalKey();
   int? _studentCount;
   List<CounselorReview> _reviews = const [];
-  final Set<String> _openReviews = {};
   bool _storyOpen = false;
 
   /// The student's own review, for those who had this counselor.
@@ -136,18 +138,8 @@ class _ConsultantDetailsScreenState extends State<ConsultantDetailsScreen> {
     showCounselorReviewsSheet(context, repository: repository, consultant: _c);
   }
 
-  /// Timeline rows: the academic record, or for older profiles the résumé
-  /// lines after the highlight.
-  List<CounselorEducation> get _timeline => _c.education.isNotEmpty
-      ? _c.education
-      : [
-          for (final item in _c.resume.skip(1))
-            CounselorEducation(title: item.title),
-        ];
-
   @override
   Widget build(BuildContext context) {
-    final timeline = _timeline;
     return Scaffold(
       backgroundColor: AppColors.gray1,
       body: Column(
@@ -167,13 +159,21 @@ class _ConsultantDetailsScreenState extends State<ConsultantDetailsScreen> {
                     if (_c.intro.isNotEmpty || _c.bio.isNotEmpty) ...[
                       const SizedBox(height: 14),
                       _buildIntro(),
-                    ],
-                    if (timeline.isNotEmpty) ...[
+                    ] else if (_c.traits.isNotEmpty) ...[
                       const SizedBox(height: 14),
                       _Section(
-                        title: 'سوابق تحصیلی',
-                        child: _Timeline(items: timeline),
+                        title: 'ویژگی‌های شخصیتی',
+                        child: _Traits(_c.traits),
                       ),
+                    ],
+                    if (_c.ratingCount > 0) ...[
+                      const SizedBox(height: 22),
+                      _buildReviews(),
+                      const SizedBox(height: 8),
+                    ] else if (_myReview != null) ...[
+                      const SizedBox(height: 14),
+                      MyReviewCard(
+                          controller: _myReview!, counselorName: _c.name),
                     ],
                     if (_c.skills.isNotEmpty) ...[
                       const SizedBox(height: 14),
@@ -181,38 +181,39 @@ class _ConsultantDetailsScreenState extends State<ConsultantDetailsScreen> {
                         title: 'در مشاوره با من چی می‌گیری',
                         child: Column(
                           children: [
-                            for (var i = 0; i < _c.skills.length; i++) ...[
-                              if (i > 0) const SizedBox(height: 8),
-                              _SkillTile(skill: _c.skills[i]),
+                            for (final (i, skill) in _c.skills.indexed) ...[
+                              if (i > 0)
+                                const Divider(
+                                  height: 25,
+                                  thickness: 1,
+                                  color: AppColors.gray2,
+                                ),
+                              _SkillRow(skill: skill),
                             ],
                           ],
                         ),
                       ),
                     ],
-                    if (_c.traits.isNotEmpty) ...[
+                    if (_c.education.isNotEmpty || _c.isVerified) ...[
                       const SizedBox(height: 14),
                       _Section(
-                        title: 'ویژگی‌های شخصیتی',
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
+                        title: 'سوابق تحصیلی',
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            for (final trait in _c.traits) _TraitChip(trait),
+                            if (_c.education.isNotEmpty)
+                              _Timeline(items: _c.education),
+                            if (_c.education.isNotEmpty && _c.isVerified)
+                              const Divider(
+                                height: 29,
+                                thickness: 1,
+                                color: AppColors.gray2,
+                              ),
+                            if (_c.studentCardUrl case final url?)
+                              _VerifiedRow(url: url),
                           ],
                         ),
                       ),
-                    ],
-                    if (_c.studentCardUrl != null) ...[
-                      const SizedBox(height: 14),
-                      _VerifiedCard(url: _c.studentCardUrl!),
-                    ],
-                    if (_c.ratingCount > 0) ...[
-                      const SizedBox(height: 22),
-                      _buildReviews(),
-                    ] else if (_myReview != null) ...[
-                      const SizedBox(height: 22),
-                      MyReviewCard(
-                          controller: _myReview!, counselorName: _c.name),
                     ],
                   ],
                 ),
@@ -261,110 +262,119 @@ class _ConsultantDetailsScreenState extends State<ConsultantDetailsScreen> {
   }
 
   Widget _buildHero() {
-    final highlight = _c.resume.isEmpty ? null : _c.resume.first;
-    final stats = <(String, String)>[
+    final resume = _c.resume;
+    final rated = _c.ratingCount > 0;
+    final stats = <Widget>[
+      if (rated)
+        Semantics(
+          button: true,
+          label: 'رفتن به نظرات',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _scrollToReviews,
+            child: _Stat(
+              value: _c.rating,
+              label:
+                  'از ${convertToPersianNumbers(_c.ratingCount.toString())} نظر',
+              star: true,
+            ),
+          ),
+        ),
       if ((_c.experienceYears ?? 0) > 0)
-        (
-          '${convertToPersianNumbers(_c.experienceYears.toString())} سال',
-          'سابقه مشاوره'
+        _Stat(
+          value: '${convertToPersianNumbers(_c.experienceYears.toString())} سال',
+          label: 'سابقه مشاوره',
         ),
       if ((_studentCount ?? 0) > 0)
-        (convertToPersianNumbers(_studentCount.toString()), 'دانش‌آموز'),
+        _Stat(
+          value: convertToPersianNumbers(_studentCount.toString()),
+          label: 'دانش‌آموز',
+        ),
     ];
     return _Card(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Center(
-            child: _HeroAvatar(path: _c.avatar, verified: _c.isVerified),
+          Row(
+            children: [
+              CounselorPhoto(path: _c.avatar, width: 108, height: 126),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: ReText(
+                            _c.name,
+                            color: AppColors.black1,
+                            fontSize: 20,
+                            fontWeight: 1000,
+                            textAlign: TextAlign.right,
+                            maxLines: 2,
+                          ),
+                        ),
+                        if (_c.isVerified) ...[
+                          const SizedBox(width: 6),
+                          const CounselorVerifiedTick(size: 20),
+                        ],
+                      ],
+                    ),
+                    if (_c.specialty.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      ReText(
+                        _c.specialty,
+                        color: AppColors.dark8Color,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        textAlign: TextAlign.right,
+                        maxLines: 2,
+                      ),
+                    ],
+                    if (!rated) ...[
+                      const SizedBox(height: 10),
+                      const Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: _SoftChip('مشاور جدید'),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
-          ReText(
-            _c.name,
-            color: AppColors.black1,
-            fontSize: 20,
-            fontWeight: 1000,
-            textAlign: TextAlign.center,
-          ),
-          if (_c.specialty.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            ReText(
-              _c.specialty,
-              color: AppColors.dark8Color,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-            ),
-          ],
-          const SizedBox(height: 10),
-          Center(child: _buildRatingPill()),
-          if (highlight != null) ...[
-            const SizedBox(height: 16),
-            _HighlightPill(title: highlight.title),
-          ],
           if (stats.isNotEmpty) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 16),
             Row(
               children: [
-                for (var i = 0; i < stats.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  Expanded(
-                    child: _StatTile(value: stats[i].$1, label: stats[i].$2),
-                  ),
+                for (final (i, stat) in stats.indexed) ...[
+                  if (i > 0)
+                    Container(width: 1, height: 32, color: AppColors.gray2),
+                  Expanded(child: stat),
                 ],
               ],
             ),
           ],
+          if (resume.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+              decoration: BoxDecoration(
+                color: AppColors.gray1,
+                borderRadius: BorderRadius.circular(22),
+              ),
+              child: Column(
+                children: [
+                  for (final (i, item) in resume.indexed)
+                    CounselorResumeLine(item.title,
+                        first: i == 0, fontSize: 13.5),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
-    );
-  }
-
-  Widget _buildRatingPill() {
-    final rated = _c.ratingCount > 0;
-    final pill = Container(
-      height: 34,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: BoxDecoration(
-        color: AppColors.gray1,
-        borderRadius: BorderRadius.circular(100),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (rated) ...[
-            const Icon(Icons.star_rounded, size: 16, color: AppColors.simoCoin),
-            const SizedBox(width: 4),
-            ReText(
-              _c.rating,
-              color: AppColors.black1,
-              fontSize: 12,
-              fontWeight: 900,
-            ),
-            const SizedBox(width: 4),
-            ReText(
-              'از ${convertToPersianNumbers(_c.ratingCount.toString())} نظر',
-              color: AppColors.dark8Color,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-            ),
-          ] else
-            const ReText(
-              'مشاور جدید',
-              color: AppColors.black1,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-            ),
-        ],
-      ),
-    );
-    if (!rated) return pill;
-    return Semantics(
-      button: true,
-      label: 'رفتن به نظرات',
-      child: GestureDetector(onTap: _scrollToReviews, child: pill),
     );
   }
 
@@ -391,8 +401,8 @@ class _ConsultantDetailsScreenState extends State<ConsultantDetailsScreen> {
             ReText(
               pitch,
               color: AppColors.black1,
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
               textAlign: TextAlign.right,
               lineHeight: 1.9,
               maxLines: null,
@@ -406,14 +416,33 @@ class _ConsultantDetailsScreenState extends State<ConsultantDetailsScreen> {
               alignment: Alignment.topCenter,
               child: storyBody,
             ),
-            const SizedBox(height: 10),
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: _SoftButton(
+              child: _TextLink(
                 label: _storyOpen ? 'بستن' : 'داستان من',
+                icon: _storyOpen
+                    ? SolarIconsOutline.altArrowUp
+                    : SolarIconsOutline.altArrowDown,
+                color: AppColors.black1,
                 onTap: () => setState(() => _storyOpen = !_storyOpen),
               ),
             ),
+          ],
+          if (_c.traits.isNotEmpty) ...[
+            Divider(
+              height: story.isNotEmpty ? 17 : 29,
+              thickness: 1,
+              color: AppColors.gray2,
+            ),
+            const ReText(
+              'ویژگی‌های شخصیتی',
+              color: AppColors.gray,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              textAlign: TextAlign.right,
+            ),
+            const SizedBox(height: 8),
+            _Traits(_c.traits),
           ],
         ],
       ),
@@ -426,64 +455,57 @@ class _ConsultantDetailsScreenState extends State<ConsultantDetailsScreen> {
       key: _reviewsKey,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Padding(
-          padding: EdgeInsetsDirectional.only(start: 4, bottom: 12),
-          child: ReText(
-            'نظرات دانش‌آموزان',
-            color: AppColors.black1,
-            fontSize: 16,
-            fontWeight: 900,
-            textAlign: TextAlign.right,
-          ),
-        ),
-        Container(
-          height: 60,
-          padding: const EdgeInsetsDirectional.only(start: 10, end: 18),
-          decoration: BoxDecoration(
-            color: kCoinSoft,
-            borderRadius: BorderRadius.circular(100),
-          ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Row(
             children: [
-              const CoinBadge(icon: Icons.star_rounded),
-              const SizedBox(width: 12),
-              ReText(
-                _c.rating,
-                color: AppColors.black1,
-                fontSize: 22,
-                fontWeight: 1000,
+              const Expanded(
+                child: ReText(
+                  'نظرات دانش‌آموزان',
+                  color: AppColors.black1,
+                  fontSize: 16,
+                  fontWeight: 900,
+                  textAlign: TextAlign.right,
+                ),
               ),
-              const SizedBox(width: 8),
-              ReText(
-                'از $count نظر',
-                color: AppColors.dark8Color,
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-              ),
+              _TextLink(label: 'دیدن همه $count نظر', onTap: _openAllReviews),
             ],
           ),
         ),
+        if (_reviews.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          LayoutBuilder(
+            builder: (context, box) => SingleChildScrollView(
+              key: const ValueKey('counselor-reviews-row'),
+              scrollDirection: Axis.horizontal,
+              // Cards slide out to the screen edges, past the page padding.
+              clipBehavior: Clip.none,
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (i, review) in _reviews.indexed) ...[
+                      if (i > 0) const SizedBox(width: 10),
+                      SizedBox(
+                        // A lone review fills the row; otherwise the next
+                        // one peeks in.
+                        width: _reviews.length == 1
+                            ? box.maxWidth
+                            : box.maxWidth * 0.82,
+                        child: _ReviewPreview(
+                            review: review, onTap: _openAllReviews),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
         if (_myReview != null) ...[
           const SizedBox(height: 14),
           MyReviewCard(controller: _myReview!, counselorName: _c.name),
         ],
-        for (final review in _reviews) ...[
-          const SizedBox(height: 12),
-          CounselorReviewCard(
-            review: review,
-            expanded: _openReviews.contains(review.id),
-            onToggle: () => setState(() {
-              if (!_openReviews.remove(review.id)) _openReviews.add(review.id);
-            }),
-          ),
-        ],
-        const SizedBox(height: 12),
-        Center(
-          child: _WhiteButton(
-            label: 'دیدن همه $count نظر',
-            onTap: _openAllReviews,
-          ),
-        ),
       ],
     );
   }
@@ -567,98 +589,121 @@ class _Section extends StatelessWidget {
   }
 }
 
-class _HeroAvatar extends StatelessWidget {
-  const _HeroAvatar({required this.path, required this.verified});
+/// A counselor's photo as a tall rounded tile, or a person icon when there is
+/// none.
+class CounselorPhoto extends StatelessWidget {
+  const CounselorPhoto({
+    super.key,
+    required this.path,
+    this.width = 84,
+    this.height = 98,
+  });
 
   final String path;
-  final bool verified;
+  final double width;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
-    const fallback = Icon(SolarIconsBold.user, size: 40, color: AppColors.gray);
-    final image = path.startsWith('http')
-        ? NetImage(
-            path,
-            fit: BoxFit.cover,
-            cacheWidth: 288,
-            errorBuilder: (_, __, ___) => fallback,
-          )
-        : Image.asset(
-            path,
-            fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => fallback,
-          );
-    return Semantics(
-      label: verified ? 'دانشجو بودنش تأیید شده' : null,
-      child: SizedBox(
-        width: 96,
-        height: 96,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Container(
-              width: 96,
-              height: 96,
-              decoration: const BoxDecoration(
-                color: AppColors.gray1,
-                shape: BoxShape.circle,
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: image,
+    final fallback = Center(
+      child: Icon(SolarIconsBold.user, size: width * 0.42, color: AppColors.gray),
+    );
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: AppColors.gray2,
+        borderRadius: BorderRadius.circular(width * 0.27),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: path.startsWith('http')
+          ? NetImage(
+              path,
+              fit: BoxFit.cover,
+              cacheWidth: (width * 3).round(),
+              errorBuilder: (_, __, ___) => fallback,
+            )
+          : Image.asset(
+              path,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => fallback,
             ),
-            if (verified)
-              PositionedDirectional(
-                bottom: 2,
-                end: 2,
-                child: Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: AppColors.secondary,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.whiteSec, width: 3),
-                  ),
-                  child: const Icon(
-                    Icons.check_rounded,
-                    size: 15,
-                    color: AppColors.whiteSec,
-                  ),
-                ),
-              ),
-          ],
+    );
+  }
+}
+
+/// The blue tick of a counselor whose student card was verified.
+class CounselorVerifiedTick extends StatelessWidget {
+  const CounselorVerifiedTick({super.key, this.size = 17});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'دانشجو بودنش تأیید شده',
+      child: Container(
+        width: size,
+        height: size,
+        decoration: const BoxDecoration(
+          color: AppColors.secondary,
+          shape: BoxShape.circle,
         ),
+        child: Icon(Icons.check_rounded,
+            size: size * 0.7, color: AppColors.whiteSec),
       ),
     );
   }
 }
 
-/// The strongest résumé line, as on the list card.
-class _HighlightPill extends StatelessWidget {
-  const _HighlightPill({required this.title});
+/// One résumé item on its own line; the [first], the strongest, has the cup.
+class CounselorResumeLine extends StatelessWidget {
+  const CounselorResumeLine(
+    this.title, {
+    super.key,
+    required this.first,
+    this.fontSize = 12.5,
+  });
 
   final String title;
+  final bool first;
+  final double fontSize;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      constraints: const BoxConstraints(minHeight: 60),
-      padding: const EdgeInsetsDirectional.fromSTEB(10, 10, 18, 10),
-      decoration: BoxDecoration(
-        color: kCoinSoft,
-        borderRadius: BorderRadius.circular(100),
-      ),
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const CoinBadge(icon: SolarIconsOutline.cupStar),
-          const SizedBox(width: 12),
+          SizedBox(
+            width: 16,
+            height: 21,
+            child: Center(
+              child: first
+                  ? const Icon(SolarIconsOutline.cupStar,
+                      size: 16, color: Color(0xFFD99A12))
+                  : Container(
+                      width: 5,
+                      height: 5,
+                      decoration: const BoxDecoration(
+                        color: AppColors.gray,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+            ),
+          ),
+          const SizedBox(width: 7),
           Expanded(
             child: ReText(
               title,
-              color: AppColors.black1,
-              fontSize: 16,
-              fontWeight: 900,
+              color: first ? AppColors.black1 : AppColors.dark8Color,
+              fontSize: fontSize,
+              fontWeight: first ? 900 : FontWeight.w600,
               textAlign: TextAlign.right,
-              maxLines: 2,
+              lineHeight: 1.6,
+              maxLines: null,
+              overflow: TextOverflow.visible,
             ),
           ),
         ],
@@ -667,38 +712,115 @@ class _HighlightPill extends StatelessWidget {
   }
 }
 
-class _StatTile extends StatelessWidget {
-  const _StatTile({required this.value, required this.label});
+class _Stat extends StatelessWidget {
+  const _Stat({required this.value, required this.label, this.star = false});
 
   final String value;
   final String label;
+  final bool star;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
-      decoration: BoxDecoration(
-        color: AppColors.gray1,
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Column(
-        children: [
-          ReText(
-            value,
-            color: AppColors.black1,
-            fontSize: 17,
-            fontWeight: 1000,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 2),
-          ReText(
-            label,
-            color: AppColors.dark8Color,
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            textAlign: TextAlign.center,
-          ),
-        ],
+    return Column(
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (star) ...[
+              const Icon(Icons.star_rounded,
+                  size: 18, color: AppColors.simoCoin),
+              const SizedBox(width: 3),
+            ],
+            ReText(
+              value,
+              color: AppColors.black1,
+              fontSize: 17,
+              fontWeight: 1000,
+            ),
+          ],
+        ),
+        const SizedBox(height: 2),
+        ReText(
+          label,
+          color: AppColors.dark8Color,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          textAlign: TextAlign.center,
+        ),
+      ],
+    );
+  }
+}
+
+/// A review in the sideways row, cut to four lines; a tap opens them all.
+class _ReviewPreview extends StatelessWidget {
+  const _ReviewPreview({required this.review, required this.onTap});
+
+  final CounselorReview review;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final date = Jalali.fromDateTime(review.createdAt);
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppColors.whiteSec,
+          borderRadius: BorderRadius.circular(26),
+          boxShadow: kCounselorCardShadow,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: ReText(
+                    review.authorName,
+                    color: AppColors.black1,
+                    fontSize: 14,
+                    fontWeight: 900,
+                    textAlign: TextAlign.right,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ReText(
+                  '${JalaliText.dayMonth(date)} ${date.year}',
+                  color: AppColors.gray,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                for (var i = 1; i <= 5; i++)
+                  Icon(
+                    Icons.star_rounded,
+                    size: 17,
+                    color: i <= review.score
+                        ? AppColors.simoCoin
+                        : AppColors.gray2,
+                  ),
+              ],
+            ),
+            if (review.comment case final comment?) ...[
+              const SizedBox(height: 8),
+              ReText(
+                comment,
+                color: AppColors.black1,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                textAlign: TextAlign.right,
+                lineHeight: 1.9,
+                maxLines: 4,
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -787,225 +909,187 @@ class _Timeline extends StatelessWidget {
   }
 }
 
-class _SkillTile extends StatelessWidget {
-  const _SkillTile({required this.skill});
+class _SkillRow extends StatelessWidget {
+  const _SkillRow({required this.skill});
 
   final CounselorSkill skill;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.gray1,
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: AppColors.whiteSec,
-              shape: BoxShape.circle,
-              boxShadow: kCounselorPillShadow,
-            ),
-            child: const Icon(
-              SolarIconsOutline.checkCircle,
-              size: 20,
-              color: AppColors.black1,
-            ),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 32,
+          height: 32,
+          margin: const EdgeInsets.only(top: 2),
+          decoration: BoxDecoration(
+            color: AppColors.secondary.withOpacity(0.1),
+            shape: BoxShape.circle,
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
+          child: const Icon(Icons.check_rounded,
+              size: 18, color: AppColors.secondary),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ReText(
+                skill.title,
+                color: AppColors.black1,
+                fontSize: 14,
+                fontWeight: 900,
+                textAlign: TextAlign.right,
+                maxLines: 2,
+              ),
+              if (skill.description.isNotEmpty) ...[
                 const SizedBox(height: 2),
                 ReText(
-                  skill.title,
-                  color: AppColors.black1,
-                  fontSize: 14,
-                  fontWeight: 900,
+                  skill.description,
+                  color: AppColors.dark8Color,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
                   textAlign: TextAlign.right,
-                  maxLines: 2,
+                  lineHeight: 1.8,
+                  maxLines: null,
+                  overflow: TextOverflow.visible,
                 ),
-                if (skill.description.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  ReText(
-                    skill.description,
-                    color: AppColors.dark8Color,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    textAlign: TextAlign.right,
-                    lineHeight: 1.8,
-                    maxLines: null,
-                    overflow: TextOverflow.visible,
-                  ),
-                ],
               ],
-            ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
-class _TraitChip extends StatelessWidget {
-  const _TraitChip(this.label);
+class _Traits extends StatelessWidget {
+  const _Traits(this.traits);
+
+  final List<String> traits;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [for (final trait in traits) _SoftChip(trait)],
+    );
+  }
+}
+
+class _SoftChip extends StatelessWidget {
+  const _SoftChip(this.label);
 
   final String label;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 40,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
       decoration: BoxDecoration(
-        color: AppColors.whiteSec,
+        color: AppColors.gray1,
         borderRadius: BorderRadius.circular(100),
-        boxShadow: kCounselorPillShadow,
       ),
-      child: Center(
-        widthFactor: 1,
-        child: ReText(
-          label,
-          color: AppColors.black1,
-          fontSize: 13,
-          fontWeight: FontWeight.w800,
-        ),
+      child: ReText(
+        label,
+        color: AppColors.black1,
+        fontSize: 12,
+        fontWeight: FontWeight.w800,
       ),
     );
   }
 }
 
-/// The administrator-verified student card the counselor uploaded.
-class _VerifiedCard extends StatelessWidget {
-  const _VerifiedCard({required this.url});
+/// The administrator-verified student card, opened with «دیدن کارت».
+class _VerifiedRow extends StatelessWidget {
+  const _VerifiedRow({required this.url});
 
   final String url;
 
-  @override
-  Widget build(BuildContext context) {
-    return _Card(
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+  void _open(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => Dialog(
+        backgroundColor: AppColors.whiteSec,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(32)),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: AppColors.secondary.withOpacity(0.1),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  SolarIconsOutline.shieldCheck,
-                  size: 18,
-                  color: AppColors.secondary,
-                ),
-              ),
-              const SizedBox(width: 10),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ReText(
-                      'دانشجو بودنش تأیید شده',
-                      color: AppColors.black1,
-                      fontSize: 16,
-                      fontWeight: 900,
-                      textAlign: TextAlign.right,
-                    ),
-                    ReText(
-                      'سایمو کارت دانشجویی‌ش رو بررسی کرده.',
-                      color: AppColors.dark8Color,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      textAlign: TextAlign.right,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppColors.gray1,
-              borderRadius: BorderRadius.circular(24),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 220),
-                child: NetImage(
-                  url,
-                  key: const ValueKey('student-card-photo'),
-                  fit: BoxFit.contain,
-                  cacheWidth: 900,
-                  errorBuilder: (_, __, ___) => const SizedBox(
-                    height: 120,
-                    child: Center(
-                      child: Icon(
-                        SolarIconsOutline.gallery,
-                        color: AppColors.gray,
+              ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 420),
+                  child: NetImage(
+                    url,
+                    key: const ValueKey('student-card-photo'),
+                    fit: BoxFit.contain,
+                    cacheWidth: 900,
+                    errorBuilder: (_, __, ___) => const SizedBox(
+                      height: 160,
+                      child: Center(
+                        child: Icon(
+                          SolarIconsOutline.gallery,
+                          color: AppColors.gray,
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SoftButton extends StatelessWidget {
-  const _SoftButton({required this.label, required this.onTap});
-
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          height: 36,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          decoration: BoxDecoration(
-            color: AppColors.gray1,
-            borderRadius: BorderRadius.circular(100),
-          ),
-          child: Center(
-            widthFactor: 1,
-            child: ReText(
-              label,
-              color: AppColors.black1,
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-            ),
+              const SizedBox(height: 12),
+              const ReText(
+                'سایمو کارت دانشجویی‌ش رو بررسی کرده.',
+                color: AppColors.dark8Color,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+              ),
+            ],
           ),
         ),
       ),
     );
   }
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        const CounselorVerifiedTick(size: 20),
+        const SizedBox(width: 8),
+        const Expanded(
+          child: ReText(
+            'دانشجو بودنش تأیید شده',
+            color: AppColors.black1,
+            fontSize: 13.5,
+            fontWeight: 900,
+            textAlign: TextAlign.right,
+          ),
+        ),
+        _TextLink(label: 'دیدن کارت', onTap: () => _open(context)),
+      ],
+    );
+  }
 }
 
-class _WhiteButton extends StatelessWidget {
-  const _WhiteButton({required this.label, required this.onTap});
+/// A quiet «… ‹» link at the end of a row.
+class _TextLink extends StatelessWidget {
+  const _TextLink({
+    required this.label,
+    required this.onTap,
+    this.icon = SolarIconsOutline.altArrowLeft,
+    this.color = AppColors.dark8Color,
+  });
 
   final String label;
+  final IconData icon;
+  final Color color;
   final VoidCallback onTap;
 
   @override
@@ -1013,30 +1097,21 @@ class _WhiteButton extends StatelessWidget {
     return Semantics(
       button: true,
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Container(
-          height: 48,
-          padding: const EdgeInsets.symmetric(horizontal: 22),
-          decoration: BoxDecoration(
-            color: AppColors.whiteSec,
-            borderRadius: BorderRadius.circular(100),
-            boxShadow: kCounselorPillShadow,
-          ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               ReText(
                 label,
-                color: AppColors.black1,
-                fontSize: 13,
+                color: color,
+                fontSize: 12.5,
                 fontWeight: FontWeight.w800,
               ),
-              const SizedBox(width: 4),
-              const Icon(
-                SolarIconsOutline.altArrowLeft,
-                size: 16,
-                color: AppColors.black1,
-              ),
+              const SizedBox(width: 3),
+              Icon(icon, size: 14, color: color),
             ],
           ),
         ),

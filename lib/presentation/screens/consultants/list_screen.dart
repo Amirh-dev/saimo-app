@@ -28,8 +28,8 @@ import 'package:simo_learn/presentation/widgets/notice_card.dart';
 import 'package:simo_learn/utils/_utils.dart';
 import 'package:solar_icons/solar_icons.dart';
 
-/// Screen 2 of the consultants flow: the consultants list with expandable
-/// (accordion) cards. Loads counselors from the API; when that fails it says
+/// Screen 2 of the consultants flow: the consultants list. A card opens the
+/// counselor's details page, where they are chosen. Loads counselors from the API; when that fails it says
 /// why (no access for this account, or a connection problem) instead.
 class ConsultantListScreen extends StatefulWidget {
   const ConsultantListScreen({
@@ -39,7 +39,7 @@ class ConsultantListScreen extends StatefulWidget {
     this.startWith,
   });
 
-  /// Fires when the user taps "انتخاب مشاور" on an expanded card. When null,
+  /// Fires when the user taps "انتخاب مشاور" on a details page. When null,
   /// the screen drives the full request flow itself.
   final ValueChanged<Consultant>? onSelect;
 
@@ -69,9 +69,6 @@ class _ConsultantListScreenState extends State<ConsultantListScreen> {
 
   /// The support button shrinks to its icon while the list scrolls.
   bool _supportCollapsed = false;
-
-  // The top match opens with its résumé and button showing.
-  int _expandedIndex = 0;
 
   /// The student's major; null until known or when none is set.
   UserMajor? _studentMajor;
@@ -139,12 +136,6 @@ class _ConsultantListScreenState extends State<ConsultantListScreen> {
         _loading = false;
       });
     }
-  }
-
-  void _toggle(int index) {
-    setState(() {
-      _expandedIndex = _expandedIndex == index ? -1 : index;
-    });
   }
 
   // Plan + duration → invoice → request + online payment.
@@ -470,14 +461,11 @@ class _ConsultantListScreenState extends State<ConsultantListScreen> {
           ),
           const SizedBox(height: 16),
           for (var index = 0; index < _consultants.length; index++) ...[
-            if (index > 0) const SizedBox(height: 14),
+            if (index > 0) const SizedBox(height: 12),
             _ConsultantCard(
               consultant: _consultants[index],
-              expanded: index == _expandedIndex,
               showMajor: !matched,
-              onToggle: () => _toggle(index),
-              onShowDetails: () => _showDetails(_consultants[index]),
-              onSelect: () => _select(_consultants[index]),
+              onTap: () => _showDetails(_consultants[index]),
             ),
           ],
         ],
@@ -678,411 +666,158 @@ class _VerifyingCard extends StatelessWidget {
   }
 }
 
+/// One counselor: photo, name, rating and the whole résumé, laid out the same
+/// on every card so they compare at a glance. A tap opens the details page.
 class _ConsultantCard extends StatelessWidget {
   const _ConsultantCard({
     required this.consultant,
-    required this.expanded,
-    required this.onToggle,
-    required this.onSelect,
-    required this.onShowDetails,
     required this.showMajor,
+    required this.onTap,
   });
 
   final Consultant consultant;
-  final bool expanded;
   final bool showMajor;
-  final VoidCallback onToggle;
-  final VoidCallback onSelect;
-  final VoidCallback onShowDetails;
+  final VoidCallback onTap;
 
-  // A single shared curve/duration keeps the radius, size and fade in sync so
-  // the card feels like one smooth morph rather than three separate tweens.
-  static const Duration _animDuration = Duration(milliseconds: 280);
-  static const Curve _animCurve = Curves.easeInOutCubic;
-
-  /// The first résumé item is the counselor's strongest point; it is shown
-  /// as the highlight, even on a closed card.
-  ConsultantResumeItem? get _highlight =>
-      consultant.resume.isEmpty ? null : consultant.resume.first;
+  /// «۴ سال سابقه مشاوره», unless a résumé item already tells it.
+  String? get _experience {
+    final years = consultant.experienceYears ?? 0;
+    if (years <= 0) return null;
+    if (consultant.resume.any((item) => item.title.contains('سابقه'))) {
+      return null;
+    }
+    return '${convertToPersianNumbers(years.toString())} سال سابقه مشاوره';
+  }
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedContainer(
-      duration: _animDuration,
-      curve: _animCurve,
-      // Clip to the rounded corners so the expanding body never bleeds past
-      // them mid-animation.
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: AppColors.whiteSec,
-        borderRadius: BorderRadius.circular(32),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      padding: const EdgeInsets.all(8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _buildTopRow(),
-          AnimatedSize(
-            duration: _animDuration,
-            curve: _animCurve,
-            alignment: Alignment.topCenter,
-            child: AnimatedSwitcher(
-              duration: _animDuration,
-              switchInCurve: _animCurve,
-              switchOutCurve: _animCurve,
-              child: expanded
-                  ? KeyedSubtree(
-                      key: const ValueKey('expanded'),
-                      child: _buildExpandedBody(),
-                    )
-                  : KeyedSubtree(
-                      key: const ValueKey('collapsed'),
-                      child: _buildCollapsedBody(),
-                    ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTopRow() {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onToggle,
-      child: Padding(
-        padding: const EdgeInsets.all(4),
-        child: Row(
-          children: [
-            CounselorAvatar(path: consultant.avatar),
-            const SizedBox(width: 12),
-            Expanded(
+    final major = consultant.major;
+    final specialty = [
+      if (consultant.specialty.isNotEmpty) consultant.specialty,
+      if (showMajor && major != null) 'رشته ${major.label}',
+    ].join('، ');
+    final experience = _experience;
+    final lines = [
+      for (final item in consultant.resume) item.title,
+      if (experience != null) experience,
+    ];
+    return Semantics(
+      button: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(32),
+          boxShadow: kCounselorCardShadow,
+        ),
+        child: Material(
+          color: AppColors.whiteSec,
+          borderRadius: BorderRadius.circular(32),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: ValueKey('counselor-card-${consultant.id}'),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
                 children: [
-                  ReText(
-                    consultant.name,
-                    color: AppColors.black1,
-                    fontSize: 16,
-                    fontWeight: 900,
-                    textAlign: TextAlign.right,
+                  Row(
+                    children: [
+                      CounselorPhoto(
+                          path: consultant.avatar, width: 68, height: 76),
+                      const SizedBox(width: 14),
+                      Expanded(child: _buildIdentity(specialty)),
+                      const SizedBox(width: 8),
+                      const Icon(
+                        SolarIconsOutline.altArrowLeft,
+                        size: 18,
+                        color: AppColors.gray,
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 2),
-                  _buildSubtitle(),
-                  if (showMajor && consultant.major != null) ...[
-                    const SizedBox(height: 6),
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.gray1,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: ReText(
-                          consultant.major!.label,
-                          color: AppColors.black1,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
+                  if (lines.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+                      decoration: BoxDecoration(
+                        color: AppColors.gray1,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Column(
+                        children: [
+                          for (final (i, line) in lines.indexed)
+                            CounselorResumeLine(line, first: i == 0),
+                        ],
                       ),
                     ),
                   ],
                 ],
               ),
             ),
-            const SizedBox(width: 8),
-            _ChevronButton(expanded: expanded, onTap: onToggle),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  /// «مشاور کنکور ریاضی، ★ ۴.۸ (۳۲ نظر)», or «…، مشاور جدید» before any
-  /// rating, on one line.
-  Widget _buildSubtitle() {
-    TextStyle style(Color color, Object weight) => TextStyle(
-          color: color,
-          fontSize: 12,
-          letterSpacing: -0.5,
-          fontFamily: AppFonts.iranSansVar,
-          fontVariations: AppFonts.fontVariations(weight),
-        );
-    final specialty = consultant.specialty;
+  /// Name, specialty and rating, one under the other on the same edge.
+  Widget _buildIdentity(String specialty) {
     final rated = consultant.ratingCount > 0;
-    return Text.rich(
-      TextSpan(
-        style: style(AppColors.gray, FontWeight.w600),
-        children: [
-          if (specialty.isNotEmpty) TextSpan(text: '$specialty، '),
-          if (rated) ...[
-            const WidgetSpan(
-              alignment: PlaceholderAlignment.middle,
-              child: Padding(
-                padding: EdgeInsetsDirectional.only(end: 3),
-                child: Icon(
-                  Icons.star_rounded,
-                  size: 15,
-                  color: AppColors.simoCoin,
-                ),
-              ),
-            ),
-            TextSpan(
-              text: consultant.rating,
-              style: style(AppColors.black1, 900),
-            ),
-            TextSpan(
-              text:
-                  ' (${convertToPersianNumbers(consultant.ratingCount.toString())} نظر)',
-            ),
-          ] else
-            TextSpan(
-              text: 'مشاور جدید',
-              style: style(AppColors.black1, FontWeight.w700),
-            ),
-        ],
-      ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      textAlign: TextAlign.right,
-      textDirection: TextDirection.rtl,
-    );
-  }
-
-  /// A closed card still shows the counselor's strongest point.
-  Widget _buildCollapsedBody() {
-    final highlight = _highlight;
-    if (highlight == null) return const SizedBox(width: double.infinity);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 6, 4, 4),
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: Container(
-          height: 36,
-          padding: const EdgeInsetsDirectional.only(start: 5, end: 14),
-          decoration: BoxDecoration(
-            color: kCoinSoft,
-            borderRadius: BorderRadius.circular(100),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const CoinBadge(
-                icon: SolarIconsOutline.cupStar,
-                size: 26,
-                iconSize: 14,
-                glow: false,
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: ReText(
-                  highlight.title,
-                  color: AppColors.black1,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  textAlign: TextAlign.right,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildExpandedBody() {
-    final highlight = _highlight;
-    final rest = consultant.resume.skip(1).toList();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (highlight != null) ...[
-            Container(
-              constraints: const BoxConstraints(minHeight: 60),
-              padding: const EdgeInsetsDirectional.fromSTEB(10, 10, 18, 10),
-              decoration: BoxDecoration(
-                color: kCoinSoft,
-                borderRadius: BorderRadius.circular(100),
-              ),
-              child: Row(
-                children: [
-                  const CoinBadge(icon: SolarIconsOutline.cupStar),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: ReText(
-                      highlight.title,
-                      color: AppColors.black1,
-                      fontSize: 16,
-                      fontWeight: 900,
-                      textAlign: TextAlign.right,
-                      maxLines: 2,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-          ],
-          for (final item in rest)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 6,
-                    height: 6,
-                    margin: const EdgeInsets.only(top: 8),
-                    decoration: const BoxDecoration(
-                      color: AppColors.black1,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ReText(
-                      item.title,
-                      color: AppColors.black1,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      textAlign: TextAlign.right,
-                      maxLines: 2,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          if (consultant.bio.isNotEmpty) ...[
-            if (rest.isNotEmpty) const SizedBox(height: 4),
-            Container(
-              padding: const EdgeInsets.only(top: 12),
-              decoration: const BoxDecoration(
-                border: Border(top: BorderSide(color: AppColors.gray2)),
-              ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Flexible(
               child: ReText(
-                consultant.bio,
-                color: AppColors.dark8Color,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
+                consultant.name,
+                color: AppColors.black1,
+                fontSize: 16,
+                fontWeight: 900,
                 textAlign: TextAlign.right,
-                lineHeight: 1.9,
-                maxLines: 4,
               ),
             ),
-          ],
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              _DetailsButton(onTap: onShowDetails),
-              const SizedBox(width: 8),
-              Expanded(
-                child: ReButton(
-                  text: 'انتخاب مشاور',
-                  background: AppColors.secondary,
-                  borderRadius: 40,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  onPressed: onSelect,
-                ),
-              ),
+            if (consultant.isVerified) ...[
+              const SizedBox(width: 5),
+              const CounselorVerifiedTick(),
             ],
+          ],
+        ),
+        if (specialty.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          ReText(
+            specialty,
+            color: AppColors.gray,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            textAlign: TextAlign.right,
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// «جزئیات ‹», beside «انتخاب مشاور»; opens the counselor's details page.
-class _DetailsButton extends StatelessWidget {
-  const _DetailsButton({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          height: 55,
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          decoration: BoxDecoration(
-            color: AppColors.gray1,
-            borderRadius: BorderRadius.circular(40),
-          ),
-          child: const Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            if (rated) ...[
+              const Icon(Icons.star_rounded,
+                  size: 16, color: AppColors.simoCoin),
+              const SizedBox(width: 3),
               ReText(
-                'جزئیات',
+                consultant.rating,
                 color: AppColors.black1,
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
+                fontSize: 12.5,
+                fontWeight: 900,
               ),
-              SizedBox(width: 4),
-              Icon(
-                SolarIconsOutline.altArrowLeft,
-                size: 16,
-                color: AppColors.black1,
-              ),
+              const SizedBox(width: 4),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ChevronButton extends StatelessWidget {
-  const _ChevronButton({required this.expanded, required this.onTap});
-
-  final bool expanded;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        width: 44,
-        height: 44,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: AppColors.white,
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.06),
-              blurRadius: 20,
-              offset: const Offset(0, 8),
+            ReText(
+              rated
+                  ? 'از ${convertToPersianNumbers(consultant.ratingCount.toString())} نظر'
+                  : 'مشاور جدید',
+              color: AppColors.gray,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
             ),
           ],
         ),
-        child: Icon(
-          expanded
-              ? SolarIconsOutline.altArrowUp
-              : SolarIconsOutline.altArrowDown,
-          size: 18,
-          color: AppColors.black1.withOpacity(expanded ? 1 : 0.5),
-        ),
-      ),
+      ],
     );
   }
 }

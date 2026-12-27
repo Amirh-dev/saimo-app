@@ -123,7 +123,7 @@ Future<_CounselorsGraphQLRepository> _pumpList(
 
 /// Opens the first card's details page.
 Future<void> _openDetails(WidgetTester tester) async {
-  await tester.tap(find.text('جزئیات'));
+  await tester.tap(find.byKey(const ValueKey('counselor-card-profile-1')));
   await tester.pumpAndSettle();
 }
 
@@ -255,7 +255,8 @@ void main() {
     ]);
 
     expect(find.text('مشاوران رشته ریاضی'), findsOneWidget);
-    expect(find.text('انتخاب مشاور'), findsOneWidget);
+    // Choosing happens on the details page, not on the list.
+    expect(find.text('انتخاب مشاور'), findsNothing);
   });
 
   testWidgets('a major with no counselors says so over the full list',
@@ -264,7 +265,7 @@ void main() {
 
     expect(find.text('همه مشاوران'), findsOneWidget);
     expect(find.text('فعلاً مشاوری برای رشته هنر نداریم.'), findsOneWidget);
-    expect(find.text('تجربی'), findsOneWidget);
+    expect(find.text('مشاور تحصیلی، رشته تجربی'), findsOneWidget);
   });
 
   testWidgets('a student without a major is asked to set one', (tester) async {
@@ -286,21 +287,24 @@ void main() {
     );
     expect(find.byIcon(Icons.star_rounded), findsNothing);
     // Every counselor has a details page, rated or not.
-    expect(find.text('جزئیات'), findsOneWidget);
-    expect(find.text('نظرات'), findsNothing);
+    await _openDetails(tester);
+    expect(find.byType(ConsultantDetailsScreen), findsOneWidget);
   });
 
-  testWidgets('the card highlights the first résumé item and lists the rest',
+  testWidgets('the card shows every résumé item, and the years only once',
       (tester) async {
-    await _pumpList(tester, answer: [_ratedCounselor()]);
+    await _pumpList(tester, answer: [
+      {..._ratedCounselor(), 'experienceYears': 6},
+      {..._counselor('SCIENCE'), 'id': 'profile-2', 'resumeItems': ['رتبه ۵۰'], 'experienceYears': 4},
+    ]);
 
     expect(find.text('رتبه ۱۲۰ کنکور ریاضی'), findsOneWidget);
     expect(find.text('شش سال سابقه مشاوره تحصیلی'), findsOneWidget);
-    expect(
-      find.textContaining('(۳۲ نظر)', findRichText: true),
-      findsOneWidget,
-    );
-    expect(find.text('رزومه مشاور'), findsNothing);
+    expect(find.text('دانشجوی مهندسی برق دانشگاه شریف'), findsOneWidget);
+    expect(find.text('از ۳۲ نظر'), findsOneWidget);
+    // The first résumé already tells the experience, the second does not.
+    expect(find.text('۶ سال سابقه مشاوره'), findsNothing);
+    expect(find.text('۴ سال سابقه مشاوره'), findsOneWidget);
   });
 
   testWidgets('the details page opens the reviews sheet, filtered by score',
@@ -324,8 +328,8 @@ void main() {
     expect(_inSheet(find.text('سارا ر.')), findsOneWidget);
     expect(_inSheet(find.text('نگار ص.')), findsOneWidget);
     expect(_inSheet(find.text('ادامه')), findsOneWidget);
-    // The details page previews two, the sheet loads its own first page.
-    expect(graphql.reviewRequests.first['limit'], 2);
+    // The details page previews a few, the sheet loads its own first page.
+    expect(graphql.reviewRequests.first['limit'], 6);
     expect(graphql.reviewRequests.last['counselorProfileID'], 'profile-1');
 
     await tester.ensureVisible(find.text('۳ ستاره و کمتر'));
@@ -421,15 +425,21 @@ void main() {
     expect(find.text('سوابق تحصیلی'), findsOneWidget);
     expect(find.text('کارشناسی مهندسی برق، دانشگاه شریف'), findsOneWidget);
     expect(find.text('از ۱۴۰۲ تا اکنون'), findsOneWidget);
-    // The academic record replaces the résumé lines in the timeline.
-    expect(find.text('شش سال سابقه مشاوره تحصیلی'), findsNothing);
+    // The rest of the résumé shows too, beside the academic record.
+    expect(find.text('شش سال سابقه مشاوره تحصیلی'), findsOneWidget);
+    expect(find.text('دانشجوی مهندسی برق دانشگاه شریف'), findsOneWidget);
     expect(find.text('در مشاوره با من چی می‌گیری'), findsOneWidget);
     expect(find.text('برنامه هفتگی و پیگیری روزانه'), findsOneWidget);
     expect(find.text('صبور'), findsOneWidget);
     expect(find.text('دانشجو بودنش تأیید شده'), findsOneWidget);
-    expect(find.byKey(const ValueKey('student-card-photo')), findsOneWidget);
     expect(find.text('دیدن همه ۳۲ نظر'), findsOneWidget);
     expect(find.text('سارا ر.'), findsOneWidget);
+    await tester.ensureVisible(find.text('دیدن کارت'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('دیدن کارت'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const ValueKey('student-card-photo')), findsOneWidget);
   });
 
   testWidgets('empty sections stay hidden and only a verified card shows',
@@ -456,8 +466,8 @@ void main() {
     expect(find.text('دانش‌آموز'), findsNothing);
     expect(find.textContaining('دیدن همه'), findsNothing);
     expect(find.text('مشاور جدید'), findsOneWidget);
-    // Older profiles keep their résumé lines as the timeline.
-    expect(find.text('سوابق تحصیلی'), findsOneWidget);
+    // Without an academic record the résumé shows once, in the top card.
+    expect(find.text('سوابق تحصیلی'), findsNothing);
     expect(find.text('دانشجوی پزشکی'), findsOneWidget);
   });
 
