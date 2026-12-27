@@ -16,7 +16,7 @@ Future<T?> showReModalBottomSheet<T>({
     isDismissible: isDismissible,
     enableDrag: enableDrag,
     backgroundColor: backgroundColor,
-    barrierColor: barrierColor ?? AppColors.black1.withOpacity(0.2),
+    barrierColor: barrierColor ?? AppColors.scrim.withOpacity(0.2),
     builder: builder,
   );
 }

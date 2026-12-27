@@ -92,7 +92,7 @@ class _ReportSheetState extends State<_ReportSheet> {
                           duration: const Duration(milliseconds: 160),
                           height: 38,
                           padding: const EdgeInsets.symmetric(horizontal: 14),
-                          decoration: BoxDecoration(color: _reason == r ? AppColors.black1 : AppColors.gray1, borderRadius: BorderRadius.circular(100)),
+                          decoration: BoxDecoration(color: _reason == r ? AppColors.inverse : AppColors.gray1, borderRadius: BorderRadius.circular(100)),
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
                             if (_reason == r) ...[const Icon(Icons.check_rounded, size: 15, color: Colors.white), const SizedBox(width: 4)],
                             NText(r.label, size: 13, weight: _reason == r ? 800 : 600, color: _reason == r ? Colors.white : AppColors.black1, maxLines: 1),

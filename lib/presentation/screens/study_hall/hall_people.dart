@@ -32,7 +32,7 @@ Future<void> showHallPersonSheet(BuildContext context,
       child: Container(
         constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .9),
         padding: EdgeInsets.fromLTRB(20, 14, 20, 22 + MediaQuery.paddingOf(context).bottom),
-        decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
+        decoration: const BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -377,7 +377,7 @@ class _FloorSheetState extends State<_FloorSheet> {
         height: card ? null : height * .86,
         constraints: BoxConstraints(maxHeight: height * .9),
         padding: EdgeInsets.fromLTRB(20, 12, 20, 12 + MediaQuery.paddingOf(context).bottom),
-        decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
+        decoration: const BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -526,7 +526,7 @@ class _FloorSheetState extends State<_FloorSheet> {
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
-                                color: i == _floor ? AppColors.black1 : AppColors.gray1, borderRadius: BorderRadius.circular(100)),
+                                color: i == _floor ? AppColors.inverse : AppColors.gray1, borderRadius: BorderRadius.circular(100)),
                             child: Row(mainAxisSize: MainAxisSize.min, children: [
                               if (i == widget.myFloor) ...[
                                 Container(
@@ -636,7 +636,7 @@ class _Person extends StatelessWidget {
                       width: 9,
                       height: 9,
                       decoration: BoxDecoration(
-                          color: AppColors.primary, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 1.5)),
+                          color: AppColors.primary, shape: BoxShape.circle, border: Border.all(color: AppColors.whiteSec, width: 1.5)),
                     ),
                   ),
               ],

@@ -552,14 +552,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
         height: 44,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.black1 : AppColors.gray1,
+          color: isSelected ? AppColors.inverse : AppColors.gray1,
           borderRadius: BorderRadius.circular(100),
         ),
         child: ReText(
           text,
           fontSize: 12,
           fontWeight: FontWeight.w700,
-          color: isSelected ? AppColors.white : AppColors.black1,
+          color: isSelected ? AppColors.onDark : AppColors.black1,
           textAlign: TextAlign.center,
           maxLines: 1,
         ),

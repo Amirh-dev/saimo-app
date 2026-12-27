@@ -69,7 +69,7 @@ Future<T?> _show<T>(BuildContext context, Widget body) => showModalBottomSheet<T
         child: Container(
           constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .86),
           padding: EdgeInsets.fromLTRB(20, 12, 20, 18 + MediaQuery.paddingOf(context).bottom),
-          decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
+          decoration: const BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -92,7 +92,7 @@ Widget _title(String text) =>
 Widget _text(String text) => ReText(text,
     fontSize: 12.5,
     fontWeight: 600,
-    color: const Color(0xFF6B6B73),
+    color: const ThemeColor(0xFF6B6B73, 0xFFA5ACCB),
     lineHeight: 1.9,
     overflow: TextOverflow.visible,
     textAlign: TextAlign.right);
@@ -286,7 +286,7 @@ class FocusLockButton extends StatelessWidget {
           return Padding(
             padding: margin,
             child: Material(
-              color: day ? Colors.white : const Color(0xFF1F2238),
+              color: day ? AppColors.whiteSec : const Color(0xFF1F2238),
               borderRadius: BorderRadius.circular(22),
               child: InkWell(
                 key: const ValueKey('focus-lock-button'),
@@ -314,7 +314,7 @@ class FocusLockButton extends StatelessWidget {
                           child: ReText(focusLockHint(),
                               fontSize: 11.5,
                               fontWeight: 700,
-                              color: day ? const Color(0xFF6B6B73) : const Color(0xFFB9BBCB),
+                              color: day ? const ThemeColor(0xFF6B6B73, 0xFFA5ACCB) : const Color(0xFFB9BBCB),
                               textAlign: TextAlign.right,
                               maxLines: 1),
                         ),
@@ -324,7 +324,7 @@ class FocusLockButton extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                       decoration: BoxDecoration(
-                        color: on ? (day ? AppColors.gray1 : Colors.white.withAlpha(20)) : (day ? AppColors.black1 : Colors.white),
+                        color: on ? (day ? AppColors.gray1 : Colors.white.withAlpha(20)) : (day ? AppColors.inverse : AppColors.whiteSec),
                         borderRadius: BorderRadius.circular(100),
                       ),
                       child: ReText(on ? 'تغییر' : 'روشن کن',

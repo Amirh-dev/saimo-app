@@ -202,16 +202,16 @@ class _NotesSearchScreenState extends State<NotesSearchScreen> {
             ),
             NText(c.noteTitle.isEmpty ? 'فلش‌کارت' : c.noteTitle, size: 12.5, weight: 800, color: AppColors.gray, maxLines: 1),
             const SizedBox(height: 10),
-            _Side(label: 'سوال', text: question, fill: const Color(0xFFF3F3F7)),
+            _Side(label: 'سوال', text: question, fill: const ThemeColor(0xFFF3F3F7, 0xFF141930)),
             const SizedBox(height: 8),
-            _Side(label: 'جواب', text: answer, fill: const Color(0xFFEAF6EE)),
+            _Side(label: 'جواب', text: answer, fill: const ThemeColor(0xFFEAF6EE, 0xFF214042)),
             if (canGo) ...[
               const SizedBox(height: 14),
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(50),
                   shape: const StadiumBorder(),
-                  side: const BorderSide(color: Color(0xFFDADDE3), width: 1.5),
+                  side: const BorderSide(color: ThemeColor(0xFFDADDE3, 0xFF2A3152), width: 1.5),
                 ),
                 onPressed: () => Navigator.of(context).pop(true),
                 icon: const Icon(Icons.menu_book_rounded, size: 18, color: AppColors.black1),
@@ -232,7 +232,7 @@ class _NotesSearchScreenState extends State<NotesSearchScreen> {
     final counts = {for (final k in SearchKind.values) k: _hits.where((h) => h.doc.kind == k).length};
     final shown = _filter == null ? _hits : _hits.where((h) => h.doc.kind == _filter).toList();
     return Scaffold(
-      backgroundColor: const Color(0xFFF3F3F7),
+      backgroundColor: const ThemeColor(0xFFF3F3F7, 0xFF141930),
       body: Directionality(
         textDirection: TextDirection.rtl,
         child: SafeArea(
@@ -248,7 +248,7 @@ class _NotesSearchScreenState extends State<NotesSearchScreen> {
                     height: 50,
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: AppColors.whiteSec,
                       borderRadius: BorderRadius.circular(100),
                       border: Border.all(color: AppColors.black1, width: 2),
                     ),
@@ -361,9 +361,9 @@ class _Filter extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 13),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: on ? AppColors.black1 : Colors.white,
+            color: on ? AppColors.inverse : AppColors.whiteSec,
             borderRadius: BorderRadius.circular(100),
-            border: Border.all(color: on ? AppColors.black1 : const Color(0xFFDADDE3), width: 1.2),
+            border: Border.all(color: on ? AppColors.black1 : const ThemeColor(0xFFDADDE3, 0xFF2A3152), width: 1.2),
           ),
           child: NText(label, size: 12.5, weight: 900, color: on ? Colors.white : AppColors.black1, maxLines: 1),
         ),
@@ -391,14 +391,14 @@ class _Hit extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
-        color: Colors.white,
+        color: AppColors.whiteSec,
         borderRadius: BorderRadius.circular(18),
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
           onTap: onTap,
           child: Container(
             padding: const EdgeInsets.fromLTRB(14, 11, 14, 12),
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFDADDE3))),
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), border: Border.all(color: const ThemeColor(0xFFDADDE3, 0xFF2A3152))),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Icon(icon, size: 15, color: AppColors.gray),
@@ -411,7 +411,7 @@ class _Hit extends StatelessWidget {
                   TextSpan(text: s.substring(0, hit.start)),
                   TextSpan(
                     text: s.substring(hit.start, hit.end),
-                    style: base.copyWith(color: AppColors.primary, fontVariations: AppFonts.fontVariations(900), backgroundColor: const Color(0xFFFFE9DF)),
+                    style: base.copyWith(color: AppColors.primary, fontVariations: AppFonts.fontVariations(900), backgroundColor: const ThemeColor(0xFFFFE9DF, 0xFF3B2E39)),
                   ),
                   TextSpan(text: s.substring(hit.end)),
                 ]),
@@ -461,7 +461,7 @@ class _Note extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(36, 60, 36, 0),
       child: Column(children: [
-        Icon(icon, size: 40, color: const Color(0xFFB5B5BD)),
+        Icon(icon, size: 40, color: const ThemeColor(0xFFB5B5BD, 0xFF5B6384)),
         const SizedBox(height: 10),
         NText(title, size: 16, weight: 900, align: TextAlign.center),
         const SizedBox(height: 4),
@@ -487,9 +487,9 @@ class NotesSearchBar extends StatelessWidget {
           height: 48,
           padding: const EdgeInsets.symmetric(horizontal: 14),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.whiteSec,
             borderRadius: BorderRadius.circular(100),
-            border: Border.all(color: const Color(0xFFE4E4EC), width: 1.5),
+            border: Border.all(color: const ThemeColor(0xFFE4E4EC, 0xFF2A3152), width: 1.5),
           ),
           child: const Row(children: [
             Icon(Icons.search_rounded, size: 22, color: AppColors.gray),

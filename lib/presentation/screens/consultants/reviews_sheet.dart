@@ -11,7 +11,7 @@ import 'package:simo_learn/utils/jalali_text.dart';
 import 'package:solar_icons/solar_icons.dart';
 
 /// The soft yellow behind rating and achievement pills (coin at ~16%).
-const Color kCoinSoft = Color(0xFFFDF4DF);
+const Color kCoinSoft = ThemeColor(0xFFFDF4DF, 0xFF483B36);
 
 /// Opens a counselor's reviews in a bottom sheet: the rating summary, score
 /// filters and the review list, loaded a page at a time.
@@ -164,7 +164,7 @@ class _CounselorReviewsSheetState extends State<CounselorReviewsSheet> {
                   width: 44,
                   height: 5,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFDCDDE3),
+                    color: const ThemeColor(0xFFDCDDE3, 0xFF2A3152),
                     borderRadius: BorderRadius.circular(100),
                   ),
                 ),
@@ -382,7 +382,7 @@ class CoinBadge extends StatelessWidget {
               ]
             : null,
       ),
-      child: Icon(icon, size: iconSize, color: AppColors.black1),
+      child: Icon(icon, size: iconSize, color: AppColors.onLight),
     );
   }
 }
@@ -548,13 +548,13 @@ class _FilterChip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: selected ? AppColors.black1 : AppColors.whiteSec,
+            color: selected ? AppColors.inverse : AppColors.whiteSec,
             borderRadius: BorderRadius.circular(100),
             boxShadow: selected ? null : kCounselorPillShadow,
           ),
           child: ReText(
             label,
-            color: selected ? AppColors.whiteSec : AppColors.black1,
+            color: selected ? Colors.white : AppColors.black1,
             fontSize: 13,
             fontWeight: FontWeight.w800,
           ),

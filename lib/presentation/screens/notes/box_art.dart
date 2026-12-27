@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:simo_learn/utils/colors.dart';
 import 'package:simo_learn/utils/fonts.dart';
 
 /// What the Leitner box card shows.
@@ -132,7 +133,7 @@ class NotebookPaper extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final p = Paint()
-      ..color = const Color(0xFFEEF0F6)
+      ..color = const ThemeColor(0xFFEEF0F6, 0xFF222843)
       ..strokeWidth = 1;
     for (double x = 0; x < size.width; x += 18) {
       canvas.drawLine(Offset(x + 0.5, 0), Offset(x + 0.5, size.height), p);

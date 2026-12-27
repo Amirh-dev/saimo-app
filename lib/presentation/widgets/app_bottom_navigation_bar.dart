@@ -138,12 +138,12 @@ class _NavBar extends StatelessWidget {
             borderRadius: BorderRadius.circular(32),
             boxShadow: [
               BoxShadow(
-                color: AppColors.black1.withValues(alpha: 0.08),
+                color: AppColors.scrim.withValues(alpha: 0.08),
                 blurRadius: 28,
                 offset: const Offset(0, 12),
               ),
               BoxShadow(
-                color: AppColors.black1.withValues(alpha: 0.04),
+                color: AppColors.scrim.withValues(alpha: 0.04),
                 blurRadius: 6,
                 offset: const Offset(0, 2),
               ),
@@ -281,7 +281,7 @@ class _DueBadge extends StatelessWidget {
           height: 18,
           padding: const EdgeInsets.symmetric(horizontal: 5),
           decoration: BoxDecoration(
-            color: AppColors.black1,
+            color: AppColors.inverse,
             borderRadius: BorderRadius.circular(100),
             border: Border.all(color: AppColors.white, width: 2),
           ),
@@ -290,7 +290,7 @@ class _DueBadge extends StatelessWidget {
             due > 99 ? '+99' : '$due',
             fontSize: 10,
             fontWeight: 900,
-            color: AppColors.white,
+            color: AppColors.onDark,
             textAlign: TextAlign.center,
             overflow: TextOverflow.visible,
             lineHeight: 1,

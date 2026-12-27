@@ -467,7 +467,7 @@ class _HelpButton extends StatelessWidget {
             height: 20,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: open ? StatColors.ink : StatColors.line,
+              color: open ? AppColors.inverse : StatColors.line,
             ),
             alignment: Alignment.center,
             child: ReText(
@@ -492,7 +492,7 @@ class _SubjectsHelp extends StatelessWidget {
       key: const ValueKey('subjects-help-text'),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.whiteSec,
         borderRadius: BorderRadius.circular(16),
       ),
       child: const Row(
@@ -647,7 +647,7 @@ class _SubjectRow extends StatelessWidget {
         child: Container(
           height: compact ? 6 : 8,
           decoration: BoxDecoration(
-            color: compact ? Colors.white : StatColors.surface,
+            color: compact ? AppColors.whiteSec : StatColors.surface,
             borderRadius: BorderRadius.circular(100),
           ),
           alignment: AlignmentDirectional.centerStart,
@@ -867,7 +867,7 @@ class EmptyStatsCard extends StatelessWidget {
                 current ? 'رفتن به برنامه' : StatsFormat.backToCurrent(range),
                 fontSize: 14,
                 fontWeight: 800,
-                color: current ? AppColors.white : StatColors.ink,
+                color: current ? AppColors.onDark : StatColors.ink,
                 textAlign: TextAlign.center,
               ),
             ),

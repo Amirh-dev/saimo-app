@@ -76,7 +76,7 @@ class _SuggestSoundSheetState extends State<_SuggestSoundSheet> {
         padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
         child: Container(
           decoration: const BoxDecoration(
-            color: Colors.white,
+            color: AppColors.whiteSec,
             borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
           ),
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),

@@ -538,7 +538,7 @@ class ClosurePrompt extends StatelessWidget {
               padding:
                   const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
               decoration: BoxDecoration(
-                color: GoalColors.ink,
+                color: AppColors.inverse,
                 borderRadius: BorderRadius.circular(100),
               ),
               child: const Row(

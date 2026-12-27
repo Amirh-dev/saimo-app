@@ -43,7 +43,7 @@ class _HallSoundsScreenState extends State<HallSoundsScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.whiteSec,
         body: SafeArea(
           child: Column(
             children: [

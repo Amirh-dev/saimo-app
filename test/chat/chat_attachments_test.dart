@@ -23,6 +23,7 @@ import 'package:simo_learn/presentation/screens/chat/attachments/chat_room_bars.
 import 'package:simo_learn/presentation/screens/chat/attachments/photo_editor.dart';
 import 'package:simo_learn/presentation/screens/chat/attachments/voice_recorder.dart';
 import 'package:simo_learn/presentation/screens/chat/chat_models.dart';
+import 'package:simo_learn/utils/colors.dart';
 
 Finder _key(String value) => find.byKey(ValueKey(value));
 
@@ -382,7 +383,7 @@ void main() {
       final tile = tester.widget<Container>(
         find.ancestor(of: find.text('DOCX'), matching: find.byType(Container)).first,
       );
-      expect((tile.decoration as BoxDecoration).color, const Color(0xFFE1E8FF));
+      expect((tile.decoration as BoxDecoration).color, const ThemeColor(0xFFE1E8FF, 0xFF212C53));
     });
 
     testWidgets('file shows its name and size', (tester) async {

@@ -42,7 +42,7 @@ class BackpackTabBar extends StatelessWidget {
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
               height: 44,
-              decoration: BoxDecoration(color: on ? AppColors.black1 : Colors.transparent, borderRadius: BorderRadius.circular(100)),
+              decoration: BoxDecoration(color: on ? AppColors.inverse : Colors.transparent, borderRadius: BorderRadius.circular(100)),
               child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 Flexible(child: NText(label, size: 13.5, weight: 900, color: on ? Colors.white : AppColors.gray, maxLines: 1)),
                 if (badge > 0) ...[
@@ -64,7 +64,7 @@ class BackpackTabBar extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.all(5),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(100), boxShadow: notesSoftShadow),
+      decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(100), boxShadow: notesSoftShadow),
       child: Row(children: [
         item(BackpackTab.notes, 'جزوه‌ها'),
         item(BackpackTab.exams, 'آزمون‌ها'),
@@ -150,7 +150,7 @@ class _StoreBannerState extends State<StoreBanner> with SingleTickerProviderStat
                   colors: [Color(0xFFE0532B), Color(0xFF8A2F1C), Color(0xFF25202A)],
                   stops: [0, 0.38, 0.8],
                 ),
-                boxShadow: const [BoxShadow(color: Color(0xFFF2C6B6), offset: Offset(0, 6))],
+                boxShadow: const [BoxShadow(color: ThemeColor(0xFFF2C6B6, 0xFF0A0D1A), offset: Offset(0, 6))],
               ),
               child: Stack(clipBehavior: Clip.none, children: [
                 PositionedDirectional(
@@ -195,7 +195,7 @@ class _StoreBannerState extends State<StoreBanner> with SingleTickerProviderStat
           child: Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(9),
-              border: Border.all(color: Colors.white, width: 2.5),
+              border: Border.all(color: AppColors.whiteSec, width: 2.5),
               boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 14, offset: Offset(0, 6))],
             ),
             child: Stack(alignment: Alignment.center, children: [
@@ -203,7 +203,7 @@ class _StoreBannerState extends State<StoreBanner> with SingleTickerProviderStat
               if (front)
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
+                  decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(8)),
                   child: NText(tag, size: 10.5, weight: 1000, maxLines: 1),
                 ),
             ]),
@@ -300,7 +300,7 @@ class TodayStrip extends StatelessWidget {
           sub = box.tomorrow > 0 ? 'فردا ${faNum(box.tomorrow)} کارت' : 'جعبهٔ لایتنر را ببینید';
           label = title;
         }
-        final edge = green ? const Color(0xFFD9F0E3) : const Color(0xFFF3E2D6);
+        final edge = green ? const ThemeColor(0xFFD9F0E3, 0xFF276452) : const ThemeColor(0xFFF3E2D6, 0xFF614239);
         return Semantics(
           button: true,
           label: label,
@@ -312,9 +312,9 @@ class TodayStrip extends StatelessWidget {
             child: Container(
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
-                color: green ? const Color(0xFFF3FBF6) : const Color(0xFFFFFDF8),
+                color: green ? const ThemeColor(0xFFF3FBF6, 0xFF141930) : const ThemeColor(0xFFFFFDF8, 0xFF1C2239),
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: green ? const Color(0xFFCDEBD9) : const Color(0xFFF6E4D8), width: 1.5),
+                border: Border.all(color: green ? const ThemeColor(0xFFCDEBD9, 0xFF276450) : const ThemeColor(0xFFF6E4D8, 0xFF614239), width: 1.5),
                 boxShadow: [BoxShadow(color: edge, offset: const Offset(0, 5))],
               ),
               child: CustomPaint(
@@ -381,7 +381,7 @@ class _StripButton extends StatelessWidget {
       height: 40,
       padding: EdgeInsetsDirectional.fromSTEB(quiet ? 16 : 12, 0, 16, 0),
       decoration: BoxDecoration(
-        color: quiet ? Colors.white : AppColors.primary,
+        color: quiet ? AppColors.whiteSec : AppColors.primary,
         borderRadius: BorderRadius.circular(100),
         border: quiet ? Border.all(color: AppColors.gray2, width: 1.5) : null,
         boxShadow: [BoxShadow(color: quiet ? AppColors.gray2 : const Color(0xFFC93A17), offset: const Offset(0, 4))],
@@ -425,9 +425,9 @@ class _CardFan extends StatelessWidget {
       width: 44,
       height: 44,
       child: Stack(alignment: Alignment.center, children: [
-        card(const Color(0xFFCFE0FF), -0.22, -6, 2),
-        card(const Color(0xFFFFD3E1), 0.22, 6, 2),
-        card(Colors.white, 0, 0, 0),
+        card(const ThemeColor(0xFFCFE0FF, 0xFF223156), -0.22, -6, 2),
+        card(const ThemeColor(0xFFFFD3E1, 0xFF3E2642), 0.22, 6, 2),
+        card(AppColors.whiteSec, 0, 0, 0),
       ]),
     );
   }
@@ -441,7 +441,7 @@ class _DoneMark extends StatelessWidget {
         width: 42,
         height: 42,
         margin: const EdgeInsets.all(1),
-        decoration: const BoxDecoration(color: kRightInk, shape: BoxShape.circle),
+        decoration: const BoxDecoration(color: kRightFill, shape: BoxShape.circle),
         child: const Icon(Icons.check_rounded, color: Colors.white, size: 24),
       );
 }
@@ -453,7 +453,7 @@ Widget _icon(Color fill, Color ink, IconData icon, {double size = 40}) => Contai
       child: Icon(icon, size: size * 0.5, color: ink),
     );
 
-Widget _chip(String t, {Color fill = Colors.white, Color ink = AppColors.black1}) => Container(
+Widget _chip(String t, {Color fill = AppColors.whiteSec, Color ink = AppColors.black1}) => Container(
       height: 26,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(100)),
@@ -551,7 +551,7 @@ class _ExamGroupCardState extends State<_ExamGroupCard> {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24), boxShadow: notesSoftShadow),
+      decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(24), boxShadow: notesSoftShadow),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           if (g.place.isNotEmpty) ...[_chip(g.place, fill: fill, ink: ink), const SizedBox(width: 8)],
@@ -582,7 +582,7 @@ class _ExamGroupCardState extends State<_ExamGroupCard> {
                 if (e.progress?.bestExamPercent != null)
                   NText('${faNum(e.progress!.bestExamPercent!)}٪', size: 16, weight: 1000, maxLines: 1)
                 else
-                  _chip('تازه', fill: const Color(0xFFFFE6DE), ink: AppColors.primary),
+                  _chip('تازه', fill: const ThemeColor(0xFFFFE6DE, 0xFF3C2C39), ink: AppColors.primary),
               ]),
             ),
           ),
@@ -736,7 +736,7 @@ class _BoxRow extends StatelessWidget {
         child: Container(
           height: 54,
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), boxShadow: notesSoftShadow),
+          decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(20), boxShadow: notesSoftShadow),
           child: Row(children: [
             const Icon(SolarIconsOutline.box, size: 20, color: AppColors.black1),
             const SizedBox(width: 10),
@@ -802,7 +802,7 @@ class _Deck extends StatelessWidget {
             Container(
               width: 28,
               height: 28,
-              decoration: const BoxDecoration(color: AppColors.black1, shape: BoxShape.circle),
+              decoration: const BoxDecoration(color: AppColors.inverse, shape: BoxShape.circle),
               // Play points right (▶), as on every player.
               child: const Directionality(textDirection: TextDirection.ltr, child: Icon(Icons.play_arrow_rounded, size: 18, color: Colors.white)),
             ),
@@ -824,7 +824,7 @@ class _Deck extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 5),
       padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), boxShadow: notesSoftShadow),
+      decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(22), boxShadow: notesSoftShadow),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -894,7 +894,7 @@ class LevelBars extends StatelessWidget {
             height: 6,
             decoration: BoxDecoration(
               color: levels[i] == 0
-                  ? const Color(0xFFECECF1)
+                  ? const ThemeColor(0xFFECECF1, 0xFF2A3152)
                   : levels[i] * 5 >= total
                       ? kRightInk
                       : const Color(0xFF9FD3B6),
@@ -927,7 +927,7 @@ class MiniFan extends StatelessWidget {
               height: 42,
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
-                color: front ? Colors.white : d.fill,
+                color: front ? AppColors.whiteSec : d.fill,
                 borderRadius: BorderRadius.circular(7),
                 border: Border.all(color: Kit.ink, width: 1.3),
               ),

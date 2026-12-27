@@ -25,9 +25,9 @@ import 'package:simo_learn/presentation/widgets/re_toast.dart';
 import 'package:simo_learn/utils/_utils.dart';
 import 'package:solar_icons/solar_icons.dart';
 
-const _bg = Color(0xFFF6F7FA);
+const _bg = ThemeColor(0xFFF6F7FA, 0xFF141930);
 const _ink = AppColors.black1;
-const _muted = Color(0xFF6B6F80);
+const _muted = ThemeColor(0xFF6B6F80, 0xFFA5ACCB);
 const _gold = Color(0xFFF0C040);
 const _goldInk = Color(0xFF4A3200);
 
@@ -316,7 +316,7 @@ class _PremiumPlansScreenState extends State<PremiumPlansScreen> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.whiteSec,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (_) => _CodeSheet(onApply: _applyCode),
     );
@@ -432,7 +432,7 @@ class _PremiumPlansScreenState extends State<PremiumPlansScreen> {
           const _Benefit(
             icon: SolarIconsBold.microphone,
             iconBg: Color(0xFFFFE0CC),
-            iconColor: Color(0xFFD9622B),
+            iconColor: ThemeColor(0xFFD9622B, 0xFFE9A586),
             title: 'بلاک، ویس و عکس نامحدود در جزوه',
             body:
                 'در جزوه‌هایتان می‌توانید توضیح درس را با صدای خودتان ضبط کنید یا از جزوهٔ کلاس عکس بگذارید. بدون اشتراک، در همهٔ جزوه‌ها روی هم ۱۰ ویس، ۱۰ عکس و ۲۰ بلاک مثل تعریف، نکته، جدول و تست جا دارید. ویس و عکسی که وسط متن می‌گذارید هم جزو همین تعداد حساب می‌شود؛ تیتر و متن ساده همیشه آزادند. با اشتراک ویژه این سقف‌ها برداشته می‌شود.',
@@ -447,7 +447,7 @@ class _PremiumPlansScreenState extends State<PremiumPlansScreen> {
           const _Benefit(
             icon: SolarIconsBold.chatRoundDots,
             iconBg: Color(0xFFFFF1D6),
-            iconColor: Color(0xFFC98A00),
+            iconColor: ThemeColor(0xFFC98A00, 0xFFF4CE7B),
             title: 'پاسخ سریع‌تر',
             body: 'پیام‌های شما به تیم سایمو زودتر از بقیه بررسی می‌شود.',
           ),
@@ -521,7 +521,7 @@ class _Card extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: gradient == null ? Colors.white : null,
+          color: gradient == null ? AppColors.whiteSec : null,
           gradient: gradient == null
               ? null
               : LinearGradient(
@@ -648,10 +648,10 @@ class _SkinsBenefit extends StatelessWidget {
             height: 92,
             child: Row(children: [
               for (final (i, s) in const [
-                ('north', [Color(0xFFDDE6EE), Color(0xFFB4C6D6)]),
-                ('samurai', [Color(0xFFE2E6F7), Color(0xFFB4BDE6)]),
+                ('north', [ThemeColor(0xFFDDE6EE, 0xFF223657), Color(0xFFB4C6D6)]),
+                ('samurai', [ThemeColor(0xFFE2E6F7, 0xFF212B54), Color(0xFFB4BDE6)]),
                 ('astronaut', [Color(0xFF1E2450), Color(0xFF0E1230)]),
-                ('dragon', [Color(0xFFDFF3D8), Color(0xFFA9DC98)]),
+                ('dragon', [ThemeColor(0xFFDFF3D8, 0xFF294439), Color(0xFFA9DC98)]),
               ].indexed) ...[
                 if (i > 0) const SizedBox(width: 8),
                 Expanded(child: _Skin(s.$1, s.$2)),
@@ -667,12 +667,12 @@ class _LegendBenefit extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const _Card(
-        gradient: [Color(0xFFFFFBF0), Color(0xFFFFF3D6)],
+        gradient: [ThemeColor(0xFFFFFBF0, 0xFF443936), ThemeColor(0xFFFFF3D6, 0xFF493C36)],
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           _BenefitTitle(
             icon: SolarIconsBold.stars,
             iconBg: Color(0xFFFFE9A8),
-            iconColor: Color(0xFFB07800),
+            iconColor: ThemeColor(0xFFB07800, 0xFFF4CE7B),
             title: 'نسخهٔ افسانه‌ای، جایزهٔ ساعت‌های مطالعه',
           ),
           SizedBox(height: 10),
@@ -753,7 +753,7 @@ class _ReportBenefit extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(10, 16, 10, 14),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                    colors: [Color(0xFFF1ECFF), Color(0xFFFFE9F2)],
+                    colors: [ThemeColor(0xFFF1ECFF, 0xFF272651), ThemeColor(0xFFFFE9F2, 0xFF3A2643)],
                     begin: Alignment.topRight,
                     end: Alignment.bottomLeft),
                 borderRadius: BorderRadius.circular(18),
@@ -817,7 +817,7 @@ class _OutlineButton extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFFE2E3EA), width: 1.5),
+              border: Border.all(color: const ThemeColor(0xFFE2E3EA, 0xFF2A3152), width: 1.5),
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               if (icon != null) ...[
@@ -858,7 +858,7 @@ class _CompareTable extends StatelessWidget {
           width: 12,
           height: 2.5,
           decoration: BoxDecoration(
-              color: const Color(0xFFC9CBD4),
+              color: const ThemeColor(0xFFC9CBD4, 0xFF2A3152),
               borderRadius: BorderRadius.circular(2)));
     }
     if (v == '✓') {
@@ -893,7 +893,7 @@ class _CompareTable extends StatelessWidget {
                     textAlign: TextAlign.center)),
           ]),
           for (final r in _rows) ...[
-            const Divider(height: 18, color: Color(0xFFF0F1F5)),
+            const Divider(height: 18, color: ThemeColor(0xFFF0F1F5, 0xFF141930)),
             Row(children: [
               Expanded(
                 child: ReText(r.$1,
@@ -929,10 +929,10 @@ class _PlanTile extends StatelessWidget {
           duration: const Duration(milliseconds: 160),
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: selected ? const Color(0xFFFFF6F3) : Colors.white,
+            color: selected ? const ThemeColor(0xFFFFF6F3, 0xFF382B39) : AppColors.whiteSec,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
-                color: selected ? AppColors.primary : const Color(0xFFE8E9EF),
+                color: selected ? AppColors.primary : const ThemeColor(0xFFE8E9EF, 0xFF2A3152),
                 width: selected ? 2 : 1.5),
           ),
           child: Row(children: [
@@ -1011,7 +1011,7 @@ class _Radio extends StatelessWidget {
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           border: Border.all(
-              color: on ? AppColors.primary : const Color(0xFFCFD1DA),
+              color: on ? AppColors.primary : const ThemeColor(0xFFCFD1DA, 0xFF4A5378),
               width: on ? 7 : 2),
         ),
       );
@@ -1025,11 +1025,11 @@ class _DiscountChip extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
         decoration: BoxDecoration(
-          color: const Color(0xFFE3F8EC),
+          color: const ThemeColor(0xFFE3F8EC, 0xFF214145),
           borderRadius: BorderRadius.circular(8),
         ),
         child: ReText(convertToPersianNumbers('$percent٪ تخفیف'),
-            fontSize: 11, fontWeight: FontWeight.w800, color: const Color(0xFF12924F)),
+            fontSize: 11, fontWeight: FontWeight.w800, color: const ThemeColor(0xFF12924F, 0xFF80EFB5)),
       );
 }
 
@@ -1092,7 +1092,7 @@ class _Note extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: const Color(0xFFFFF6E0),
+          color: const ThemeColor(0xFFFFF6E0, 0xFF473B36),
           borderRadius: BorderRadius.circular(16),
         ),
         child: ReText(text,
@@ -1167,7 +1167,7 @@ class _EndedCard extends StatelessWidget {
       key: const ValueKey('premium-ended'),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF4E5),
+        color: const ThemeColor(0xFFFFF4E5, 0xFF3A3539),
         borderRadius: BorderRadius.circular(22),
         border: Border.all(color: const Color(0xFFF5C98A)),
       ),
@@ -1175,8 +1175,8 @@ class _EndedCard extends StatelessWidget {
         Container(
           width: 44,
           height: 44,
-          decoration: BoxDecoration(color: const Color(0xFFFFE2B8), borderRadius: BorderRadius.circular(14)),
-          child: const Icon(Icons.hourglass_bottom_rounded, color: Color(0xFFB7791F)),
+          decoration: BoxDecoration(color: const ThemeColor(0xFFFFE2B8, 0xFF433A39), borderRadius: BorderRadius.circular(14)),
+          child: const Icon(Icons.hourglass_bottom_rounded, color: ThemeColor(0xFFB7791F, 0xFFEAC185)),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -1254,7 +1254,7 @@ class _QuickBuyBar extends StatelessWidget {
               key: const ValueKey('premium-code-applied'),
               fontSize: 11.5,
               fontWeight: FontWeight.w800,
-              color: const Color(0xFF0F8A4B)),
+              color: const ThemeColor(0xFF0F8A4B, 0xFF7EF1B6)),
         ),
         const SizedBox(width: 8),
         GestureDetector(
@@ -1318,7 +1318,7 @@ class _QuickBuyBar extends StatelessWidget {
             : (total! / selected.durationMonths.clamp(1, 1200)).round();
     return Container(
       decoration: const BoxDecoration(
-        color: Colors.white,
+        color: AppColors.whiteSec,
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
         boxShadow: [
           BoxShadow(
@@ -1342,7 +1342,7 @@ class _QuickBuyBar extends StatelessWidget {
                       height: 52,
                       padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 8, 0),
                       decoration: BoxDecoration(
-                          color: const Color(0xFFF5F5F9), borderRadius: BorderRadius.circular(16)),
+                          color: const ThemeColor(0xFFF5F5F9, 0xFF141930), borderRadius: BorderRadius.circular(16)),
                       child: Row(children: [
                         Expanded(
                           child: Column(
@@ -1358,7 +1358,7 @@ class _QuickBuyBar extends StatelessWidget {
                         Container(
                           width: 28,
                           height: 28,
-                          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                          decoration: const BoxDecoration(color: AppColors.whiteSec, shape: BoxShape.circle),
                           child: const Icon(Icons.keyboard_arrow_up_rounded, size: 20, color: _muted),
                         ),
                       ]),
@@ -1450,7 +1450,7 @@ class _CodeSheetState extends State<_CodeSheet> {
                 decoration: InputDecoration(
                   hintText: 'کد را اینجا بنویسید',
                   filled: true,
-                  fillColor: const Color(0xFFF4F5F8),
+                  fillColor: const ThemeColor(0xFFF4F5F8, 0xFF141930),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
                 ),
               ),
@@ -1460,7 +1460,7 @@ class _CodeSheetState extends State<_CodeSheet> {
                     key: const ValueKey('premium-code-error'),
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
-                    color: const Color(0xFFD14343),
+                    color: const ThemeColor(0xFFD14343, 0xFFE38C8C),
                     overflow: TextOverflow.visible),
               ],
               const SizedBox(height: 14),

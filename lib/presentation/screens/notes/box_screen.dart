@@ -283,7 +283,7 @@ class _TodayNote extends StatelessWidget {
                     Container(
                       width: 27,
                       height: 27,
-                      decoration: const BoxDecoration(color: AppColors.black1, shape: BoxShape.circle),
+                      decoration: const BoxDecoration(color: AppColors.inverse, shape: BoxShape.circle),
                       // Play points right (▶), as on every player.
                       child: const Directionality(textDirection: TextDirection.ltr, child: Icon(Icons.play_arrow_rounded, size: 17, color: Colors.white)),
                     ),
@@ -356,9 +356,9 @@ class _Paper extends StatelessWidget {
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: const Color(0xFFFFFDF8),
+        color: const ThemeColor(0xFFFFFDF8, 0xFF1C2239),
         borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: const Color(0xFFECEBE4)),
+        border: Border.all(color: const ThemeColor(0xFFECEBE4, 0xFF2A3152)),
         boxShadow: const [BoxShadow(color: Color(0x12191932), blurRadius: 26, offset: Offset(0, 10))],
       ),
       child: CustomPaint(painter: const NotebookPaper(), child: child),
@@ -504,7 +504,7 @@ class _Week extends StatelessWidget {
                       width: 22,
                       height: 8 + 44 * v,
                       decoration: BoxDecoration(
-                        color: i == 0 ? AppColors.black1 : (i == 1 ? const Color(0xFFB4B6C0) : const Color(0xFFDDDFE6)),
+                        color: i == 0 ? AppColors.inverse : (i == 1 ? const Color(0xFFB4B6C0) : const ThemeColor(0xFFDDDFE6, 0xFF2A3152)),
                         borderRadius: BorderRadius.circular(100),
                       ),
                     ),
@@ -518,7 +518,7 @@ class _Week extends StatelessWidget {
                               height: 24,
                               padding: const EdgeInsets.symmetric(horizontal: 7),
                               alignment: Alignment.center,
-                              decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(100)),
+                              decoration: BoxDecoration(color: AppColors.inverse, borderRadius: BorderRadius.circular(100)),
                               child: const NText('امروز', size: 10, weight: 800, color: Colors.white, maxLines: 1),
                             )
                           : i == 1
@@ -663,7 +663,7 @@ Future<void> showBoxHelp(BuildContext context) {
     row(Icons.replay_rounded, kWrongInk, kWrongSoft, 'یادت نبود', 'آخر همون مرور یه بار دیگه میاد، بعد فردا.'),
     row(Icons.emoji_events_rounded, const Color(0xFF1C9A62), kRightSoft, 'خونه آخر', 'کارتی که برسه این‌جا رو یاد گرفتی؛ گاهی برای یادآوری برمی‌گرده.'),
     const SizedBox(height: 6),
-    ReButton(text: 'فهمیدم', background: AppColors.black1, onPressed: () => Navigator.of(context).pop()),
+    ReButton(text: 'فهمیدم', background: AppColors.inverse, onPressed: () => Navigator.of(context).pop()),
   ]);
 }
 
@@ -693,13 +693,13 @@ Future<void> showCompartment(BuildContext context, ReviewBox box, int index) {
         padding: const EdgeInsets.symmetric(horizontal: 8),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: learned ? const Color(0xFF1C9A62) : const Color(0xFFFFFDF6),
+          color: learned ? const Color(0xFF1C9A62) : const ThemeColor(0xFFFFFDF6, 0xFF141930),
           borderRadius: BorderRadius.circular(9),
           boxShadow: const [BoxShadow(color: Color(0x335A4632), blurRadius: 2, offset: Offset(0, 1))],
         ),
         child: learned
             ? const Icon(Icons.check_rounded, size: 20, color: Colors.white)
-            : NText(faNum(index + 1), size: 17, weight: 1000, color: const Color(0xFF5A4632), maxLines: 1),
+            : NText(faNum(index + 1), size: 17, weight: 1000, color: const ThemeColor(0xFF5A4632, 0xFFD1B89F), maxLines: 1),
       ),
       const SizedBox(width: 10),
       Expanded(child: NText(_compartmentNames[index], size: 18, weight: 1000, maxLines: 1)),
@@ -727,6 +727,6 @@ Future<void> showCompartment(BuildContext context, ReviewBox box, int index) {
       ),
     ),
     const SizedBox(height: 8),
-    ReButton(text: 'باشه', background: AppColors.black1, onPressed: () => Navigator.of(context).pop()),
+    ReButton(text: 'باشه', background: AppColors.inverse, onPressed: () => Navigator.of(context).pop()),
   ]);
 }

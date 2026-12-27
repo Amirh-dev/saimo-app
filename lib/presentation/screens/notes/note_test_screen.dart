@@ -331,7 +331,7 @@ class NoteOptionTile extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 54),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
-            color: selected ? AppColors.black1 : AppColors.whiteSec,
+            color: selected ? AppColors.inverse : AppColors.whiteSec,
             borderRadius: BorderRadius.circular(28),
             boxShadow: selected ? const [BoxShadow(color: Color(0x3323232B), blurRadius: 18, offset: Offset(0, 8))] : notesSoftShadow,
           ),
@@ -529,10 +529,10 @@ class _NoteResultScreenState extends State<NoteResultScreen> {
               color: kAmberSoft,
               onTap: () => _openPage(r.recapUrl!, 'یادآوری پیش‌نیازها'),
               child: const Row(children: [
-                Icon(SolarIconsOutline.lightbulb, color: Color(0xFF8A5A00)),
+                Icon(SolarIconsOutline.lightbulb, color: ThemeColor(0xFF8A5A00, 0xFFF4CA7B)),
                 SizedBox(width: 10),
-                Expanded(child: NText('یادآوری کوتاه پیش‌نیازها رو بخون', size: 14, weight: 800, color: Color(0xFF8A5A00))),
-                Icon(Icons.chevron_right_rounded, color: Color(0xFF8A5A00)),
+                Expanded(child: NText('یادآوری کوتاه پیش‌نیازها رو بخون', size: 14, weight: 800, color: ThemeColor(0xFF8A5A00, 0xFFF4CA7B))),
+                Icon(Icons.chevron_right_rounded, color: ThemeColor(0xFF8A5A00, 0xFFF4CA7B)),
               ]),
             ),
           ],
@@ -599,7 +599,7 @@ class _NoteResultScreenState extends State<NoteResultScreen> {
           width: 120,
           child: ReButton(
             text: 'دوباره بده',
-            background: AppColors.black1,
+            background: AppColors.inverse,
             onPressed: () => Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
               builder: (_) => NoteTestScreen(detail: widget.detail, kind: r.kind),
             )),

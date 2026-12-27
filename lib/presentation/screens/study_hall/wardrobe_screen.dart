@@ -44,7 +44,7 @@ class WardrobeResult {
 }
 
 const _warm = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFFFE7B0), Color(0xFFFFC566)]);
-const _muted = Color(0xFF6B6B73);
+const _muted = ThemeColor(0xFF6B6B73, 0xFFA5ACCB);
 
 /// Whole Mochi, a bit of room round it.
 const _vbWhole = '-66 -164 132 160';
@@ -161,7 +161,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.whiteSec,
         body: SafeArea(
           child: Column(
             children: [
@@ -245,7 +245,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                 child: Container(
                   key: const ValueKey('wardrobe-trying'),
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(100)),
+                  decoration: BoxDecoration(color: AppColors.inverse, borderRadius: BorderRadius.circular(100)),
                   child: const ReText('امتحانی', fontSize: 11.5, fontWeight: 900, color: Colors.white),
                 ),
               ),
@@ -267,7 +267,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                 decoration: BoxDecoration(
                   color: Color(int.parse('FF${hallMochiColors[i].substring(1)}', radix: 16)),
                   shape: BoxShape.circle,
-                  border: Border.all(color: _m.color == i ? AppColors.black1 : Colors.white, width: _m.color == i ? 2.5 : 0),
+                  border: Border.all(color: _m.color == i ? AppColors.black1 : AppColors.whiteSec, width: _m.color == i ? 2.5 : 0),
                   boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 4, offset: Offset(0, 1))],
                 ),
               ),
@@ -291,7 +291,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                   height: 40,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(color: _tab == s ? AppColors.black1 : AppColors.gray1, borderRadius: BorderRadius.circular(100)),
+                  decoration: BoxDecoration(color: _tab == s ? AppColors.inverse : AppColors.gray1, borderRadius: BorderRadius.circular(100)),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     if (s == HallSlot.skin) ...[
                       Icon(Icons.workspace_premium_rounded, size: 16, color: _tab == s ? _gold : const Color(0xFFC99A1E)),
@@ -303,7 +303,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                       Container(
                         width: 5,
                         height: 5,
-                        decoration: BoxDecoration(color: _tab == s ? Colors.white : AppColors.primary, shape: BoxShape.circle),
+                        decoration: BoxDecoration(color: _tab == s ? AppColors.whiteSec : AppColors.primary, shape: BoxShape.circle),
                       ),
                     ],
                   ]),
@@ -330,7 +330,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                 decoration: BoxDecoration(
                   color: Color(int.parse('FF${hallMochiHairColors[i].substring(1)}', radix: 16)),
                   shape: BoxShape.circle,
-                  border: Border.all(color: _m.hairColor == i ? AppColors.primary : Colors.white, width: _m.hairColor == i ? 3 : 2),
+                  border: Border.all(color: _m.hairColor == i ? AppColors.primary : AppColors.whiteSec, width: _m.hairColor == i ? 3 : 2),
                   boxShadow: const [BoxShadow(color: Color(0x1F000000), blurRadius: 4, offset: Offset(0, 1))],
                 ),
               ),
@@ -433,7 +433,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     final changed = _m != widget.initial;
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-      decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: Color(0xFFF0F0F2)))),
+      decoration: const BoxDecoration(color: AppColors.whiteSec, border: Border(top: BorderSide(color: ThemeColor(0xFFF0F0F2, 0xFF2A3152)))),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -470,7 +470,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
   Widget _premiumBar(HallItem item) => Container(
         key: const ValueKey('wardrobe-premium'),
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-        decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: Color(0xFFF0F0F2)))),
+        decoration: const BoxDecoration(color: AppColors.whiteSec, border: Border(top: BorderSide(color: ThemeColor(0xFFF0F0F2, 0xFF2A3152)))),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -522,7 +522,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     return Container(
       key: const ValueKey('wardrobe-locked'),
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-      decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: Color(0xFFF0F0F2)))),
+      decoration: const BoxDecoration(color: AppColors.whiteSec, border: Border(top: BorderSide(color: ThemeColor(0xFFF0F0F2, 0xFF2A3152)))),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -537,9 +537,9 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
           Container(
             height: 50,
             alignment: Alignment.center,
-            decoration: BoxDecoration(color: const Color(0xFFEDEDF0), borderRadius: BorderRadius.circular(100)),
+            decoration: BoxDecoration(color: const ThemeColor(0xFFEDEDF0, 0xFF2A3152), borderRadius: BorderRadius.circular(100)),
             child: ReText('${_hoursLeft(item.hours, _total)} ساعت دیگه باز می‌شه',
-                key: const ValueKey('wardrobe-locked-left'), fontSize: 14.5, fontWeight: 1000, color: const Color(0xFF9A9AA3)),
+                key: const ValueKey('wardrobe-locked-left'), fontSize: 14.5, fontWeight: 1000, color: const ThemeColor(0xFF9A9AA3, 0xFF7F87A8)),
           ),
           const SizedBox(height: 10),
           Row(children: [
@@ -564,10 +564,10 @@ Widget _button(String label, {Key? key, VoidCallback? onTap, bool main = true}) 
         onPressed: onTap,
         style: FilledButton.styleFrom(
           backgroundColor: main ? AppColors.primary : AppColors.gray1,
-          disabledBackgroundColor: const Color(0xFFEDEDF0),
+          disabledBackgroundColor: const ThemeColor(0xFFEDEDF0, 0xFF2A3152),
           shape: const StadiumBorder(),
         ),
-        child: ReText(label, fontSize: 15, fontWeight: 1000, color: onTap == null ? const Color(0xFF9A9AA3) : (main ? Colors.white : AppColors.black1)),
+        child: ReText(label, fontSize: 15, fontWeight: 1000, color: onTap == null ? const ThemeColor(0xFF9A9AA3, 0xFF7F87A8) : (main ? Colors.white : AppColors.black1)),
       ),
     );
 
@@ -582,7 +582,7 @@ class _Bar extends StatelessWidget {
         child: SizedBox(
           height: height,
           child: Stack(children: [
-            const Positioned.fill(child: ColoredBox(color: Color(0xFFE6E6EA))),
+            const Positioned.fill(child: ColoredBox(color: ThemeColor(0xFFE6E6EA, 0xFF39416A))),
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: FractionallySizedBox(widthFactor: value, child: const ColoredBox(color: AppColors.primary, child: SizedBox.expand())),
@@ -626,7 +626,7 @@ class _Tile extends StatelessWidget {
       onTap: onTap,
       child: Container(
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFFFFF1EB) : const Color(0xFFF6F6F8),
+          color: selected ? const ThemeColor(0xFFFFF1EB, 0xFF392D39) : const ThemeColor(0xFFF6F6F8, 0xFF141930),
           borderRadius: BorderRadius.circular(18),
           border: Border.all(color: selected ? AppColors.primary : Colors.transparent, width: 2),
         ),
@@ -662,7 +662,7 @@ class _Tile extends StatelessWidget {
                 left: 6,
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                  decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(100)),
+                  decoration: BoxDecoration(color: AppColors.inverse, borderRadius: BorderRadius.circular(100)),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     ReText('$hours ساعت', fontSize: 10, fontWeight: 900, color: Colors.white),
                     const SizedBox(width: 3),
@@ -692,14 +692,14 @@ class _NamePlate extends StatelessWidget {
   Widget build(BuildContext context) {
     final m = RegExp(r'^(.+?)\s+([۱۲])$').firstMatch(name);
     final title = m?.group(1) ?? name;
-    final ink = legend ? const Color(0xFF5A3A0A) : (dim ? const Color(0xFF8A8A92) : AppColors.black1);
+    final ink = legend ? const Color(0xFF5A3A0A) : (dim ? const ThemeColor(0xFF8A8A92, 0xFF949BBB) : AppColors.black1);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6),
       child: Container(
         height: 24,
         padding: EdgeInsetsDirectional.only(start: 8, end: m == null ? 8 : 3),
         decoration: BoxDecoration(
-          color: legend ? null : Colors.white,
+          color: legend ? null : AppColors.whiteSec,
           gradient: legend ? const LinearGradient(colors: [Color(0xFFF0C040), Color(0xFFFFE58A)]) : null,
           borderRadius: BorderRadius.circular(100),
           boxShadow: [BoxShadow(color: selected ? const Color(0x22F04E23) : const Color(0x12000000), blurRadius: 6, offset: const Offset(0, 2))],
@@ -717,7 +717,7 @@ class _NamePlate extends StatelessWidget {
               width: 18,
               height: 18,
               alignment: Alignment.center,
-              decoration: BoxDecoration(color: dim ? const Color(0xFFE6E6EA) : (selected ? AppColors.primary : AppColors.black1), shape: BoxShape.circle),
+              decoration: BoxDecoration(color: dim ? const ThemeColor(0xFFE6E6EA, 0xFF39416A) : (selected ? AppColors.primary : AppColors.inverse), shape: BoxShape.circle),
               child: ReText(m.group(2)!, fontSize: 10.5, fontWeight: 1000, color: Colors.white, lineHeight: 1.2),
             ),
           ],

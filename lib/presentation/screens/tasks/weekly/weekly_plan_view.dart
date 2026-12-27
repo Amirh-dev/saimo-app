@@ -560,7 +560,7 @@ class _WeekPullHint extends StatelessWidget {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                     decoration: BoxDecoration(
-                      color: armed ? AppColors.black1 : AppColors.white,
+                      color: armed ? AppColors.inverse : AppColors.white,
                       borderRadius: BorderRadius.circular(100),
                       border: Border.all(
                         color: armed ? AppColors.black1 : AppColors.gray2,
@@ -577,7 +577,7 @@ class _WeekPullHint extends StatelessWidget {
                             Icon(
                               Icons.chevron_left_rounded,
                               size: 18,
-                              color: armed ? AppColors.white : AppColors.black1,
+                              color: armed ? AppColors.onDark : AppColors.black1,
                             ),
                             const SizedBox(width: 2),
                           ],
@@ -585,14 +585,14 @@ class _WeekPullHint extends StatelessWidget {
                             next ? 'هفته بعد' : 'هفته قبل',
                             fontSize: 11.5,
                             fontWeight: FontWeight.w800,
-                            color: armed ? AppColors.white : AppColors.black1,
+                            color: armed ? AppColors.onDark : AppColors.black1,
                           ),
                           if (!next) ...[
                             const SizedBox(width: 2),
                             Icon(
                               Icons.chevron_right_rounded,
                               size: 18,
-                              color: armed ? AppColors.white : AppColors.black1,
+                              color: armed ? AppColors.onDark : AppColors.black1,
                             ),
                           ],
                         ],
@@ -737,7 +737,7 @@ class _DayHeader extends StatelessWidget {
               padding: const EdgeInsetsDirectional.fromSTEB(6, 0, 12, 0),
               alignment: AlignmentDirectional.centerStart,
               decoration: BoxDecoration(
-                color: day.isToday ? AppColors.black1 : AppColors.gray1,
+                color: day.isToday ? AppColors.inverse : AppColors.gray1,
                 borderRadius: BorderRadius.circular(100),
               ),
               child: FittedBox(
@@ -754,7 +754,7 @@ class _DayHeader extends StatelessWidget {
                       fontWeight:
                           day.isToday ? FontWeight.w900 : FontWeight.w800,
                       color: day.isToday
-                          ? AppColors.white
+                          ? AppColors.onDark
                           : day.isPast
                               ? AppColors.gray
                               : AppColors.black1,
@@ -770,7 +770,7 @@ class _DayHeader extends StatelessWidget {
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
                         color: day.isToday
-                            ? AppColors.white.withValues(alpha: 0.5)
+                            ? AppColors.onDark.withValues(alpha: 0.5)
                             : AppColors.gray,
                         maxLines: 1,
                       ),
@@ -996,7 +996,7 @@ class _LeftoverNote extends StatelessWidget {
                   height: 30,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: AppColors.black1,
+                    color: AppColors.inverse,
                     borderRadius: BorderRadius.circular(100),
                   ),
                   child: const FittedBox(
@@ -1007,7 +1007,7 @@ class _LeftoverNote extends StatelessWidget {
                         'انتقال به امروز',
                         fontSize: 10.5,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.white,
+                        color: AppColors.onDark,
                       ),
                     ),
                   ),
@@ -1070,7 +1070,7 @@ class _DraggableBox extends StatelessWidget {
                 borderRadius: BorderRadius.circular(_chipRadius),
                 boxShadow: [
                   BoxShadow(
-                    color: AppColors.black1.withValues(alpha: 0.16),
+                    color: AppColors.scrim.withValues(alpha: 0.16),
                     blurRadius: 18,
                     offset: const Offset(0, 8),
                   ),
@@ -1175,7 +1175,7 @@ BoxDecoration _taskDecoration({
     boxShadow: raised
         ? [
             BoxShadow(
-              color: AppColors.black1.withValues(alpha: 0.12),
+              color: AppColors.scrim.withValues(alpha: 0.12),
               blurRadius: 12,
               offset: const Offset(0, 4),
             ),
@@ -1457,9 +1457,9 @@ class _WeekPlanSkeletonState extends State<_WeekPlanSkeleton>
               begin: Alignment(-1.5 + travel, 0),
               end: Alignment(-0.5 + travel, 0),
               colors: const [
-                Color(0xFFE3E5EA),
-                Color(0xFFF8F9FB),
-                Color(0xFFE3E5EA),
+                ThemeColor(0xFFE3E5EA, 0xFF2A3152),
+                ThemeColor(0xFFF8F9FB, 0xFF141930),
+                ThemeColor(0xFFE3E5EA, 0xFF2A3152),
               ],
               stops: const [0.18, 0.5, 0.82],
             ).createShader(bounds),

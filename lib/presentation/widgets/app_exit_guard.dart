@@ -40,7 +40,7 @@ class _AppExitGuardState extends State<AppExitGuard> {
       context: context,
       useRootNavigator: true,
       barrierDismissible: true,
-      barrierColor: AppColors.black1.withOpacity(0.35),
+      barrierColor: AppColors.scrim.withOpacity(0.35),
       builder: (dialogContext) {
         return const _ExitConfirmationDialog();
       },
@@ -145,7 +145,7 @@ class _ExitConfirmationDialog extends StatelessWidget {
                       fontSize: 13,
                       fontWeight: FontWeight.w800,
                       background: AppColors.primary,
-                      textColor: AppColors.white,
+                      textColor: AppColors.onDark,
                       onPressed: () {
                         Navigator.of(context).pop(true);
                       },

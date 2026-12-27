@@ -574,7 +574,7 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
                       angle: yes ? 0.12 : -0.12,
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-                        decoration: BoxDecoration(color: yes ? AppColors.success : kWrongInk, borderRadius: BorderRadius.circular(16)),
+                        decoration: BoxDecoration(color: yes ? AppColors.success : const ThemeColor(0xFFC41A1A, 0xFFD8393F), borderRadius: BorderRadius.circular(16)),
                         child: Row(mainAxisSize: MainAxisSize.min, children: [
                           Icon(yes ? Icons.check_rounded : Icons.replay_rounded, color: Colors.white),
                           const SizedBox(width: 6),
@@ -612,7 +612,7 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
               top: 12.0 * i,
               bottom: 24 - 12.0 * i,
               child: DecoratedBox(
-                decoration: BoxDecoration(color: i == 1 ? const Color(0xFFE6E6EC) : const Color(0xFFDADAE1), borderRadius: BorderRadius.circular(32)),
+                decoration: BoxDecoration(color: i == 1 ? const ThemeColor(0xFFE6E6EC, 0xFF2A3152) : const ThemeColor(0xFFDADAE1, 0xFF2A3152), borderRadius: BorderRadius.circular(32)),
               ),
             ),
           Positioned.fill(
@@ -855,7 +855,7 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
             margin: const EdgeInsets.symmetric(horizontal: 2),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: const Color(0xFFF1F1F5),
+              color: const ThemeColor(0xFFF1F1F5, 0xFF141930),
               borderRadius: BorderRadius.circular(10),
               border: Border(bottom: BorderSide(color: AppColors.black1.withValues(alpha: 0.55), width: 2.5)),
             ),
@@ -906,7 +906,7 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
                   if (!m.target)
                     Positioned.fromRect(
                       rect: _maskRect(m, size),
-                      child: DecoratedBox(decoration: BoxDecoration(color: const Color(0xFFD9D9DF), borderRadius: BorderRadius.circular(8))),
+                      child: DecoratedBox(decoration: BoxDecoration(color: const ThemeColor(0xFFD9D9DF, 0xFF2A3152), borderRadius: BorderRadius.circular(8))),
                     ),
                 // The asked places go last, so no other mask covers them.
                 for (final m in targets)
@@ -932,7 +932,7 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
                         delegate: _InsidePicture(_maskRect(m, size).center),
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(color: kRightInk, borderRadius: BorderRadius.circular(14)),
+                          decoration: BoxDecoration(color: kRightFill, borderRadius: BorderRadius.circular(14)),
                           child: NText(_maskAnswer(item, m), size: 13, weight: 900, color: Colors.white, align: TextAlign.center),
                         ),
                       ),
@@ -986,9 +986,9 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
   Widget _bottom(ReviewItem item) {
     if (!_revealed) {
       final Widget main = switch (item.kind) {
-        ReviewKind.typed => ReButton(text: 'بررسی کن', background: AppColors.black1, onPressed: _typed.text.trim().isEmpty ? null : () => _checkTyped(item)),
-        ReviewKind.choice => ReButton(text: 'نمی‌دونم، نشونم بده', background: AppColors.black1, onPressed: _reveal),
-        _ => ReButton(text: 'نشونم بده', background: AppColors.black1, onPressed: _reveal),
+        ReviewKind.typed => ReButton(text: 'بررسی کن', background: AppColors.inverse, onPressed: _typed.text.trim().isEmpty ? null : () => _checkTyped(item)),
+        ReviewKind.choice => ReButton(text: 'نمی‌دونم، نشونم بده', background: AppColors.inverse, onPressed: _reveal),
+        _ => ReButton(text: 'نشونم بده', background: AppColors.inverse, onPressed: _reveal),
       };
       return Padding(
         padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
@@ -1025,7 +1025,7 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
             ),
           ]),
           const SizedBox(height: 10),
-          ReButton(text: 'بعدی', background: AppColors.black1, onPressed: () => _rate(right)),
+          ReButton(text: 'بعدی', background: AppColors.inverse, onPressed: () => _rate(right)),
         ]),
       );
     }
@@ -1073,7 +1073,7 @@ class _LevelDots extends StatelessWidget {
             margin: const EdgeInsets.symmetric(horizontal: 2),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: i <= level ? (i == 5 ? const Color(0xFF1C9A62) : AppColors.black1) : AppColors.gray2,
+              color: i <= level ? (i == 5 ? const Color(0xFF1C9A62) : AppColors.inverse) : AppColors.gray2,
             ),
           ),
       ]),
@@ -1163,7 +1163,7 @@ class _UndoBar extends StatelessWidget {
         child: Container(
           height: 52,
           padding: const EdgeInsetsDirectional.only(start: 16, end: 6),
-          decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(100), boxShadow: notesShadow),
+          decoration: BoxDecoration(color: AppColors.inverse, borderRadius: BorderRadius.circular(100), boxShadow: notesShadow),
           child: Row(children: [
             Icon(yes ? Icons.check_rounded : Icons.replay_rounded, size: 18, color: Colors.white),
             const SizedBox(width: 8),
@@ -1226,7 +1226,7 @@ class _ChoiceOption extends StatelessWidget {
               width: 28,
               height: 28,
               alignment: Alignment.center,
-              decoration: BoxDecoration(color: state == _OptState.right ? kRightInk : AppColors.whiteSec, shape: BoxShape.circle),
+              decoration: BoxDecoration(color: state == _OptState.right ? kRightFill : AppColors.whiteSec, shape: BoxShape.circle),
               child: NText(faNum(index + 1), size: 12, weight: 900, color: state == _OptState.right ? Colors.white : fg, align: TextAlign.center, maxLines: 1),
             ),
             const SizedBox(width: 10),
@@ -1401,10 +1401,10 @@ class _BackVoice extends StatelessWidget {
                 Container(
                   width: 36,
                   height: 36,
-                  decoration: const BoxDecoration(color: AppColors.black1, shape: BoxShape.circle),
+                  decoration: const BoxDecoration(color: AppColors.inverse, shape: BoxShape.circle),
                   child: current && player.loading
-                      ? const Padding(padding: EdgeInsets.all(10), child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.white))
-                      : Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: AppColors.white, size: 22),
+                      ? const Padding(padding: EdgeInsets.all(10), child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.onDark))
+                      : Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: AppColors.onDark, size: 22),
                 ),
                 const SizedBox(width: 10),
                 NText(current && player.position > Duration.zero ? 'ویس خودت، ${voiceTimeLabel(player.position)}' : 'ویس خودت رو گوش بده',

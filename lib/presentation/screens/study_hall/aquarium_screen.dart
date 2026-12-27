@@ -645,7 +645,7 @@ class _Panel extends StatelessWidget {
     final finished = aq.justFinished;
     return Container(
       padding: EdgeInsets.fromLTRB(18, 18, 18, 24 + MediaQuery.paddingOf(context).bottom),
-      decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      decoration: const BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -701,7 +701,7 @@ class _CurrentFish extends StatelessWidget {
         // Today's growth.
         Container(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-          decoration: BoxDecoration(color: aq.fedToday ? const Color(0xFFE9F8EE) : AppColors.gray1, borderRadius: BorderRadius.circular(18)),
+          decoration: BoxDecoration(color: aq.fedToday ? const ThemeColor(0xFFE9F8EE, 0xFF214042) : AppColors.gray1, borderRadius: BorderRadius.circular(18)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -713,7 +713,7 @@ class _CurrentFish extends StatelessWidget {
               const SizedBox(height: 7),
               ClipRRect(
                 borderRadius: BorderRadius.circular(100),
-                child: LinearProgressIndicator(value: (aq.todaySeconds / aq.goalSeconds).clamp(0.0, 1.0), minHeight: 8, backgroundColor: Colors.white, color: const Color(0xFF3FA66B)),
+                child: LinearProgressIndicator(value: (aq.todaySeconds / aq.goalSeconds).clamp(0.0, 1.0), minHeight: 8, backgroundColor: AppColors.whiteSec, color: const Color(0xFF3FA66B)),
               ),
               const SizedBox(height: 6),
               ReText(
@@ -721,7 +721,7 @@ class _CurrentFish extends StatelessWidget {
                 key: const ValueKey('aq-food'),
                 fontSize: 12,
                 fontWeight: 700,
-                color: aq.fedToday ? const Color(0xFF087A45) : AppColors.gray,
+                color: aq.fedToday ? const ThemeColor(0xFF087A45, 0xFF7EF1B3) : AppColors.gray,
                 textAlign: TextAlign.right,
               ),
             ],
@@ -764,9 +764,9 @@ class _FishHeader extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.whiteSec,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0xFFDDEFF6), width: 1.5),
+        border: Border.all(color: const ThemeColor(0xFFDDEFF6, 0xFF275473), width: 1.5),
       ),
       child: Row(
         children: [
@@ -776,7 +776,7 @@ class _FishHeader extends StatelessWidget {
             height: 74,
             decoration: const BoxDecoration(
               shape: BoxShape.circle,
-              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFE6F6FB), Color(0xFFBFE6F3)]),
+              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [ThemeColor(0xFFE6F6FB, 0xFF213A53), ThemeColor(0xFFBFE6F3, 0xFF275673)]),
             ),
             alignment: Alignment.center,
             // Small stages get a bigger box so a fry still shows; the growth stays visible.
@@ -812,7 +812,7 @@ class _FishHeader extends StatelessWidget {
           Container(
             width: 58,
             padding: const EdgeInsets.symmetric(vertical: 8),
-            decoration: BoxDecoration(color: const Color(0xFFE6F6FB), borderRadius: BorderRadius.circular(16)),
+            decoration: BoxDecoration(color: const ThemeColor(0xFFE6F6FB, 0xFF213A53), borderRadius: BorderRadius.circular(16)),
             child: Column(children: [
               const ReText('روز', fontSize: 10.5, fontWeight: 800, color: AppColors.gray),
               ReText('$day', key: const ValueKey('aq-day-count'), fontSize: 24, fontWeight: 1000, color: _fishBlue, lineHeight: 1.2),
@@ -837,7 +837,7 @@ class _Journey extends StatelessWidget {
     final total = kind.days, now = HallFishStage.of(day, total);
     return Container(
       padding: const EdgeInsets.fromLTRB(8, 12, 8, 10),
-      decoration: BoxDecoration(color: const Color(0xFFE6F6FB), borderRadius: BorderRadius.circular(20)),
+      decoration: BoxDecoration(color: const ThemeColor(0xFFE6F6FB, 0xFF213A53), borderRadius: BorderRadius.circular(20)),
       child: Column(
         children: [
           Row(
@@ -873,7 +873,7 @@ class _Journey extends StatelessWidget {
             return SizedBox(
               height: 14,
               child: Stack(clipBehavior: Clip.none, children: [
-                Positioned(left: 0, right: 0, top: 4, child: Container(height: 6, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(3)))),
+                Positioned(left: 0, right: 0, top: 4, child: Container(height: 6, decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(3)))),
                 // RTL: the way runs from the right.
                 Positioned(right: 0, width: w * at, top: 4, child: Container(height: 6, decoration: BoxDecoration(color: _fishBlue, borderRadius: BorderRadius.circular(3)))),
                 Positioned(
@@ -882,7 +882,7 @@ class _Journey extends StatelessWidget {
                   child: Container(
                     width: 14,
                     height: 14,
-                    decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, border: Border.all(color: _fishBlue, width: 3)),
+                    decoration: BoxDecoration(color: AppColors.whiteSec, shape: BoxShape.circle, border: Border.all(color: _fishBlue, width: 3)),
                   ),
                 ),
               ]),
@@ -932,8 +932,8 @@ class _RarityChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (bg, fg) = switch (kind.rarity) {
-      'legendary' => (const Color(0xFFFFF0D6), const Color(0xFFB7791F)),
-      'rare' => (const Color(0xFFEDE7FF), const Color(0xFF6A3FD0)),
+      'legendary' => (const ThemeColor(0xFFFFF0D6, 0xFF493C36), const ThemeColor(0xFFB7791F, 0xFFF4C46A)),
+      'rare' => (const ThemeColor(0xFFEDE7FF, 0xFF272652), const ThemeColor(0xFF6A3FD0, 0xFFB9A2F2)),
       _ => (AppColors.gray1, AppColors.gray),
     };
     return Container(
@@ -958,7 +958,7 @@ class _Collection extends StatelessWidget {
           _Tile(
             key: ValueKey('aq-mine-${f.id}'),
             onTap: () => onFish(f),
-            color: const Color(0xFFE6F6FB),
+            color: const ThemeColor(0xFFE6F6FB, 0xFF213A53),
             label: f.name.isEmpty ? k.name : f.name,
             child: HallFishView(kind: k, size: 54),
           ),
@@ -1020,7 +1020,7 @@ Future<T?> _sheet<T>(BuildContext context, WidgetBuilder body) => showModalBotto
           padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
           child: Container(
             padding: EdgeInsets.fromLTRB(18, 12, 18, 20 + MediaQuery.paddingOf(context).bottom),
-            decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+            decoration: const BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Center(child: Container(width: 44, height: 5, decoration: BoxDecoration(color: AppColors.gray2, borderRadius: BorderRadius.circular(3)))),
               const SizedBox(height: 12),
@@ -1059,7 +1059,7 @@ Future<String?> showFishPickSheet(BuildContext context, HallAquarium aq) {
               children: [
                 for (final (i, k) in aq.kinds.indexed)
                   Material(
-                    color: selected == k.id ? const Color(0xFFE6F6FB) : AppColors.gray1,
+                    color: selected == k.id ? const ThemeColor(0xFFE6F6FB, 0xFF213A53) : AppColors.gray1,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(18),
                       side: BorderSide(color: selected == k.id ? _fishBlue : Colors.transparent, width: 2),
@@ -1123,7 +1123,7 @@ Future<String?> showFishSheet(BuildContext context, {required HallFishItem fish,
             width: 140,
             height: 110,
             alignment: Alignment.center,
-            decoration: BoxDecoration(color: const Color(0xFFE6F6FB), borderRadius: BorderRadius.circular(24)),
+            decoration: BoxDecoration(color: const ThemeColor(0xFFE6F6FB, 0xFF213A53), borderRadius: BorderRadius.circular(24)),
             child: HallFishView(kind: kind, size: 110),
           ),
         ),

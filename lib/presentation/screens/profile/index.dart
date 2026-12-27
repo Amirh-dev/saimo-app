@@ -39,6 +39,7 @@ import 'package:simo_learn/presentation/widgets/_widgets.dart';
 import 'package:simo_learn/presentation/widgets/app_exit_guard.dart';
 import 'package:simo_learn/presentation/widgets/re_image.dart';
 import 'package:simo_learn/utils/_utils.dart';
+import 'package:simo_learn/utils/app_theme.dart';
 import 'package:solar_icons/solar_icons.dart';
 
 import 'feedback_screen.dart';
@@ -426,7 +427,7 @@ class _FriendProfileScreenState extends State<FriendProfileScreen> {
                             isLoading: _isBusy,
                             isOutlined: _isDestructiveAction,
                             background: _isDestructiveAction ? AppColors.white : AppColors.secondary,
-                            textColor: _isDestructiveAction ? AppColors.black1 : AppColors.white,
+                            textColor: _isDestructiveAction ? AppColors.black1 : AppColors.onDark,
                             color: _isDestructiveAction ? AppColors.gray2 : AppColors.secondary,
                             onPressed: _changeFriendship,
                             height: 52,
@@ -518,7 +519,7 @@ class _FriendProfileHeader extends StatelessWidget {
                     ),
                     child: const ReText(
                       'کاربر ویژه',
-                      color: AppColors.white,
+                      color: AppColors.onDark,
                       fontSize: 9.5,
                       fontWeight: FontWeight.w800,
                     ),
@@ -578,7 +579,7 @@ class _FriendProfileSummaryCard extends StatelessWidget {
                   value: '${profile?.simoCoins ?? 36}',
                   label: 'سایموکوین',
                   color: const Color(0xFFFFC94C),
-                  icon: SvgPicture.asset('assets/icons/simo_coin.svg', color: Color(0xffe56929)),
+                  icon: SvgPicture.asset('assets/icons/simo_coin.svg', color: ThemeColor(0xFFE56929, 0xFFF0A680)),
                 ),
               ),
             ],
@@ -611,7 +612,7 @@ class _FriendProfileSummaryCard extends StatelessWidget {
                     children: [
                       ReText(
                         '+33',
-                        color: AppColors.secondary,
+                        color: AppColors.secondaryInk,
                         fontSize: 15,
                         fontWeight: FontWeight.w900,
                       ),
@@ -752,8 +753,8 @@ class _ProfileAccountMenu extends StatelessWidget {
             key: const ValueKey('open-premium-subscription'),
             title: 'اشتراک ویژه',
             icon: SolarIconsOutline.crown,
-            iconColor: const Color(0xFFE0A21B),
-            iconBackground: const Color(0xFFFFF6E0),
+            iconColor: const ThemeColor(0xFFE0A21B, 0xFFF0CC80),
+            iconBackground: const ThemeColor(0xFFFFF6E0, 0xFF473B36),
             onTap: onPremium,
           ),
           const SizedBox(height: 10),
@@ -765,7 +766,7 @@ class _ProfileAccountMenu extends StatelessWidget {
             subtitle: _goalLine(context.select((DashboardCubit c) => c.state.goals)),
             icon: SolarIconsOutline.flag,
             iconColor: AppColors.primary,
-            iconBackground: const Color(0xFFFFE9E2),
+            iconBackground: const ThemeColor(0xFFFFE9E2, 0xFF3B2C39),
             onTap: () => openGoals(context),
           ),
           const SizedBox(height: 10),
@@ -839,8 +840,8 @@ class _ProfileAccountMenuTile extends StatelessWidget {
     required this.icon,
     required this.onTap,
     this.subtitle,
-    this.iconColor = AppColors.secondary,
-    this.iconBackground = const Color(0xFFEEF0FF),
+    this.iconColor = AppColors.secondaryInk,
+    this.iconBackground = const ThemeColor(0xFFEEF0FF, 0xFF212851),
   });
 
   final String title;
@@ -867,7 +868,7 @@ class _ProfileAccountMenuTile extends StatelessWidget {
             const Icon(
               Icons.arrow_back_ios_new_rounded,
               size: 13,
-              color: AppColors.secondary,
+              color: AppColors.secondaryInk,
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -1183,9 +1184,9 @@ class _ProfileShimmerShader extends StatelessWidget {
             begin: Alignment(-1.5 + travel, 0),
             end: Alignment(-0.5 + travel, 0),
             colors: const [
-              Color(0xFFE3E5EA),
-              Color(0xFFF8F9FB),
-              Color(0xFFE3E5EA),
+              ThemeColor(0xFFE3E5EA, 0xFF2A3152),
+              ThemeColor(0xFFF8F9FB, 0xFF141930),
+              ThemeColor(0xFFE3E5EA, 0xFF2A3152),
             ],
             stops: const [0.18, 0.5, 0.82],
           ).createShader(bounds),
@@ -1244,7 +1245,7 @@ class _MiniAvatarStack extends StatelessWidget {
                 child: index == 0
                     ? const Icon(
                         SolarIconsBold.usersGroupRounded,
-                        color: AppColors.white,
+                        color: AppColors.onDark,
                         size: 15,
                       )
                     : const ClipOval(
@@ -1335,7 +1336,7 @@ class _ProfileSectionHeading extends StatelessWidget {
   const _ProfileSectionHeading({
     required this.title,
     required this.icon,
-    this.iconColor = AppColors.secondary,
+    this.iconColor = AppColors.secondaryInk,
   });
 
   final String title;
@@ -1454,7 +1455,7 @@ class _SuggestedProfileCard extends StatelessWidget {
             ),
             child: const ReText(
               'افزودن',
-              color: AppColors.white,
+              color: AppColors.onDark,
               fontSize: 10.5,
               fontWeight: FontWeight.w800,
               textAlign: TextAlign.center,
@@ -1662,7 +1663,7 @@ class _ProfileStatusCard extends StatelessWidget {
             width: 38,
             height: 38,
             decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-            child: Icon(icon, color: AppColors.white, size: 19),
+            child: Icon(icon, color: AppColors.onDark, size: 19),
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -1825,6 +1826,8 @@ class _ProfileSettingsContentState extends State<_ProfileSettingsContent> {
             onSectionSelected: widget.onSectionSelected,
           ),
           _ProfileSubpageTitle(title: 'تنظیمات', onBack: widget.onBack),
+          const _ThemeSettings(),
+          const SizedBox(height: 14),
           Container(
             margin: const EdgeInsets.symmetric(horizontal: 28),
             padding: const EdgeInsets.all(10),
@@ -1857,6 +1860,96 @@ class _ProfileSettingsContentState extends State<_ProfileSettingsContent> {
           const AppVersionWidget(),
           const SizedBox(height: 24),
         ],
+      ),
+    );
+  }
+}
+
+/// «ظاهر برنامه»: day, night, or smart, which follows the time of day.
+class _ThemeSettings extends StatelessWidget {
+  const _ThemeSettings();
+
+  static const _options = [
+    (AppThemeChoice.light, 'روز', SolarIconsOutline.sun),
+    (AppThemeChoice.dark, 'شب', SolarIconsOutline.moon),
+    (AppThemeChoice.smart, 'هوشمند', SolarIconsOutline.stars),
+  ];
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.symmetric(horizontal: 28),
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+        decoration: BoxDecoration(
+          color: AppColors.white,
+          borderRadius: BorderRadius.circular(30),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 8),
+              child: ReText('ظاهر برنامه',
+                  fontSize: 14, fontWeight: FontWeight.w800, textAlign: TextAlign.right),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(5),
+              decoration: BoxDecoration(
+                color: AppColors.gray1,
+                borderRadius: BorderRadius.circular(26),
+              ),
+              child: ListenableBuilder(
+                listenable: AppTheme.instance,
+                builder: (context, _) => Row(
+                  textDirection: TextDirection.rtl,
+                  children: [
+                    for (final (choice, label, icon) in _options)
+                      Expanded(child: _option(choice, label, icon)),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 8),
+              child: ReText('هوشمند: از ۶ عصر تا ۶ صبح، خودش شب می‌شه.',
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.gray,
+                  textAlign: TextAlign.right),
+            ),
+          ],
+        ),
+      );
+
+  Widget _option(AppThemeChoice choice, String label, IconData icon) {
+    final selected = AppTheme.instance.choice == choice;
+    final ink = selected ? AppColors.onDark : AppColors.gray;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: GestureDetector(
+        key: ValueKey('theme-${choice.name}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => AppTheme.instance.choose(choice),
+        child: Container(
+          height: 44,
+          decoration: BoxDecoration(
+            color: selected ? AppColors.inverse : Colors.transparent,
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            textDirection: TextDirection.rtl,
+            children: [
+              Icon(icon, size: 17, color: ink),
+              const SizedBox(width: 6),
+              Flexible(
+                child: ReText(label, fontSize: 12.5, fontWeight: FontWeight.w800, color: ink, maxLines: 1),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -2032,7 +2125,7 @@ class _AccountDetailsContentState extends State<_AccountDetailsContent> {
     if (profile == null) return;
     await showReModalBottomSheet<void>(
       context: context,
-      barrierColor: AppColors.black1.withValues(alpha: 0.32),
+      barrierColor: AppColors.scrim.withValues(alpha: 0.32),
       builder: (sheetContext) => _ProfileEditSheet(
         profile: profile,
         onSave: widget.onSave,
@@ -2726,10 +2819,10 @@ class _SettingsRow extends StatelessWidget {
             width: 34,
             height: 34,
             decoration: BoxDecoration(
-              color: const Color(0xFFEEF0FF),
+              color: const ThemeColor(0xFFEEF0FF, 0xFF212851),
               borderRadius: BorderRadius.circular(11),
             ),
-            child: Icon(icon, size: 18, color: AppColors.secondary),
+            child: Icon(icon, size: 18, color: AppColors.secondaryInk),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -2794,7 +2887,7 @@ class _SettingsToggle extends StatelessWidget {
               width: 22,
               height: 22,
               decoration: BoxDecoration(
-                color: AppColors.white,
+                color: AppColors.onDark,
                 shape: BoxShape.circle,
                 boxShadow: [
                   BoxShadow(
@@ -3407,7 +3500,7 @@ class _FriendSectionTitle extends StatelessWidget {
               ),
               child: const Icon(
                 SolarIconsBold.usersGroupRounded,
-                color: AppColors.secondary,
+                color: AppColors.secondaryInk,
                 size: 18,
               ),
             ),
@@ -3621,7 +3714,7 @@ class _FriendTileHeader extends StatelessWidget {
                         convertToPersianNumbers(
                           unreadCount > 99 ? '99+' : unreadCount.toString(),
                         ),
-                        color: AppColors.white,
+                        color: AppColors.onDark,
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
                       ),
@@ -4521,7 +4614,7 @@ class _AddFriendBottomSheetState extends State<_AddFriendBottomSheet> {
               ),
               child: const Icon(
                 SolarIconsOutline.user,
-                color: AppColors.secondary,
+                color: AppColors.secondaryInk,
                 size: 20,
               ),
             ),
@@ -4598,7 +4691,7 @@ class _SimpleProfileContent extends StatelessWidget {
                   ),
                   child: Icon(
                     icon,
-                    color: AppColors.secondary,
+                    color: AppColors.secondaryInk,
                     size: 34,
                   ),
                 ),
@@ -4772,7 +4865,7 @@ class _HeaderActionIcon extends StatelessWidget {
         height: 40,
         margin: const EdgeInsets.only(right: 2),
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.black1 : Colors.transparent,
+          color: isSelected ? AppColors.inverse : Colors.transparent,
           borderRadius: BorderRadius.circular(14),
         ),
         child: Stack(
@@ -4781,7 +4874,7 @@ class _HeaderActionIcon extends StatelessWidget {
             Icon(
               icon,
               size: 20,
-              color: isSelected ? AppColors.white : AppColors.black1,
+              color: isSelected ? AppColors.onDark : AppColors.black1,
             ),
             if (showBadge)
               Positioned(
@@ -4872,14 +4965,14 @@ class _ProfileSummaryCard extends StatelessWidget {
                           width: 24,
                           height: 24,
                           decoration: BoxDecoration(
-                            color: AppColors.black1,
+                            color: AppColors.inverse,
                             shape: BoxShape.circle,
                             border: Border.all(color: AppColors.gray1, width: 2.5),
                           ),
                           child: const Icon(
                             SolarIconsOutline.camera,
                             size: 12,
-                            color: AppColors.white,
+                            color: AppColors.onDark,
                           ),
                         ),
                       ),
@@ -5560,7 +5653,7 @@ class _AvatarPreview extends StatelessWidget {
                         child: SizedBox(
                           width: 32,
                           height: 32,
-                          child: CircularProgressIndicator(strokeWidth: 2.5, color: AppColors.white),
+                          child: CircularProgressIndicator(strokeWidth: 2.5, color: AppColors.onDark),
                         ),
                       )
                     : null,

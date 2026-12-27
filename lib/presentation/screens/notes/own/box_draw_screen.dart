@@ -432,7 +432,7 @@ class _BoxDrawScreenState extends State<BoxDrawScreen> {
                   child: Container(
                     width: _handle * k,
                     height: _handle * k,
-                    decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, border: Border.all(color: AppColors.black1, width: 2.5 * k)),
+                    decoration: BoxDecoration(color: AppColors.whiteSec, shape: BoxShape.circle, border: Border.all(color: AppColors.black1, width: 2.5 * k)),
                   ),
                 ),
               ),
@@ -457,7 +457,7 @@ class _BoxDrawScreenState extends State<BoxDrawScreen> {
       height: h,
       child: Container(
         decoration: BoxDecoration(
-          color: AppColors.black1,
+          color: AppColors.inverse,
           borderRadius: BorderRadius.circular(100),
           boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 12, offset: Offset(0, 4))],
         ),
@@ -477,7 +477,7 @@ class _BoxDrawScreenState extends State<BoxDrawScreen> {
     return Container(
       height: 48,
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(16)),
+      decoration: BoxDecoration(color: AppColors.inverse, borderRadius: BorderRadius.circular(16)),
       child: Row(children: [
         Expanded(child: NText('برچسب ${faNum(n)} پاک شد', size: 13, weight: 800, color: Colors.white, maxLines: 1)),
         Semantics(
@@ -528,7 +528,7 @@ class TogetherSwitch extends StatelessWidget {
           behavior: HitTestBehavior.opaque,
           child: Container(
             padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
+            decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(18)),
             child: Row(children: [
               Icon(on ? Icons.crop_square_rounded : Icons.filter_none_rounded, size: 20, color: AppColors.black1),
               const SizedBox(width: 10),
@@ -551,7 +551,7 @@ class TogetherSwitch extends StatelessWidget {
                 height: 28,
                 padding: const EdgeInsets.all(3),
                 alignment: on ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
-                decoration: BoxDecoration(color: on ? AppColors.black1 : AppColors.gray2, borderRadius: BorderRadius.circular(100)),
+                decoration: BoxDecoration(color: on ? AppColors.inverse : AppColors.gray2, borderRadius: BorderRadius.circular(100)),
                 child: Container(width: 22, height: 22, decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle)),
               ),
             ]),
@@ -618,7 +618,7 @@ class _OutlineButton extends StatelessWidget {
             child: Container(
               height: 54,
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(100)),
+              decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(100)),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Icon(icon, size: 18, color: AppColors.black1),
                 const SizedBox(width: 6),
@@ -652,7 +652,7 @@ class _NameDialogState extends State<_NameDialog> {
   Widget build(BuildContext context) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
-          backgroundColor: Colors.white,
+          backgroundColor: AppColors.whiteSec,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
           title: NText('اسم برچسب ${faNum(widget.number)}', size: 16, weight: 1000),
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -716,9 +716,9 @@ class _BoxPreviewScreenState extends State<BoxPreviewScreen> {
                     child: Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: AppColors.whiteSec,
                         borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: const Color(0xFFD6E4FF), width: 3),
+                        border: Border.all(color: const ThemeColor(0xFFD6E4FF, 0xFF273E73), width: 3),
                       ),
                       child: Column(children: [
                         OcclusionPicture(
@@ -775,7 +775,7 @@ class OcclusionPicture extends StatelessWidget {
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(6),
-                              border: Border.all(color: const Color(0xFF0F8A48), width: 2.5),
+                              border: Border.all(color: const ThemeColor(0xFF0F8A48, 0xFF7EF1B3), width: 2.5),
                             ),
                             child: (m.label ?? '').isEmpty
                                 ? null
@@ -819,7 +819,7 @@ class _Dots extends StatelessWidget {
             width: i == at ? 22 : 8,
             height: 8,
             margin: const EdgeInsets.symmetric(horizontal: 3),
-            decoration: BoxDecoration(color: i == at ? AppColors.black1 : AppColors.gray2, borderRadius: BorderRadius.circular(9)),
+            decoration: BoxDecoration(color: i == at ? AppColors.inverse : AppColors.gray2, borderRadius: BorderRadius.circular(9)),
           ),
       ]);
 }
@@ -829,7 +829,7 @@ class _Dots extends StatelessWidget {
 /// The 3-step «how it works», over the drawing screen.
 Future<void> showBoxTutorial(BuildContext context) => showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.whiteSec,
       isScrollControlled: true,
       useSafeArea: true,
       barrierColor: const Color(0x99000000),
@@ -888,7 +888,7 @@ class _BoxTutorialState extends State<BoxTutorial> with SingleTickerProviderStat
         Center(
           child: Container(
             padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(color: const Color(0xFFFFF6E8), borderRadius: BorderRadius.circular(24)),
+            decoration: BoxDecoration(color: const ThemeColor(0xFFFFF6E8, 0xFF453A36), borderRadius: BorderRadius.circular(24)),
             child: AnimatedBuilder(animation: _t, builder: (context, _) => _demo(_step, _t.value)),
           ),
         ),
@@ -1004,7 +1004,7 @@ Widget _demoSticker(String? n, {bool selected = false, bool drawing = false}) =>
                 child: Container(
                   width: 13,
                   height: 13,
-                  decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, border: Border.all(color: AppColors.black1, width: 2.2)),
+                  decoration: BoxDecoration(color: AppColors.whiteSec, shape: BoxShape.circle, border: Border.all(color: AppColors.black1, width: 2.2)),
                 ),
               ),
             ),
@@ -1042,7 +1042,7 @@ class _DemoCell extends StatelessWidget {
             child: Stack(children: [
               Positioned.fill(child: CustomPaint(painter: _CellPainter())),
               for (final (t, o) in _demoLabels)
-                Positioned(left: o.dx * w, top: o.dy * h, child: NText(t, size: w * 0.045, weight: 900, color: const Color(0xFF26262E), maxLines: 1)),
+                Positioned(left: o.dx * w, top: o.dy * h, child: NText(t, size: w * 0.045, weight: 900, color: const ThemeColor(0xFF26262E, 0xFFEEF0FA), maxLines: 1)),
             ]),
           );
         },
@@ -1052,10 +1052,10 @@ class _DemoCell extends StatelessWidget {
 class _CellPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size s) {
-    canvas.drawRect(Offset.zero & s, Paint()..color = const Color(0xFFFFFDF7));
+    canvas.drawRect(Offset.zero & s, Paint()..color = const ThemeColor(0xFFFFFDF7, 0xFF141930));
     final cell = Rect.fromCenter(center: s.center(Offset.zero), width: s.width * 0.62, height: s.height * 0.5);
     final rr = RRect.fromRectAndRadius(cell, Radius.circular(s.width * 0.18));
-    canvas.drawRRect(rr, Paint()..color = const Color(0xFFDDF3E6));
+    canvas.drawRRect(rr, Paint()..color = const ThemeColor(0xFFDDF3E6, 0xFF214345));
     canvas.drawRRect(
         rr,
         Paint()
@@ -1071,7 +1071,7 @@ class _CellPainter extends CustomPainter {
       canvas.drawCircle(cell.center + Offset(s.width * d.dx, s.height * d.dy), 4, Paint()..color = const Color(0xFF3F6FD8));
     }
     final line = Paint()
-      ..color = const Color(0xFF55555F)
+      ..color = const ThemeColor(0xFF55555F, 0xFFB4BAD4)
       ..strokeWidth = 1.6;
     canvas.drawLine(Offset(s.width * 0.2, s.height * 0.17), nucleus, line);
     canvas.drawLine(Offset(s.width * 0.74, s.height * 0.19), mito.center, line);

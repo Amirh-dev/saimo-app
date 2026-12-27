@@ -246,7 +246,7 @@ Future<RecurringDeleteScope?> confirmDeleteTask(
                 _ActionSheetButton(
                   text: 'فقط همین روز',
                   background: AppColors.errorColor,
-                  textColor: AppColors.white,
+                  textColor: AppColors.onDark,
                   onTap: () => Navigator.of(context)
                       .pop(RecurringDeleteScope.occurrence),
                 ),
@@ -275,7 +275,7 @@ Future<RecurringDeleteScope?> confirmDeleteTask(
                       child: _ActionSheetButton(
                         text: 'حذف',
                         background: AppColors.errorColor,
-                        textColor: AppColors.white,
+                        textColor: AppColors.onDark,
                         onTap: () => Navigator.of(context)
                             .pop(RecurringDeleteScope.occurrence),
                       ),
@@ -392,7 +392,7 @@ class TaskDetailsSheet extends StatelessWidget {
                         task['label'] ?? '',
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.white,
+                        color: AppColors.onDark,
                       ),
                     ),
                   Expanded(
@@ -473,14 +473,14 @@ class TaskDetailsSheet extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 14, vertical: 8),
                           decoration: BoxDecoration(
-                            color: AppColors.black1,
+                            color: AppColors.inverse,
                             borderRadius: BorderRadius.circular(100),
                           ),
                           child: ReText(
                             '#$tag',
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: AppColors.white,
+                            color: AppColors.onDark,
                           ),
                         ),
                     ],
@@ -574,7 +574,7 @@ class TaskDetailsSheet extends StatelessWidget {
                         text: state.primaryText,
                         icon: Icons.arrow_back_ios_new_rounded,
                         background: AppColors.secondary,
-                        textColor: AppColors.white,
+                        textColor: AppColors.onDark,
                         onTap: () =>
                             Navigator.of(context).pop(TaskSheetAction.primary),
                       ),

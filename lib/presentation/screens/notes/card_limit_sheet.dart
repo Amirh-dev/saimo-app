@@ -12,8 +12,8 @@ import 'package:simo_learn/utils/_utils.dart';
 // cards already made stay and reviewing stays free.
 
 const _gold = Color(0xFFF0C040);
-const _goldSoft = Color(0xFFFFF6DC);
-const _goldInk = Color(0xFF7A5A00);
+const _goldSoft = ThemeColor(0xFFFFF6DC, 0xFF483B36);
+const _goldInk = ThemeColor(0xFF7A5A00, 0xFFF4D27B);
 
 /// Shows the lock for [kind]. [wanted]: how many cards the student tried to
 /// make at once (more than 1 for several blanks or places).
@@ -135,7 +135,7 @@ class _UseRow extends StatelessWidget {
           child: LinearProgressIndicator(
             value: max == null || max == 0 ? 0 : (used / max).clamp(0.0, 1.0),
             minHeight: 6,
-            backgroundColor: Colors.white,
+            backgroundColor: AppColors.whiteSec,
             color: full ? AppColors.black1 : AppColors.black1.withValues(alpha: .4),
           ),
         ),

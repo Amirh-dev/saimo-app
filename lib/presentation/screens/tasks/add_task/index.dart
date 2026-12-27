@@ -1695,14 +1695,14 @@ class _RepeatTip extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
-                    color: AppColors.black1,
+                    color: AppColors.inverse,
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: const ReText(
                     'درس‌هایی که هر هفته داری رو یه بار بساز.',
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.white,
+                    color: AppColors.onDark,
                     overflow: TextOverflow.visible,
                   ),
                 ),
@@ -2076,7 +2076,7 @@ class _ThreeColumnJalaliDatePickerSheetState
                     height: 48,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      border: Border.all(color: const Color(0xFFEBECF0)),
+                      border: Border.all(color: const ThemeColor(0xFFEBECF0, 0xFF2A3152)),
                     ),
                     child: const Icon(
                       Icons.close,
@@ -2162,14 +2162,14 @@ class _ThreeColumnJalaliDatePickerSheetState
                             width: 64,
                             height: 48,
                             decoration: BoxDecoration(
-                                color: AppColors.black1,
+                                color: AppColors.inverse,
                                 borderRadius: BorderRadius.circular(100)),
                             alignment: Alignment.center,
                             child: ReText(
                               convertToPersianNumbers(_selectedDay.toString()),
                               fontSize: 16,
                               fontWeight: FontWeight.w400,
-                              color: AppColors.white,
+                              color: AppColors.onDark,
                               textAlign: TextAlign.center,
                             ),
                           ),
@@ -2317,7 +2317,7 @@ class _ThreeColumnJalaliDatePickerSheetState
                         text: 'برو به تاریخ',
                         icon: Icons.arrow_back_ios_new_rounded,
                         background: AppColors.primary,
-                        textColor: AppColors.white,
+                        textColor: AppColors.onDark,
                         onTap: () => Navigator.of(context).pop(_selectedDate),
                       ),
                     ),
@@ -2404,14 +2404,14 @@ class _ReminderTimePickerSheetState extends State<_ReminderTimePickerSheet> {
             width: 64,
             height: 48,
             decoration: BoxDecoration(
-                color: AppColors.black1,
+                color: AppColors.inverse,
                 borderRadius: BorderRadius.circular(100)),
             alignment: Alignment.center,
             child: ReText(
               convertToPersianNumbers(selectedValue.toString().padLeft(2, '0')),
               fontSize: 16,
               fontWeight: FontWeight.w400,
-              color: AppColors.white,
+              color: AppColors.onDark,
               textAlign: TextAlign.center,
             ),
           ),
@@ -2469,7 +2469,7 @@ class _ReminderTimePickerSheetState extends State<_ReminderTimePickerSheet> {
                     height: 48,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      border: Border.all(color: const Color(0xFFEBECF0)),
+                      border: Border.all(color: const ThemeColor(0xFFEBECF0, 0xFF2A3152)),
                     ),
                     child: const Icon(
                       Icons.close,
@@ -2553,7 +2553,7 @@ class _ReminderTimePickerSheetState extends State<_ReminderTimePickerSheet> {
                     text: 'تنظیم یادآوری',
                     icon: Icons.check,
                     background: AppColors.primary,
-                    textColor: AppColors.white,
+                    textColor: AppColors.onDark,
                     onTap: () => Navigator.of(context).pop(
                       TimeOfDay(hour: _selectedHour, minute: _selectedMinute),
                     ),

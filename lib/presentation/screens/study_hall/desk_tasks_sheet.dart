@@ -36,11 +36,11 @@ String _hm(int seconds) => '${seconds ~/ 3600}:${((seconds % 3600) ~/ 60).toStri
 
 /// Soft colours for subject chips, picked by the subject's name.
 const _chipColors = [
-  (Color(0xFFE6EEFF), Color(0xFF3D6FB6)),
-  (Color(0xFFE6F4EA), Color(0xFF2F8F57)),
-  (Color(0xFFFFF0E0), Color(0xFFC27A2C)),
-  (Color(0xFFF2E9FF), Color(0xFF7E58B5)),
-  (Color(0xFFFFE9EE), Color(0xFFB8354A)),
+  (ThemeColor(0xFFE6EEFF, 0xFF212E52), ThemeColor(0xFF3D6FB6, 0xFF8FB4F0)),
+  (ThemeColor(0xFFE6F4EA, 0xFF214141), ThemeColor(0xFF2F8F57, 0xFF7EDCA6)),
+  (ThemeColor(0xFFFFF0E0, 0xFF3B3439), ThemeColor(0xFFC27A2C, 0xFFF0BA7C)),
+  (ThemeColor(0xFFF2E9FF, 0xFF2B2652), ThemeColor(0xFF7E58B5, 0xFFC0A3EE)),
+  (ThemeColor(0xFFFFE9EE, 0xFF3A263F), ThemeColor(0xFFB8354A, 0xFFF0909F)),
 ];
 
 class _TasksSheet extends StatefulWidget {
@@ -85,7 +85,7 @@ class _TasksSheetState extends State<_TasksSheet> {
       child: Container(
         constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .86),
         padding: EdgeInsets.fromLTRB(20, 12, 20, 16 + MediaQuery.viewInsetsOf(context).bottom + MediaQuery.paddingOf(context).bottom),
-        decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
+        decoration: const BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -185,7 +185,7 @@ class _TasksSheetState extends State<_TasksSheet> {
       child: Opacity(
         opacity: done ? .55 : 1,
         child: Material(
-          color: current ? const Color(0xFFFFF3EF) : AppColors.gray1,
+          color: current ? const ThemeColor(0xFFFFF3EF, 0xFF382C39) : AppColors.gray1,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
             side: current ? const BorderSide(color: AppColors.primary, width: 2) : BorderSide.none,
@@ -208,7 +208,7 @@ class _TasksSheetState extends State<_TasksSheet> {
                         : CircularProgressIndicator(
                             value: total == 0 ? 0 : elapsed / total,
                             strokeWidth: 4,
-                            backgroundColor: const Color(0xFFE4E4EA),
+                            backgroundColor: const ThemeColor(0xFFE4E4EA, 0xFF39416A),
                             color: AppColors.primary,
                             strokeCap: StrokeCap.round,
                           ),
@@ -259,7 +259,7 @@ class _TasksSheetState extends State<_TasksSheet> {
                     Container(
                       width: 34,
                       height: 34,
-                      decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                      decoration: const BoxDecoration(color: AppColors.whiteSec, shape: BoxShape.circle),
                       child: const Icon(Icons.play_arrow_rounded, color: AppColors.primary, size: 20),
                     ),
                 ],
@@ -294,7 +294,7 @@ class _Stat extends StatelessWidget {
               ClipRRect(
                 borderRadius: BorderRadius.circular(100),
                 child: LinearProgressIndicator(
-                    value: progress!.clamp(0.0, 1.0), minHeight: 5, backgroundColor: Colors.white, color: AppColors.primary),
+                    value: progress!.clamp(0.0, 1.0), minHeight: 5, backgroundColor: AppColors.whiteSec, color: AppColors.primary),
               ),
             ],
           ],

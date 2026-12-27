@@ -89,7 +89,7 @@ class ConsultantIntroPopup {
       context: context,
       barrierDismissible: true,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-      barrierColor: AppColors.black1.withOpacity(0.2),
+      barrierColor: AppColors.scrim.withOpacity(0.2),
       transitionDuration: const Duration(milliseconds: 220),
       transitionBuilder: (_, animation, __, child) => FadeTransition(
         opacity: animation,

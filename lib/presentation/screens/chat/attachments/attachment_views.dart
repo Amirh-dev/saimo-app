@@ -132,7 +132,7 @@ class ChatPhotoView extends StatelessWidget {
                 const _MissingFile(),
               if (uploadProgress != null)
                 ColoredBox(
-                  color: AppColors.black.withOpacity(0.32),
+                  color: AppColors.inverse.withOpacity(0.32),
                   child: Center(
                     child: UploadRing(progress: uploadProgress!, onCancel: onCancelUpload),
                   ),
@@ -155,7 +155,7 @@ class UploadRing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = dark ? AppColors.black1 : AppColors.white;
+    final fg = dark ? AppColors.black1 : AppColors.onDark;
     return GestureDetector(
       key: const ValueKey('upload-cancel'),
       onTap: onCancel,
@@ -163,7 +163,7 @@ class UploadRing extends StatelessWidget {
         width: 52,
         height: 52,
         decoration: BoxDecoration(
-          color: dark ? AppColors.gray1 : AppColors.black.withOpacity(0.45),
+          color: dark ? AppColors.gray1 : AppColors.inverse.withOpacity(0.45),
           shape: BoxShape.circle,
         ),
         child: Stack(
@@ -274,10 +274,10 @@ class ChatFileView extends StatelessWidget {
   /// The tile's colours by kind of document: PDF red, Word blue, Excel
   /// green, PowerPoint amber, anything else grey.
   (Color, Color) get _tone => switch (_ext) {
-        'PDF' => (const Color(0xFFFFE4DF), const Color(0xFFD6402A)),
-        'DOC' || 'DOCX' => (const Color(0xFFE1E8FF), const Color(0xFF3758D6)),
-        'XLS' || 'XLSX' => (const Color(0xFFDCF5E6), const Color(0xFF1D8A4A)),
-        'PPT' || 'PPTX' => (const Color(0xFFFFF0D6), const Color(0xFFB7791F)),
+        'PDF' => (const ThemeColor(0xFFFFE4DF, 0xFF3B2A39), const Color(0xFFD6402A)),
+        'DOC' || 'DOCX' => (const ThemeColor(0xFFE1E8FF, 0xFF212C53), const Color(0xFF3758D6)),
+        'XLS' || 'XLSX' => (const ThemeColor(0xFFDCF5E6, 0xFF214344), const Color(0xFF1D8A4A)),
+        'PPT' || 'PPTX' => (const ThemeColor(0xFFFFF0D6, 0xFF493C36), const Color(0xFFB7791F)),
         _ => (AppColors.gray1, AppColors.black1),
       };
 
@@ -329,7 +329,7 @@ class ChatFileView extends StatelessWidget {
                     fileName,
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
-                    color: isMine ? AppColors.white : AppColors.black1,
+                    color: isMine ? AppColors.onDark : AppColors.black1,
                     maxLines: 1,
                     textAlign: TextAlign.right,
                   ),
@@ -342,7 +342,7 @@ class ChatFileView extends StatelessWidget {
                             : '${fileSizeLabel(size)}، بزن تا باز بشه',
                     fontSize: 10.5,
                     fontWeight: FontWeight.w600,
-                    color: isMine ? AppColors.white.withOpacity(0.75) : AppColors.gray,
+                    color: isMine ? AppColors.onDark.withOpacity(0.75) : AppColors.gray,
                     maxLines: 1,
                     textAlign: TextAlign.right,
                   ),
@@ -371,7 +371,7 @@ class ChatExpiredView extends StatelessWidget {
         Icon(
           kind == ChatAttachmentKind.voice ? Icons.mic_off_rounded : Icons.image_not_supported_outlined,
           size: 18,
-          color: isMine ? AppColors.white.withOpacity(0.75) : AppColors.gray,
+          color: isMine ? AppColors.onDark.withOpacity(0.75) : AppColors.gray,
         ),
         const SizedBox(width: 6),
         Flexible(
@@ -379,7 +379,7 @@ class ChatExpiredView extends StatelessWidget {
             kind == ChatAttachmentKind.voice ? 'این پیام صوتی دیگه در دسترس نیست' : 'این عکس دیگه در دسترس نیست',
             fontSize: 12,
             fontWeight: FontWeight.w600,
-            color: isMine ? AppColors.white.withOpacity(0.75) : AppColors.gray,
+            color: isMine ? AppColors.onDark.withOpacity(0.75) : AppColors.gray,
             maxLines: 2,
           ),
         ),

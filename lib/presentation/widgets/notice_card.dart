@@ -86,10 +86,10 @@ class NoticeCard extends StatelessWidget {
                     child: Container(
                       height: 42,
                       padding: const EdgeInsets.symmetric(horizontal: 16),
-                      decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(100)),
+                      decoration: BoxDecoration(color: AppColors.inverse, borderRadius: BorderRadius.circular(100)),
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        if (actionIcon != null) ...[Icon(actionIcon, size: 18, color: AppColors.white, textDirection: TextDirection.ltr), const SizedBox(width: 6)],
-                        ReText(action!, color: AppColors.white, fontSize: 14, fontWeight: FontWeight.w900, maxLines: 1),
+                        if (actionIcon != null) ...[Icon(actionIcon, size: 18, color: AppColors.onDark, textDirection: TextDirection.ltr), const SizedBox(width: 6)],
+                        ReText(action!, color: AppColors.onDark, fontSize: 14, fontWeight: FontWeight.w900, maxLines: 1),
                       ]),
                     ),
                   ),
@@ -127,7 +127,7 @@ class NoticeCard extends StatelessWidget {
                   duration: duration!,
                   builder: (context, v, _) => Align(
                     alignment: AlignmentDirectional.centerStart,
-                    child: FractionallySizedBox(widthFactor: v, child: const ColoredBox(color: AppColors.black1, child: SizedBox.expand())),
+                    child: FractionallySizedBox(widthFactor: v, child: const ColoredBox(color: AppColors.inverse, child: SizedBox.expand())),
                   ),
                 ),
               ),

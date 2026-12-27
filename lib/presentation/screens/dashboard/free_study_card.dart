@@ -329,7 +329,7 @@ class _FreeStudyCardState extends State<FreeStudyCard> {
                   studying ? 'داری درس می‌خونی' : 'میزت آماده‌ست',
                   fontSize: 17,
                   fontWeight: FontWeight.w900,
-                  color: AppColors.white,
+                  color: AppColors.onDark,
                   maxLines: 1,
                 ),
                 const SizedBox(height: 4),
@@ -374,19 +374,19 @@ class _FreeStudyCardState extends State<FreeStudyCard> {
                                   height: 18,
                                   child: CircularProgressIndicator(
                                       strokeWidth: 2.4,
-                                      color: AppColors.white)))
+                                      color: AppColors.onDark)))
                           : Row(mainAxisSize: MainAxisSize.min, children: [
                               Icon(
                                   studying
                                       ? Icons.chair_alt_rounded
                                       : Icons.play_arrow_rounded,
-                                  color: AppColors.white,
+                                  color: AppColors.onDark,
                                   size: 20),
                               const SizedBox(width: 6),
                               ReText(studying ? 'برگرد سر میز' : 'شروع مطالعه',
                                   fontSize: 14,
                                   fontWeight: FontWeight.w900,
-                                  color: AppColors.white),
+                                  color: AppColors.onDark),
                             ]),
                     ),
                   ),

@@ -44,7 +44,7 @@ class StudyMetricsRow extends StatelessWidget {
                 color: AppColors.secondary,
                 icon: const Icon(
                   SolarIconsOutline.clockCircle,
-                  color: AppColors.white,
+                  color: AppColors.onDark,
                   size: 17,
                 ),
                 trailing: const Icon(
@@ -64,7 +64,7 @@ class StudyMetricsRow extends StatelessWidget {
                 color: _flameRed,
                 ring: consistency?.fraction ?? 0,
                 icon: SvgPicture.asset('assets/icons/flame.svg'),
-                trailing: SvgPicture.asset('assets/icons/info_circle.svg'),
+                trailing: SvgPicture.asset('assets/icons/info_circle.svg', colorFilter: ColorFilter.mode(AppColors.black1, BlendMode.srcIn)),
                 semanticsLabel: 'درباره‌ی ضریب امتیاز',
                 onTap: () => _openMultiplierInfo(context),
               ),
@@ -141,12 +141,12 @@ class PlanBadge extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Icon(SolarIconsOutline.stars,
-                  size: 14, color: AppColors.white),
+                  size: 14, color: AppColors.onDark),
               const SizedBox(width: 4),
               ReText(
                 isPremium ? 'کاربر ویژه' : 'ارتقا به ویژه',
                 fontSize: 11.5,
-                color: AppColors.white,
+                color: AppColors.onDark,
                 fontWeight: FontWeight.w700,
               ),
               if (!isPremium) ...[
@@ -154,7 +154,7 @@ class PlanBadge extends StatelessWidget {
                 const Icon(
                   Icons.arrow_forward_ios_rounded,
                   size: 10,
-                  color: AppColors.white,
+                  color: AppColors.onDark,
                 ),
               ],
             ],

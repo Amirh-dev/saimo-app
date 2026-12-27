@@ -28,6 +28,7 @@ import 'package:simo_learn/presentation/screens/tasks/task_timer_service.dart';
 import 'package:simo_learn/presentation/screens/tasks/tasks_api.dart';
 import 'package:simo_learn/presentation/widgets/re_text.dart';
 import 'package:simo_learn/presentation/widgets/re_toast.dart';
+import 'package:simo_learn/utils/app_theme.dart';
 import 'package:simo_learn/utils/colors.dart';
 
 const _batterySaverKey = 'hall_battery_saver';
@@ -38,10 +39,7 @@ const _breakLength = Duration(minutes: 5);
 const _dayBg = Color(0xFFF4EFE8);
 
 /// Day between 06:00 and 18:00 Tehran: the window shows the sun then.
-bool hallIsDay(DateTime now) {
-  final t = now.toUtc().add(const Duration(hours: 3, minutes: 30));
-  return t.hour >= 6 && t.hour < 18;
-}
+bool hallIsDay(DateTime now) => isDaytime(now);
 
 /// «میز کار من», the timer screen (design-previews/study-hall/desk.html).
 /// You sit at a desk in front of your window; the things on the desk are the
@@ -608,7 +606,8 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
 
   @override
   Widget build(BuildContext context) {
-    final day = hallIsDay(_now());
+    // The night desk goes with the dark theme at any hour.
+    final day = hallIsDay(_now()) && !ThemeColor.isDark;
     return PopScope(
       onPopInvokedWithResult: (_, __) => widget.onPop(),
       child: Directionality(
@@ -675,7 +674,7 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
   }
 
   Widget _body(BuildContext context, bool day) {
-    final fg = day ? AppColors.black1 : Colors.white;
+    final fg = day ? AppColors.onLight : Colors.white;
     return Column(
       children: [
         Padding(
@@ -994,7 +993,7 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
       key: const ValueKey('desk-empty'),
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
       decoration: BoxDecoration(
-        color: day ? Colors.white : const Color(0xFF1F2238),
+        color: day ? AppColors.whiteSec : const Color(0xFF1F2238),
         borderRadius: BorderRadius.circular(26),
         boxShadow: day ? const [BoxShadow(color: Color(0x146B4A2A), blurRadius: 24, offset: Offset(0, 6))] : null,
       ),
@@ -1052,7 +1051,7 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
   }
 
   Widget _card(bool day) {
-    final fg = day ? AppColors.black1 : Colors.white;
+    final fg = day ? AppColors.onLight : Colors.white;
     final muted = day ? const Color(0xFF6B6B73) : const Color(0xFFB9BBCB);
     if (!_hasTask) return _emptyCard(day, fg, muted);
     final stage = _stage;
@@ -1095,7 +1094,7 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
               key: key,
               onPressed: onTap,
               style: FilledButton.styleFrom(
-                backgroundColor: main ? AppColors.primary : (day ? AppColors.black1 : Colors.white.withAlpha(26)),
+                backgroundColor: main ? AppColors.primary : (day ? AppColors.inverse : Colors.white.withAlpha(26)),
                 disabledBackgroundColor: day ? AppColors.gray2 : Colors.white.withAlpha(12),
                 shape: const StadiumBorder(),
               ),
@@ -1136,7 +1135,7 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
       decoration: BoxDecoration(
-        color: breakLeft != null ? (day ? const Color(0xFFF1EAE2) : const Color(0xFF2B2A2A)) : (day ? Colors.white : const Color(0xFF1F2238)),
+        color: breakLeft != null ? (day ? const Color(0xFFF1EAE2) : const Color(0xFF2B2A2A)) : (day ? AppColors.whiteSec : const Color(0xFF1F2238)),
         borderRadius: BorderRadius.circular(26),
         boxShadow: day ? const [BoxShadow(color: Color(0x146B4A2A), blurRadius: 24, offset: Offset(0, 6))] : null,
       ),
@@ -1197,7 +1196,7 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
   Widget _hallCard(bool day) {
     final hall = _hall;
     if (hall == null) return const SizedBox.shrink();
-    final fg = day ? AppColors.black1 : Colors.white;
+    final fg = day ? AppColors.onLight : Colors.white;
     final muted = day ? AppColors.gray : const Color(0xFF8B8FB8);
     final count = hall.crowdCount, clock = hall.togetherClock;
     final faces = math.min(3, hall.neighbors.length);
@@ -1218,7 +1217,7 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
         );
 
     return Material(
-      color: day ? Colors.white : const Color(0xFF1A1D31),
+      color: day ? AppColors.whiteSec : const Color(0xFF1A1D31),
       borderRadius: BorderRadius.circular(22),
       child: InkWell(
         key: const ValueKey('desk-people'),
@@ -1244,7 +1243,7 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
                             borderRadius: BorderRadius.circular(11),
                             gradient: const LinearGradient(
                                 begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFFFE7B0), Color(0xFFFFC566)]),
-                            border: Border.all(color: day ? Colors.white : const Color(0xFF1A1D31), width: 2),
+                            border: Border.all(color: day ? AppColors.whiteSec : const Color(0xFF1A1D31), width: 2),
                           ),
                           clipBehavior: Clip.antiAlias,
                           child: SvgPicture.string(

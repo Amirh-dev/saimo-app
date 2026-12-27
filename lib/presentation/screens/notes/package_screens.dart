@@ -32,7 +32,7 @@ List<String> packageChips(PackageTotals t) => [
       if (t.cards > 0) '${faNum(t.cards)} فلش‌کارت',
     ];
 
-Widget _chip(String t, {Color fill = Colors.white, Color ink = AppColors.black1}) => Container(
+Widget _chip(String t, {Color fill = AppColors.whiteSec, Color ink = AppColors.black1}) => Container(
       height: 30,
       padding: const EdgeInsets.symmetric(horizontal: 11),
       decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(100)),
@@ -58,9 +58,9 @@ class BoxToggle extends StatelessWidget {
         width: size,
         height: size,
         decoration: BoxDecoration(
-          color: on ? kRightInk : Colors.white,
+          color: on ? kRightFill : AppColors.whiteSec,
           shape: BoxShape.circle,
-          border: Border.all(color: on ? kRightInk : const Color(0xFFCFD3DC), width: 1.6),
+          border: Border.all(color: on ? kRightFill : const ThemeColor(0xFFCFD3DC, 0xFF273C73), width: 1.6),
           boxShadow: on ? null : notesSoftShadow,
         ),
         child: Center(child: on ? Icon(Icons.check_rounded, size: size * 0.6, color: Colors.white) : BoxIcon(size: size * 0.55, color: AppColors.gray)),
@@ -172,7 +172,7 @@ class _Part extends StatelessWidget {
         child: Container(
           margin: const EdgeInsets.only(bottom: 10),
           padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), boxShadow: notesSoftShadow),
+          decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(22), boxShadow: notesSoftShadow),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
               SizedBox(width: 50, height: 62, child: Center(child: art)),
@@ -290,7 +290,7 @@ class InPackageRow extends StatelessWidget {
         onTap: onTap,
         color: Kit.blue,
         child: Row(children: [
-          _icon(Colors.white, Kit.blueInk, SolarIconsBold.boxMinimalistic, size: 40),
+          _icon(AppColors.whiteSec, Kit.blueInk, SolarIconsBold.boxMinimalistic, size: 40),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -550,7 +550,7 @@ class _CardPickScreenState extends State<CardPickScreen> {
           Container(
             margin: const EdgeInsets.fromLTRB(18, 4, 18, 0),
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), boxShadow: notesSoftShadow),
+            decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(22), boxShadow: notesSoftShadow),
             child: Column(children: [
               for (final n in widget.parts.where((n) => !n.isExam)) _done(n.title, n.isDeck ? 'تو فلش‌کارت‌ها' : 'تو جزوه‌ها'),
               if (widget.parts.any((n) => n.isExam)) _done('${faNum(widget.parts.where((n) => n.isExam).length)} آزمون', 'تو آزمون‌ها'),
@@ -646,7 +646,7 @@ class CardThumb extends StatelessWidget {
           Positioned.fill(
             child: Container(
               padding: const EdgeInsets.fromLTRB(9, 12, 9, 9),
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: card.fill, width: 3)),
+              decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(16), border: Border.all(color: card.fill, width: 3)),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Container(width: 18, height: 4, decoration: BoxDecoration(color: card.ink, borderRadius: BorderRadius.circular(9))),
                 const SizedBox(height: 7),
@@ -815,7 +815,7 @@ class _CardGalleryScreenState extends State<CardGalleryScreen> {
                 const Spacer(),
                 NText('${faNum(_index + 1)} از ${faNum(cards.length)}', size: 15, weight: 900, color: Colors.white, maxLines: 1),
                 const Spacer(),
-                _chip('${faNum(_inBox)} تا تو جعبه', fill: kRightInk, ink: Colors.white),
+                _chip('${faNum(_inBox)} تا تو جعبه', fill: kRightFill, ink: Colors.white),
               ]),
             ),
             const SizedBox(height: 24),
@@ -842,14 +842,14 @@ class _CardGalleryScreenState extends State<CardGalleryScreen> {
                               margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                               padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
                               decoration: BoxDecoration(
-                                color: back ? c.fill : Colors.white,
+                                color: back ? c.fill : AppColors.whiteSec,
                                 borderRadius: BorderRadius.circular(28),
                                 border: Border.all(color: c.fill, width: 6),
                               ),
                               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                                 Align(
                                   alignment: AlignmentDirectional.centerStart,
-                                  child: _chip(c.card.sectionTitle.isEmpty ? 'کارت' : c.card.sectionTitle, fill: back ? Colors.white : c.fill, ink: c.ink),
+                                  child: _chip(c.card.sectionTitle.isEmpty ? 'کارت' : c.card.sectionTitle, fill: back ? AppColors.whiteSec : c.fill, ink: c.ink),
                                 ),
                                 Expanded(
                                   child: Center(
@@ -889,7 +889,7 @@ class _CardGalleryScreenState extends State<CardGalleryScreen> {
                       duration: const Duration(milliseconds: 180),
                       width: 76,
                       height: 76,
-                      decoration: BoxDecoration(color: current.card.inBox ? kRightInk : Colors.white, shape: BoxShape.circle),
+                      decoration: BoxDecoration(color: current.card.inBox ? kRightFill : AppColors.whiteSec, shape: BoxShape.circle),
                       child: Center(
                         child: current.card.inBox
                             ? const Icon(Icons.check_rounded, size: 36, color: Colors.white)
@@ -920,7 +920,7 @@ class _CardGalleryScreenState extends State<CardGalleryScreen> {
                         width: 42,
                         height: 54,
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: AppColors.whiteSec,
                           borderRadius: BorderRadius.circular(9),
                           border: Border.all(color: i == _index ? AppColors.primary : cards[i].fill, width: 3),
                         ),
@@ -932,7 +932,7 @@ class _CardGalleryScreenState extends State<CardGalleryScreen> {
                           child: Container(
                             width: 14,
                             height: 14,
-                            decoration: BoxDecoration(color: kRightInk, shape: BoxShape.circle, border: Border.all(color: _dark, width: 2)),
+                            decoration: BoxDecoration(color: kRightFill, shape: BoxShape.circle, border: Border.all(color: _dark, width: 2)),
                           ),
                         ),
                     ]),

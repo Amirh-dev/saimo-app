@@ -292,7 +292,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
   Widget _hero(StoreNote? note) {
     return Container(
       height: 240,
-      color: const Color(0xFFE9EAF0),
+      color: const ThemeColor(0xFFE9EAF0, 0xFF2A3152),
       child: Stack(
         fit: StackFit.expand,
         children: [

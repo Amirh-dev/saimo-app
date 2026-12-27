@@ -174,7 +174,7 @@ class _ReDatePickerState extends State<ReDatePicker> {
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
                 color: _selectedDate == null
-                    ? Colors.grey.shade500
+                    ? const ThemeColor(0xFF9E9E9E, 0xFF949BBB)
                     : AppColors.black1,
               ),
             ),

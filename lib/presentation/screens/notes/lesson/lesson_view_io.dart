@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:simo_learn/utils/colors.dart';
 
 Widget buildLessonView({
   required String url,
@@ -32,7 +33,7 @@ class _LessonWebViewState extends State<_LessonWebView> {
     final page = Uri.parse(widget.url);
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(const Color(0xFFF5F5F9))
+      ..setBackgroundColor(const ThemeColor(0xFFF5F5F9, 0xFF141930))
       ..addJavaScriptChannel('SaimoBridge', onMessageReceived: (message) {
         try {
           final data = jsonDecode(message.message);

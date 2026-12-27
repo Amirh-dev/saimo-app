@@ -11,7 +11,7 @@ import 'package:simo_learn/utils/_utils.dart';
 /// and opened in a popup where they are checked off.
 
 /// Background of a task to do, wherever tasks are drawn as boxes.
-const Color kTaskFill = Color(0xFFF3F4F7);
+const Color kTaskFill = ThemeColor(0xFFF3F4F7, 0xFF141930);
 
 /// A ring for a task to do, a dark check once it is done; a running timer
 /// rings in the main color.
@@ -42,7 +42,7 @@ class TaskStatusMark extends StatelessWidget {
           shape: BoxShape.circle,
         ),
         child: Icon(Icons.check_rounded,
-            size: size * 0.72, color: AppColors.white),
+            size: size * 0.72, color: AppColors.onDark),
       );
     }
     final ring = accent ??
@@ -136,7 +136,7 @@ class ChecklistsPill extends StatelessWidget {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: allDone
-                      ? AppColors.black1
+                      ? AppColors.inverse
                       : color == AppColors.whiteSec
                           ? AppColors.gray1
                           : AppColors.whiteSec,
@@ -146,7 +146,7 @@ class ChecklistsPill extends StatelessWidget {
                   '${tasks.length}',
                   fontSize: fontSize - 0.5,
                   fontWeight: FontWeight.w900,
-                  color: allDone ? AppColors.white : AppColors.black1,
+                  color: allDone ? AppColors.onDark : AppColors.black1,
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -175,7 +175,7 @@ Future<void> showChecklistsPopup(
     context: context,
     barrierDismissible: true,
     barrierLabel: 'بستن',
-    barrierColor: AppColors.black1.withValues(alpha: 0.28),
+    barrierColor: AppColors.scrim.withValues(alpha: 0.28),
     transitionDuration: const Duration(milliseconds: 260),
     pageBuilder: (context, animation, secondary) => _ChecklistsPopup(
       listenable: listenable,

@@ -188,7 +188,7 @@ class _OwnVoiceSheetState extends State<OwnVoiceSheet> {
                       shape: BoxShape.circle,
                       border: Border.all(color: AppColors.primary.withValues(alpha: 0.18), width: 7, strokeAlign: BorderSide.strokeAlignOutside),
                     ),
-                    child: const Center(child: SizedBox(width: 24, height: 24, child: DecoratedBox(decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.all(Radius.circular(6)))))),
+                    child: const Center(child: SizedBox(width: 24, height: 24, child: DecoratedBox(decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.all(Radius.circular(6)))))),
                   ),
                 ),
               ),
@@ -239,7 +239,7 @@ class _RoundButton extends StatelessWidget {
           Container(
             width: 52,
             height: 52,
-            decoration: const BoxDecoration(color: Color(0xFFF1F0F5), shape: BoxShape.circle),
+            decoration: const BoxDecoration(color: ThemeColor(0xFFF1F0F5, 0xFF141930), shape: BoxShape.circle),
             child: Icon(icon, color: onTap == null ? Kit.ghost : Kit.ink, size: 24),
           ),
           const SizedBox(height: 6),

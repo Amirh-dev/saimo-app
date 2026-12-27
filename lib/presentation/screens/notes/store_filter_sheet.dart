@@ -82,7 +82,7 @@ class _StoreFilterSheetState extends State<_StoreFilterSheet> {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
-          decoration: BoxDecoration(color: on ? AppColors.black1 : AppColors.gray1, borderRadius: BorderRadius.circular(100)),
+          decoration: BoxDecoration(color: on ? AppColors.inverse : AppColors.gray1, borderRadius: BorderRadius.circular(100)),
           child: NText(t.title, size: 13, weight: on ? 900 : 700, color: on ? Colors.white : AppColors.black1, maxLines: 1),
         ),
       ),

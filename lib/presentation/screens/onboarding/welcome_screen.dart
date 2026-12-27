@@ -70,7 +70,7 @@ class OnboardingWelcomeScreen extends StatelessWidget {
                           onPressed: () => Navigator.of(context).pop(true),
                           background: AppColors.primary,
                           color: AppColors.primary,
-                          textColor: AppColors.white,
+                          textColor: AppColors.onDark,
                           height: 56,
                           borderRadius: 100,
                           fontSize: 15,
@@ -141,7 +141,7 @@ class _SamplePlanCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
-            color: AppColors.black1.withValues(alpha: 0.05),
+            color: AppColors.scrim.withValues(alpha: 0.05),
             blurRadius: 18,
             offset: const Offset(0, 6),
           ),

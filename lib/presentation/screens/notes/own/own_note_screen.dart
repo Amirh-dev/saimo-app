@@ -1251,7 +1251,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
             child: TweenAnimationBuilder<double>(
               tween: Tween(end: total == 0 ? 0 : done / total),
               duration: const Duration(milliseconds: 250),
-              builder: (_, v, __) => LinearProgressIndicator(value: v, minHeight: 8, backgroundColor: const Color(0xFFE9E9EF), color: AppColors.black1),
+              builder: (_, v, __) => LinearProgressIndicator(value: v, minHeight: 8, backgroundColor: const ThemeColor(0xFFE9E9EF, 0xFF2A3152), color: AppColors.black1),
             ),
           ),
         ),
@@ -1281,7 +1281,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
           if (!didPop && _editing) _finishWriting();
         },
         child: Scaffold(
-          backgroundColor: _editing && _tab == 0 ? Colors.white : Kit.paper,
+          backgroundColor: _editing && _tab == 0 ? AppColors.whiteSec : Kit.paper,
           body: Directionality(
             textDirection: TextDirection.rtl,
             child: SafeArea(
@@ -1354,9 +1354,9 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
                 height: 44,
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: AppColors.whiteSec,
                   borderRadius: BorderRadius.circular(100),
-                  border: Border.all(color: const Color(0xFFDDDDE6), width: 1.5),
+                  border: Border.all(color: const ThemeColor(0xFFDDDDE6, 0xFF2A3152), width: 1.5),
                 ),
                 child: const Row(mainAxisSize: MainAxisSize.min, children: [
                   Icon(Icons.close_rounded, size: 17, color: AppColors.black1),
@@ -1377,9 +1377,9 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
                 height: 44,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: AppColors.whiteSec,
                   borderRadius: BorderRadius.circular(100),
-                  border: Border.all(color: const Color(0xFFDDDDE6), width: 1.5),
+                  border: Border.all(color: const ThemeColor(0xFFDDDDE6, 0xFF2A3152), width: 1.5),
                 ),
                 child: const Icon(Icons.edit_outlined, size: 20, color: AppColors.black1, semanticLabel: 'ویرایش'),
               ),
@@ -1438,22 +1438,22 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
         // other a gray that still reads. Right to left like the page.
         Container(
           height: 44,
-          decoration: BoxDecoration(color: const Color(0xFFF2F2F6), borderRadius: BorderRadius.circular(100)),
+          decoration: BoxDecoration(color: const ThemeColor(0xFFF2F2F6, 0xFF141930), borderRadius: BorderRadius.circular(100)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             IconButton(
               tooltip: 'یه قدم برگرد',
               constraints: const BoxConstraints(minWidth: 42, minHeight: 44),
               padding: EdgeInsets.zero,
               onPressed: canUndo ? _undoStep : null,
-              icon: Icon(Icons.undo_rounded, size: 21, color: canUndo ? AppColors.black1 : const Color(0xFFB9BBC7)),
+              icon: Icon(Icons.undo_rounded, size: 21, color: canUndo ? AppColors.black1 : const ThemeColor(0xFFB9BBC7, 0xFF5B6384)),
             ),
-            Container(width: 1, height: 20, color: const Color(0xFFDDDEE6)),
+            Container(width: 1, height: 20, color: const ThemeColor(0xFFDDDEE6, 0xFF2A3152)),
             IconButton(
               tooltip: 'دوباره',
               constraints: const BoxConstraints(minWidth: 42, minHeight: 44),
               padding: EdgeInsets.zero,
               onPressed: canRedo ? _redoStep : null,
-              icon: Icon(Icons.redo_rounded, size: 21, color: canRedo ? AppColors.black1 : const Color(0xFFB9BBC7)),
+              icon: Icon(Icons.redo_rounded, size: 21, color: canRedo ? AppColors.black1 : const ThemeColor(0xFFB9BBC7, 0xFF5B6384)),
             ),
           ]),
         ),
@@ -1512,7 +1512,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
               height: 42,
-              decoration: BoxDecoration(color: _tab == i ? AppColors.black1 : Colors.transparent, borderRadius: BorderRadius.circular(100)),
+              decoration: BoxDecoration(color: _tab == i ? AppColors.inverse : Colors.transparent, borderRadius: BorderRadius.circular(100)),
               child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 IconTheme(data: IconThemeData(color: _tab == i ? Colors.white : AppColors.gray, size: 18), child: icon),
                 const SizedBox(width: 6),
@@ -1535,7 +1535,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 4),
       padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(100), boxShadow: notesSoftShadow),
+      decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(100), boxShadow: notesSoftShadow),
       child: Row(children: [
         tab(0, const Icon(Icons.description_outlined), 'جزوه'),
         tab(1, BoxIcon(size: 18, color: _tab == 1 ? Colors.white : AppColors.gray), 'فلش‌کارت‌ها', count: note.cards),
@@ -1816,7 +1816,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
   Widget _mediaBar(KitTextController field, TextRange range, InlineMedia media) {
     Widget choice(String key, String text, bool on, VoidCallback onTap) => _Tool(
           key: ValueKey(key),
-          background: on ? AppColors.black1 : AppColors.gray1,
+          background: on ? AppColors.inverse : AppColors.gray1,
           onTap: onTap,
           child: NText(text, size: 12.5, weight: 900, color: on ? Colors.white : AppColors.black1, maxLines: 1),
         );
@@ -1936,7 +1936,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
                 onTap: () => _blockMenu(current),
                 child: const Icon(Icons.more_vert_rounded, size: 22, color: AppColors.black1),
               ),
-            _Tool(label: 'بستن کیبورد', background: AppColors.black1, onTap: () => FocusScope.of(context).unfocus(), child: const Icon(Icons.keyboard_hide_outlined, size: 20, color: Colors.white)),
+            _Tool(label: 'بستن کیبورد', background: AppColors.inverse, onTap: () => FocusScope.of(context).unfocus(), child: const Icon(Icons.keyboard_hide_outlined, size: 20, color: Colors.white)),
           ]);
         },
       );
@@ -1949,7 +1949,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
           child: Container(
             height: _toolsBarHeight,
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-            decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: Color(0xFFEEEFF3)))),
+            decoration: const BoxDecoration(color: AppColors.whiteSec, border: Border(top: BorderSide(color: ThemeColor(0xFFEEEFF3, 0xFF2A3152)))),
             child: row,
           ),
         ),
@@ -1982,7 +1982,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     if (all.isEmpty) {
       children.add(Container(
         padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), boxShadow: notesSoftShadow),
+        decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(22), boxShadow: notesSoftShadow),
         child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           NText('هنوز کارتی نساختی', size: 15, weight: 900),
           SizedBox(height: 4),
@@ -2003,7 +2003,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
                 duration: const Duration(milliseconds: 160),
                 height: 40,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                decoration: BoxDecoration(color: on ? AppColors.black1 : Colors.white, borderRadius: BorderRadius.circular(100)),
+                decoration: BoxDecoration(color: on ? AppColors.inverse : AppColors.whiteSec, borderRadius: BorderRadius.circular(100)),
                 child: Center(widthFactor: 1, child: NText('$label ${faNum(n)}', size: 13.5, weight: 900, color: on ? Colors.white : AppColors.black1, maxLines: 1)),
               ),
             ),
@@ -2028,7 +2028,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
         if (title.isNotEmpty && title != last) {
           children.add(Padding(
             padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
-            child: NText(title, size: 15, weight: 1000, color: const Color(0xFF6B6B74), maxLines: 1),
+            child: NText(title, size: 15, weight: 1000, color: const ThemeColor(0xFF6B6B74, 0xFFA5ACCB), maxLines: 1),
           ));
         } else {
           children.add(const SizedBox(height: 10));
@@ -2142,7 +2142,7 @@ class _CardMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final on = count > 0;
-    Widget card({double angle = 0, Offset shift = Offset.zero, bool dashed = false, Color fill = Colors.white}) => Transform.translate(
+    Widget card({double angle = 0, Offset shift = Offset.zero, bool dashed = false, Color fill = AppColors.whiteSec}) => Transform.translate(
           offset: shift,
           child: Transform.rotate(
             angle: angle,
@@ -2186,7 +2186,7 @@ class _CardMark extends StatelessWidget {
                   width: 20,
                   height: 22,
                   child: Stack(alignment: Alignment.center, children: [
-                    if (on) card(angle: 0.22, shift: const Offset(-3, 0), fill: const Color(0xFFDCE7FF)),
+                    if (on) card(angle: 0.22, shift: const Offset(-3, 0), fill: const ThemeColor(0xFFDCE7FF, 0xFF212F54)),
                     card(angle: on ? -0.08 : 0, shift: on ? const Offset(2, 0) : Offset.zero, dashed: !on),
                   ]),
                 ),
@@ -2235,7 +2235,7 @@ class _MadeBar extends StatelessWidget {
           height: 44,
           padding: const EdgeInsetsDirectional.fromSTEB(14, 0, 6, 0),
           decoration: BoxDecoration(
-            color: AppColors.black1,
+            color: AppColors.inverse,
             borderRadius: BorderRadius.circular(16),
             boxShadow: const [BoxShadow(color: Color(0x3323232B), blurRadius: 18, offset: Offset(0, 6))],
           ),
@@ -2282,7 +2282,7 @@ class _ToggleHint extends StatelessWidget {
         Container(
           padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 8, 12),
           decoration: BoxDecoration(
-            color: AppColors.black1,
+            color: AppColors.inverse,
             borderRadius: BorderRadius.circular(18),
             boxShadow: const [BoxShadow(color: Color(0x3323232B), blurRadius: 20, offset: Offset(0, 8))],
           ),
@@ -2353,7 +2353,7 @@ class _SlashMenu extends StatelessWidget {
       margin: const EdgeInsetsDirectional.only(top: 6, start: 40),
       padding: const EdgeInsets.all(6),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.whiteSec,
         borderRadius: BorderRadius.circular(20),
         boxShadow: const [
           BoxShadow(color: Color(0x2119192D), blurRadius: 30, offset: Offset(0, 12)),
@@ -2461,15 +2461,15 @@ class _CardTileState extends State<_CardTile> {
         child: Container(
           padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 6, 12),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.whiteSec,
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: _flipped ? kRightSoft : Colors.white, width: 2),
+            border: Border.all(color: _flipped ? kRightSoft : AppColors.whiteSec, width: 2),
             boxShadow: notesSoftShadow,
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
               pill(block.type.label, fill, ink),
-              if (card.ask.isNotEmpty) ...[const SizedBox(width: 6), pill('سوال خودم', AppColors.gray1, const Color(0xFF4A4A52))],
+              if (card.ask.isNotEmpty) ...[const SizedBox(width: 6), pill('سوال خودم', AppColors.gray1, const ThemeColor(0xFF4A4A52, 0xFFB4BAD4))],
               if (widget.due) ...[const SizedBox(width: 6), pill('امروز', AppColors.gray1, AppColors.black1)],
               const Spacer(),
               Icon(Icons.flip_rounded, size: 15, color: _flipped ? kRightInk : AppColors.gray),
@@ -2537,9 +2537,9 @@ class _NextBlockRow extends StatelessWidget {
               height: 40,
               padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.whiteSec,
                 borderRadius: BorderRadius.circular(100),
-                border: Border.all(color: const Color(0xFFE4E4EC)),
+                border: Border.all(color: const ThemeColor(0xFFE4E4EC, 0xFF2A3152)),
               ),
               child: const Row(mainAxisSize: MainAxisSize.min, children: [
                 Icon(Icons.add_rounded, size: 18, color: AppColors.black1),
@@ -2560,7 +2560,7 @@ class _DashedUnderline extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final p = Paint()
-      ..color = const Color(0xFFD8D8E2)
+      ..color = const ThemeColor(0xFFD8D8E2, 0xFF2A3152)
       ..strokeWidth = 1.5;
     for (var x = 0.0; x < size.width; x += 9) {
       canvas.drawLine(Offset(x, size.height - 1), Offset(x + 5, size.height - 1), p);
@@ -2615,9 +2615,9 @@ class _QuizButton extends StatelessWidget {
           height: 50,
           padding: const EdgeInsetsDirectional.fromSTEB(18, 0, 20, 0),
           decoration: BoxDecoration(
-            color: on ? AppColors.black1 : Colors.white,
+            color: on ? AppColors.inverse : AppColors.whiteSec,
             borderRadius: BorderRadius.circular(100),
-            border: Border.all(color: on ? AppColors.black1 : const Color(0xFFDADDE3), width: 1.5),
+            border: Border.all(color: on ? AppColors.black1 : const ThemeColor(0xFFDADDE3, 0xFF2A3152), width: 1.5),
             boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 18, offset: Offset(0, 6))],
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -2671,7 +2671,7 @@ class _FaintOutline extends CustomPainter {
 
   final String label;
 
-  static const _line = Color(0xFFD5D7E0);
+  static const _line = ThemeColor(0xFFD5D7E0, 0xFF2A3152);
   static const _word = Color(0xFFA3A6B4);
 
   @override
@@ -2751,7 +2751,7 @@ class _BlockGrip extends StatelessWidget {
               width: 28,
               height: 44,
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.whiteSec,
                 borderRadius: BorderRadius.circular(10),
                 boxShadow: const [
                   BoxShadow(color: Color(0x1F19192D), blurRadius: 10, offset: Offset(0, 3)),
@@ -2954,7 +2954,7 @@ class _SwipeToCardState extends State<_SwipeToCard> with TickerProviderStateMixi
                         width: 34,
                         height: 34,
                         decoration: BoxDecoration(
-                          color: progress >= 1 ? Kit.ink : Colors.white,
+                          color: progress >= 1 ? Kit.ink : AppColors.whiteSec,
                           shape: BoxShape.circle,
                           border: Border.all(color: Kit.ink, width: 1.5),
                         ),

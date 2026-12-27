@@ -304,7 +304,7 @@ class _Dots extends StatelessWidget {
           width: i == step ? 20 : 7,
           height: 7,
           margin: const EdgeInsets.symmetric(horizontal: 2.5),
-          decoration: BoxDecoration(color: i == step ? AppColors.black1 : AppColors.gray2, borderRadius: BorderRadius.circular(9)),
+          decoration: BoxDecoration(color: i == step ? AppColors.inverse : AppColors.gray2, borderRadius: BorderRadius.circular(9)),
         ),
     ]);
   }
@@ -436,7 +436,7 @@ class _NewThing extends StatelessWidget {
                 height: 34,
                 padding: const EdgeInsets.symmetric(horizontal: 13),
                 decoration: BoxDecoration(
-                  color: placeKey(s) == placeKey(controller.text) ? AppColors.black1 : AppColors.gray1,
+                  color: placeKey(s) == placeKey(controller.text) ? AppColors.inverse : AppColors.gray1,
                   borderRadius: BorderRadius.circular(100),
                 ),
                 child: Center(

@@ -19,9 +19,9 @@ import 'package:simo_learn/presentation/widgets/re_text.dart';
 import 'package:simo_learn/presentation/widgets/re_toast.dart';
 import 'package:simo_learn/utils/_utils.dart';
 
-const _bg = Color(0xFFF5F5F9);
+const _bg = ThemeColor(0xFFF5F5F9, 0xFF141930);
 const _ink = AppColors.black1;
-const _muted = Color(0xFF6B6F80);
+const _muted = ThemeColor(0xFF6B6F80, 0xFFA5ACCB);
 const _faint = Color(0xFF9A9CA8);
 const _blue = AppColors.secondary;
 const _navy = Color(0xFF161A2E);
@@ -202,7 +202,7 @@ class _CounselingScreenState extends State<CounselingScreen> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.whiteSec,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
       builder: (sheetContext) => _QuestionSheet(
@@ -243,7 +243,7 @@ class _CounselingScreenState extends State<CounselingScreen> {
       child: Scaffold(
         backgroundColor: _bg,
         appBar: AppBar(
-          backgroundColor: Colors.white,
+          backgroundColor: AppColors.whiteSec,
           surfaceTintColor: Colors.white,
           elevation: 0,
           centerTitle: true,
@@ -307,7 +307,7 @@ class _CounselingScreenState extends State<CounselingScreen> {
                   ]),
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 16),
-                    child: Divider(height: 1, thickness: 1, color: Color(0xFFE3E4EA)),
+                    child: Divider(height: 1, thickness: 1, color: ThemeColor(0xFFE3E4EA, 0xFF2A3152)),
                   ),
                   _Step(
                       number: 2,
@@ -405,7 +405,7 @@ class _Step extends StatelessWidget {
           width: 24,
           height: 24,
           alignment: Alignment.center,
-          decoration: const BoxDecoration(color: _ink, shape: BoxShape.circle),
+          decoration: const BoxDecoration(color: AppColors.inverse, shape: BoxShape.circle),
           child: ReText(convertToPersianNumbers('$number'),
               fontSize: 12.5, fontWeight: 1000, color: Colors.white),
         ),
@@ -466,7 +466,7 @@ class _Card extends StatelessWidget {
         width: double.infinity,
         padding: padding,
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.whiteSec,
           borderRadius: BorderRadius.circular(24),
           boxShadow: const [
             BoxShadow(
@@ -483,7 +483,7 @@ class _AskButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: const Color(0xFFF1F1F5),
+        color: const ThemeColor(0xFFF1F1F5, 0xFF141930),
         borderRadius: BorderRadius.circular(999),
         child: InkWell(
           key: const ValueKey('counseling-ask'),
@@ -528,7 +528,7 @@ class _TeamReviewCard extends StatelessWidget {
       key: const ValueKey('counseling-team-review'),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.whiteSec,
         borderRadius: BorderRadius.circular(26),
         boxShadow: const [
           BoxShadow(
@@ -537,7 +537,7 @@ class _TeamReviewCard extends StatelessWidget {
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Container(
-          color: const Color(0xFFFDEEEE),
+          color: const ThemeColor(0xFFFDEEEE, 0xFF392639),
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
           child: Row(children: [
             Container(
@@ -567,7 +567,7 @@ class _TeamReviewCard extends StatelessWidget {
                     ReText('به نظر ما مشاور می‌تواند کمکتان کند.',
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFF8A5A5C),
+                        color: ThemeColor(0xFF8A5A5C, 0xFFD19FA1),
                         textAlign: TextAlign.right,
                         overflow: TextOverflow.visible),
                   ]),
@@ -695,7 +695,7 @@ class _Suggestion extends StatelessWidget {
                     if (c.ratingCount > 0) ...[
                       const SizedBox(width: 6),
                       const Icon(Icons.star_rounded,
-                          size: 14, color: Color(0xFFF5A524)),
+                          size: 14, color: ThemeColor(0xFFF5A524, 0xFFF4C67B)),
                       const SizedBox(width: 2),
                       ReText(c.rating,
                           fontSize: 11.5, fontWeight: 1000, color: _ink),
@@ -709,13 +709,13 @@ class _Suggestion extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 9, vertical: 3),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFFFF6DC),
+                          color: const ThemeColor(0xFFFFF6DC, 0xFF483B36),
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: ReText(highlight,
                             fontSize: 10.5,
                             fontWeight: FontWeight.w900,
-                            color: const Color(0xFF7A5A00)),
+                            color: const ThemeColor(0xFF7A5A00, 0xFFF4D47B)),
                       ),
                     ),
                   ],
@@ -727,7 +727,7 @@ class _Suggestion extends StatelessWidget {
           Container(
             padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.whiteSec,
               borderRadius: BorderRadius.circular(14),
             ),
             child: Text.rich(
@@ -745,7 +745,7 @@ class _Suggestion extends StatelessWidget {
                 fontVariations: AppFonts.fontVariations(FontWeight.w500),
                 fontSize: 12.3,
                 height: 1.85,
-                color: const Color(0xFF3A3C4A),
+                color: const ThemeColor(0xFF3A3C4A, 0xFFB4BAD4),
               ),
             ),
           ),
@@ -775,8 +775,8 @@ class _Suggestion extends StatelessWidget {
               key: const ValueKey('counseling-review-details'),
               onPressed: onDetails,
               style: OutlinedButton.styleFrom(
-                backgroundColor: Colors.white,
-                side: const BorderSide(color: Color(0xFFE3E3EA), width: 1.5),
+                backgroundColor: AppColors.whiteSec,
+                side: const BorderSide(color: ThemeColor(0xFFE3E3EA, 0xFF2A3152), width: 1.5),
                 shape: const StadiumBorder(),
                 padding: const EdgeInsets.symmetric(horizontal: 18),
               ),
@@ -854,7 +854,7 @@ class _CounselorTile extends StatelessWidget {
         width: 150,
         padding: const EdgeInsets.fromLTRB(10, 14, 10, 12),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.whiteSec,
           borderRadius: BorderRadius.circular(22),
           boxShadow: const [
             BoxShadow(
@@ -882,7 +882,7 @@ class _CounselorTile extends StatelessWidget {
             if (c.ratingCount > 0) ...[
               const SizedBox(width: 5),
               const Icon(Icons.star_rounded,
-                  size: 13, color: Color(0xFFF5A524)),
+                  size: 13, color: ThemeColor(0xFFF5A524, 0xFFF4C67B)),
               const SizedBox(width: 2),
               ReText(c.rating,
                   fontSize: 11, fontWeight: 1000, color: _ink),
@@ -893,13 +893,13 @@ class _CounselorTile extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
-                color: const Color(0xFFFFF6DC),
+                color: const ThemeColor(0xFFFFF6DC, 0xFF483B36),
                 borderRadius: BorderRadius.circular(999),
               ),
               child: ReText(highlight,
                   fontSize: 10.5,
                   fontWeight: FontWeight.w900,
-                  color: const Color(0xFF7A5A00),
+                  color: const ThemeColor(0xFF7A5A00, 0xFFF4D47B),
                   textAlign: TextAlign.center),
             ),
           ],
@@ -933,14 +933,14 @@ class _ReviewCard extends StatelessWidget {
             Icon(Icons.star_rounded,
                 size: 15,
                 color: i <= r.score
-                    ? const Color(0xFFF5A524)
-                    : const Color(0xFFDCDCE4)),
+                    ? const ThemeColor(0xFFF5A524, 0xFFF4C67B)
+                    : const ThemeColor(0xFFDCDCE4, 0xFF5B6384)),
         ]),
         const SizedBox(height: 4),
         ReText('«${r.comment ?? ''}»',
             fontSize: 12.8,
             fontWeight: FontWeight.w500,
-            color: const Color(0xFF3A3C4A),
+            color: const ThemeColor(0xFF3A3C4A, 0xFFB4BAD4),
             lineHeight: 2,
             textAlign: TextAlign.right,
             overflow: TextOverflow.visible),
@@ -983,14 +983,14 @@ class _PlanTable extends StatelessWidget {
     // IRANSans has no ✓ or dash glyph; draw them.
     if (v == true) {
       return const Icon(Icons.check_rounded,
-          size: 17, color: Color(0xFF1F9D61));
+          size: 17, color: ThemeColor(0xFF1F9D61, 0xFF88E7BA));
     }
     if (v == false) {
       return Container(
           width: 10,
           height: 2,
           decoration: BoxDecoration(
-              color: const Color(0xFFD5D6DE),
+              color: const ThemeColor(0xFFD5D6DE, 0xFF2A3152),
               borderRadius: BorderRadius.circular(2)));
     }
     return ReText(v as String,
@@ -1026,7 +1026,7 @@ class _PlanTable extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(vertical: 9),
             decoration: const BoxDecoration(
-                border: Border(top: BorderSide(color: Color(0xFFF0F0F4)))),
+                border: Border(top: BorderSide(color: ThemeColor(0xFFF0F0F4, 0xFF2A3152)))),
             child: Row(children: [
               Expanded(
                 child: ReText(row.$1,
@@ -1069,7 +1069,7 @@ class _PlanCard extends StatelessWidget {
           duration: const Duration(milliseconds: 160),
           padding: const EdgeInsets.fromLTRB(14, 14, 16, 14),
           decoration: BoxDecoration(
-            color: selected ? const Color(0xFFFFF6F3) : Colors.white,
+            color: selected ? const ThemeColor(0xFFFFF6F3, 0xFF382B39) : AppColors.whiteSec,
             borderRadius: BorderRadius.circular(22),
             border: Border.all(
                 color: selected ? AppColors.primary : Colors.transparent,
@@ -1091,7 +1091,7 @@ class _PlanCard extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                    color: selected ? AppColors.primary : const Color(0xFFCFD0DA),
+                    color: selected ? AppColors.primary : const ThemeColor(0xFFCFD0DA, 0xFF4A5378),
                     width: selected ? 7 : 2),
               ),
             ),
@@ -1163,12 +1163,12 @@ class _GiftNote extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
         decoration: BoxDecoration(
-          color: const Color(0xFFFFF6DC),
+          color: const ThemeColor(0xFFFFF6DC, 0xFF483B36),
           borderRadius: BorderRadius.circular(20),
         ),
         child: Row(children: [
           const Icon(Icons.card_giftcard_rounded,
-              size: 20, color: Color(0xFFB07D00)),
+              size: 20, color: ThemeColor(0xFFB07D00, 0xFFF4D17B)),
           const SizedBox(width: 10),
           Expanded(
             child: Text.rich(
@@ -1186,7 +1186,7 @@ class _GiftNote extends StatelessWidget {
                 fontVariations: AppFonts.fontVariations(FontWeight.w600),
                 fontSize: 12,
                 height: 1.8,
-                color: const Color(0xFF5C4300),
+                color: const ThemeColor(0xFF5C4300, 0xFFF4D37B),
               ),
             ),
           ),
@@ -1238,7 +1238,7 @@ class _FirstWeek extends StatelessWidget {
                           child: Container(
                             width: 2,
                             margin: const EdgeInsets.symmetric(vertical: 4),
-                            color: const Color(0xFFE3E3EA),
+                            color: const ThemeColor(0xFFE3E3EA, 0xFF2A3152),
                           ),
                         ),
                     ]),
@@ -1392,7 +1392,7 @@ class _BuyBar extends StatelessWidget {
     final away = plansAt;
     return Container(
       decoration: const BoxDecoration(
-        color: Colors.white,
+        color: AppColors.whiteSec,
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
         boxShadow: [
           BoxShadow(
@@ -1423,7 +1423,7 @@ class _BuyBar extends StatelessWidget {
                         height: 52,
                         padding: const EdgeInsetsDirectional.fromSTEB(14, 0, 8, 0),
                         decoration: BoxDecoration(
-                            color: const Color(0xFFF5F5F9), borderRadius: BorderRadius.circular(26)),
+                            color: const ThemeColor(0xFFF5F5F9, 0xFF141930), borderRadius: BorderRadius.circular(26)),
                         child: Row(children: [
                           Expanded(
                             child: Column(
@@ -1444,7 +1444,7 @@ class _BuyBar extends StatelessWidget {
                           Container(
                             width: 28,
                             height: 28,
-                            decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                            decoration: const BoxDecoration(color: AppColors.whiteSec, shape: BoxShape.circle),
                             child: Icon(
                                 away == AxisDirection.up
                                     ? Icons.keyboard_arrow_up_rounded
@@ -1486,7 +1486,7 @@ class _MonthChip extends StatelessWidget {
           duration: const Duration(milliseconds: 160),
           padding: const EdgeInsets.symmetric(vertical: 7),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.whiteSec,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
                 color: selected ? _ink : Colors.transparent,
@@ -1501,7 +1501,7 @@ class _MonthChip extends StatelessWidget {
             ReText(note,
                 fontSize: 10,
                 fontWeight: FontWeight.w900,
-                color: note == 'بدون تخفیف' ? _faint : const Color(0xFF1F9D61),
+                color: note == 'بدون تخفیف' ? _faint : const ThemeColor(0xFF1F9D61, 0xFF88E7BA),
                 textAlign: TextAlign.center),
           ]),
         ),
@@ -1562,7 +1562,7 @@ class _QuestionSheetState extends State<_QuestionSheet> {
                       width: 40,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFDCDCE4),
+                        color: const ThemeColor(0xFFDCDCE4, 0xFF2A3152),
                         borderRadius: BorderRadius.circular(4),
                       ),
                     ),
@@ -1606,7 +1606,7 @@ class _QuestionSheetState extends State<_QuestionSheet> {
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(18),
                         borderSide: const BorderSide(
-                            color: Color(0xFFE3E3EA), width: 1.5),
+                            color: ThemeColor(0xFFE3E3EA, 0xFF2A3152), width: 1.5),
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(18),

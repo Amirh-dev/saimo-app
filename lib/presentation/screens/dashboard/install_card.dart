@@ -69,7 +69,7 @@ class _Card extends StatelessWidget {
                 shape: BoxShape.circle,
                 boxShadow: [
                   BoxShadow(
-                    color: AppColors.black1.withValues(alpha: 0.08),
+                    color: AppColors.scrim.withValues(alpha: 0.08),
                     blurRadius: 6,
                     offset: const Offset(0, 2),
                   ),
@@ -139,7 +139,7 @@ class _InstallButton extends StatelessWidget {
             child: Center(
               child: ReText(
                 label,
-                color: AppColors.whiteSec,
+                color: Colors.white,
                 fontSize: 12,
                 fontWeight: FontWeight.w800,
               ),
@@ -244,7 +244,7 @@ class _IosStepsSheet extends StatelessWidget {
                 SizedBox(
                   height: 52,
                   child: Material(
-                    color: AppColors.black1,
+                    color: AppColors.inverse,
                     borderRadius: BorderRadius.circular(100),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(100),
@@ -252,7 +252,7 @@ class _IosStepsSheet extends StatelessWidget {
                       child: const Center(
                         child: ReText(
                           'متوجه شدم',
-                          color: AppColors.whiteSec,
+                          color: Colors.white,
                           fontSize: 15,
                           fontWeight: FontWeight.w800,
                         ),
@@ -297,12 +297,12 @@ class _Step extends StatelessWidget {
             height: 28,
             alignment: Alignment.center,
             decoration: const BoxDecoration(
-              color: AppColors.black1,
+              color: AppColors.inverse,
               shape: BoxShape.circle,
             ),
             child: ReText(
               number,
-              color: AppColors.whiteSec,
+              color: Colors.white,
               fontSize: 13,
               fontWeight: FontWeight.w900,
             ),
@@ -339,7 +339,7 @@ class _Step extends StatelessWidget {
               color: AppColors.whiteSec,
               shape: BoxShape.circle,
             ),
-            child: Icon(icon, color: AppColors.secondary, size: 22),
+            child: Icon(icon, color: AppColors.secondaryInk, size: 22),
           ),
         ],
       ),

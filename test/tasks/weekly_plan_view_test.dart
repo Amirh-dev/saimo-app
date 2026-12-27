@@ -253,7 +253,7 @@ void main() {
         of: _key('week-checklists-2'),
         matching: find.text('۲'),
       ));
-      expect(badge.style?.color, AppColors.white);
+      expect(badge.style?.color, AppColors.onDark);
     });
 
     testWidgets('a check that fails to save springs back', (tester) async {

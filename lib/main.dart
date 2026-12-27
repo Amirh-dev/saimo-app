@@ -8,6 +8,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:simo_learn/features/premium/premium_repository.dart';
 import 'package:simo_learn/features/premium/premium_state.dart';
 import 'package:simo_learn/app/app.dart';
+import 'package:simo_learn/utils/app_theme.dart';
 import 'package:simo_learn/data/activity/app_activity_reporter.dart';
 import 'package:simo_learn/data/analytics/app_analytics.dart';
 import 'package:simo_learn/data/analytics/firebase_analytics_backend.dart';
@@ -69,6 +70,7 @@ Future<void> main() async {
   );
 
   final tokenStorage = await TokenStorage.create();
+  await AppTheme.instance.load();
 
   final ferryClient = createFerryClient(
     endpoint: GraphQLEndpoints.http,

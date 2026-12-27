@@ -110,8 +110,8 @@ Future<void> openSupport(BuildContext context) {
 }
 
 enum SupportMessenger {
-  telegram('تلگرام', 'assets/icons/telegram.svg', Color(0xFFE8F4FB)),
-  bale('بله', 'assets/icons/bale.svg', Color(0xFFE5F7F3));
+  telegram('تلگرام', 'assets/icons/telegram.svg', ThemeColor(0xFFE8F4FB, 0xFF213653)),
+  bale('بله', 'assets/icons/bale.svg', ThemeColor(0xFFE5F7F3, 0xFF21414E));
 
   const SupportMessenger(this.label, this.icon, this.tint);
 
@@ -194,7 +194,7 @@ class _SupportSheetState extends State<SupportSheet> {
                     width: 44,
                     height: 5,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFDCDDE3),
+                      color: const ThemeColor(0xFFDCDDE3, 0xFF2A3152),
                       borderRadius: BorderRadius.circular(100),
                     ),
                   ),

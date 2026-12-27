@@ -602,8 +602,8 @@ class _Controls extends StatelessWidget {
         child: _PillButton(
           key: const ValueKey('timer-done-back'),
           label: 'بازگشت به تسک‌ها',
-          background: AppColors.black1,
-          foreground: AppColors.white,
+          background: AppColors.inverse,
+          foreground: AppColors.onDark,
           onTap: onBack,
         ),
       );
@@ -624,8 +624,8 @@ class _Controls extends StatelessWidget {
             },
             icon: running ? Icons.pause_rounded : Icons.play_arrow_rounded,
             // Orange invites starting; a running timer's stop is calm.
-            background: running ? AppColors.black1 : AppColors.primary,
-            foreground: AppColors.white,
+            background: running ? AppColors.inverse : AppColors.primary,
+            foreground: AppColors.onDark,
             onTap: busy ? null : onToggle,
           ),
           const SizedBox(height: 10),
@@ -712,7 +712,7 @@ class TimerPainter extends CustomPainter {
     required this.totalSeconds,
     required this.solidSeconds,
     required this.hatchedSeconds,
-    this.color = AppColors.secondary,
+    this.color = AppColors.secondaryInk,
     this.trackFraction = 1,
   });
 
@@ -859,7 +859,7 @@ class _ShieldSheetContent extends StatelessWidget {
                         ),
                         child: Icon(
                           IconsaxPlusBold.shield_tick,
-                          color: on ? AppColors.white : AppColors.gray,
+                          color: on ? AppColors.onDark : AppColors.gray,
                           size: 28,
                         ),
                       ),

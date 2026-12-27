@@ -77,7 +77,7 @@ class ChatExamCard extends StatelessWidget {
               Wrap(spacing: 6, runSpacing: 6, children: [
                 NPill('${faNum(exam.questionCount)} سؤال'),
                 NPill('${faNum(exam.durationMinutes)} دقیقه'),
-                const NPill('نمرهٔ منفی', background: kAmberSoft, color: Color(0xFF8A5A00)),
+                const NPill('نمرهٔ منفی', background: kAmberSoft, color: ThemeColor(0xFF8A5A00, 0xFFF0C77A)),
               ]),
             const SizedBox(height: 12),
             GestureDetector(
@@ -86,7 +86,7 @@ class ChatExamCard extends StatelessWidget {
                 height: 40,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: exam.finished ? AppColors.gray1 : AppColors.black1,
+                  color: exam.finished ? AppColors.gray1 : AppColors.inverse,
                   borderRadius: BorderRadius.circular(100),
                 ),
                 child: NText(
@@ -388,7 +388,7 @@ class _ChatExamScreenState extends State<ChatExamScreen> {
         const NCard(
           color: kAmberSoft,
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            NText('قبل از شروع بدون', size: 14, weight: 900, color: Color(0xFF8A5A00)),
+            NText('قبل از شروع بدون', size: 14, weight: 900, color: ThemeColor(0xFF8A5A00, 0xFFF4CA7B)),
             SizedBox(height: 8),
             _Rule('نمرهٔ منفی داره: هر ۳ تا غلط، یه درست رو از بین می‌بره. مطمئن نیستی؟ نزن.'),
             _Rule('فقط یه بار می‌تونی بدی و وقتش با شروع کردن راه می‌افته.'),
@@ -540,7 +540,7 @@ class _Rule extends StatelessWidget {
           child: CircleAvatar(radius: 2.5, backgroundColor: Color(0xFF8A5A00)),
         ),
         const SizedBox(width: 8),
-        Expanded(child: NText(text, size: 13, weight: 600, color: const Color(0xFF8A5A00), height: 1.8)),
+        Expanded(child: NText(text, size: 13, weight: 600, color: const ThemeColor(0xFF8A5A00, 0xFFF4CA7B), height: 1.8)),
       ]),
     );
   }
@@ -570,7 +570,7 @@ class _Navigator extends StatelessWidget {
               height: 34,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: answers[i] > 0 ? AppColors.black1 : AppColors.whiteSec,
+                color: answers[i] > 0 ? AppColors.inverse : AppColors.whiteSec,
                 shape: BoxShape.circle,
                 border: Border.all(color: i == current ? AppColors.primary : Colors.transparent, width: 2),
               ),

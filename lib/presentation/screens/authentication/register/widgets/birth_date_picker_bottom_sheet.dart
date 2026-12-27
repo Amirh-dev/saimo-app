@@ -163,7 +163,7 @@ class _BirthDatePickerBottomSheetState
                         fontWeight: FontWeight.w800,
                         color: isSelected
                             ? (darkSelected
-                                ? AppColors.white
+                                ? AppColors.onDark
                                 : AppColors.black1)
                             : AppColors.dark6Color,
                         textAlign: TextAlign.center,
@@ -315,7 +315,7 @@ class _BirthDatePickerBottomSheetState
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
                       background: AppColors.primary,
-                      textColor: AppColors.white,
+                      textColor: AppColors.onDark,
                       onPressed: () {
                         Navigator.of(context).pop(
                           Jalali(

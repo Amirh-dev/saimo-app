@@ -393,7 +393,7 @@ class _DayCell extends StatelessWidget {
                         Transform.scale(scale: scale, child: child),
                     child: Container(
                       decoration: BoxDecoration(
-                        color: AppColors.black1,
+                        color: AppColors.inverse,
                         borderRadius: BorderRadius.circular(16),
                       ),
                     ),
@@ -407,7 +407,7 @@ class _DayCell extends StatelessWidget {
                       fontSize: 13,
                       fontWeight: FontWeight.w500,
                       color: selected
-                          ? AppColors.white
+                          ? AppColors.onDark
                           : friday
                               ? AppColors.primary
                               : AppColors.black1,

@@ -92,7 +92,7 @@ Future<void> openInfoModal(
                           width: 26,
                           height: 26,
                           colorFilter: const ColorFilter.mode(
-                            AppColors.white,
+                            AppColors.onDark,
                             BlendMode.srcIn,
                           ),
                         ),
@@ -194,7 +194,7 @@ void showFreePremiumMessage(BuildContext context) {
       return Container(
         padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
         decoration: const BoxDecoration(
-          color: Colors.white,
+          color: AppColors.whiteSec,
           borderRadius: BorderRadius.vertical(
             top: Radius.circular(24),
           ),
@@ -209,7 +209,7 @@ void showFreePremiumMessage(BuildContext context) {
                 height: 4,
                 margin: const EdgeInsets.only(bottom: 24),
                 decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
+                  color: const ThemeColor(0xFFE0E0E0, 0xFF333B5E),
                   borderRadius: BorderRadius.circular(10),
                 ),
               ),

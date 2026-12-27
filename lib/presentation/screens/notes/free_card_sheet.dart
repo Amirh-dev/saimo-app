@@ -44,8 +44,8 @@ class NewCardButton extends StatelessWidget {
             height: 36,
             padding: const EdgeInsets.symmetric(horizontal: 13),
             decoration: light
-                ? BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(100), border: Border.all(color: const Color(0xFFE2E2E8), width: 1.5))
-                : BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(100)),
+                ? BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(100), border: Border.all(color: const ThemeColor(0xFFE2E2E8, 0xFF2A3152), width: 1.5))
+                : BoxDecoration(color: AppColors.inverse, borderRadius: BorderRadius.circular(100)),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Icon(Icons.add_rounded, size: 18, color: light ? AppColors.black1 : Colors.white),
               const SizedBox(width: 4),
@@ -605,7 +605,7 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
           child: Container(
             height: 120,
             decoration: BoxDecoration(
-                color: AppColors.whiteSec, borderRadius: BorderRadius.circular(22), border: Border.all(color: const Color(0xFFDADDE3), width: 1.3)),
+                color: AppColors.whiteSec, borderRadius: BorderRadius.circular(22), border: Border.all(color: const ThemeColor(0xFFDADDE3, 0xFF2A3152), width: 1.3)),
             child: Center(
               child: _uploading
                   ? const ReDotsLoader(color: AppColors.black1)
@@ -691,7 +691,7 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
                     ? TextSpan(
                         // Right-to-left marks keep the numbered blank in its place beside Latin words.
                         text: _flipped ? ' ${p.text} ' : (many && !_together ? ' $rlm……${faNum(at + 1)}$rlm ' : ' …… '),
-                        style: const TextStyle(backgroundColor: Color(0xFFFFE9DF), color: AppColors.primary),
+                        style: const TextStyle(backgroundColor: ThemeColor(0xFFFFE9DF, 0xFF3B2E39), color: AppColors.primary),
                       )
                     : TextSpan(children: mathSpans(p.text, _clozeStyle)),
             ]),
@@ -726,7 +726,7 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
             child: Container(
               height: _kind == FreeCardKind.picture && _picture != null ? 210 : 140,
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), border: Border.all(color: Kit.blue, width: 4)),
+              decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(22), border: Border.all(color: Kit.blue, width: 4)),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Row(children: [
                   Container(width: 22, height: 5, decoration: BoxDecoration(color: Kit.blueInk, borderRadius: BorderRadius.circular(9))),
@@ -818,10 +818,10 @@ class _Field extends StatelessWidget {
           hintText: hint,
           hintStyle: style.copyWith(color: AppColors.gray, fontVariations: AppFonts.fontVariations(500)),
           filled: true,
-          fillColor: Colors.white,
+          fillColor: AppColors.whiteSec,
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-          enabledBorder: border(const Color(0xFFDADDE3), 1.3),
+          enabledBorder: border(const ThemeColor(0xFFDADDE3, 0xFF2A3152), 1.3),
           focusedBorder: border(AppColors.primary, 2),
         ),
       ),
@@ -859,9 +859,9 @@ class _SubjectChip extends StatelessWidget {
             height: 34,
             padding: const EdgeInsets.symmetric(horizontal: 13),
             decoration: BoxDecoration(
-              color: on ? AppColors.black1 : Colors.white,
+              color: on ? AppColors.inverse : AppColors.whiteSec,
               borderRadius: BorderRadius.circular(100),
-              border: on ? null : Border.all(color: const Color(0xFFDADDE3), width: 1.3),
+              border: on ? null : Border.all(color: const ThemeColor(0xFFDADDE3, 0xFF2A3152), width: 1.3),
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               if (icon != null) ...[Icon(icon, size: 16, color: AppColors.gray), const SizedBox(width: 3)],

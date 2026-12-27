@@ -43,7 +43,7 @@ class TeamAvatar extends StatelessWidget {
             width: size,
             height: size,
             decoration: BoxDecoration(
-              color: AppColors.white,
+              color: const Color(0xFFFCFCFC),
               shape: BoxShape.circle,
               border: Border.all(color: const Color(0xFFE2E4EE), width: 1.2),
               boxShadow: [
@@ -121,7 +121,7 @@ class VerifiedTick extends StatelessWidget {
         shape: BoxShape.circle,
         border: Border.all(color: AppColors.white, width: size * 0.12),
       ),
-      child: Icon(Icons.check_rounded, color: AppColors.white, size: size * 0.66),
+      child: Icon(Icons.check_rounded, color: AppColors.onDark, size: size * 0.66),
     );
   }
 }
@@ -193,7 +193,7 @@ class _Badge extends StatelessWidget {
         count > 9 ? '+۹' : faDigits(count),
         fontSize: 10,
         fontWeight: 1000,
-        color: AppColors.white,
+        color: AppColors.onDark,
         textAlign: TextAlign.center,
         lineHeight: 1.1,
       ),
@@ -717,7 +717,7 @@ class _AnnouncementBubble extends StatelessWidget {
                           ReText(
                             item.body,
                             fontSize: 12.5,
-                            color: const Color(0xFF5A5C6C),
+                            color: const ThemeColor(0xFF5A5C6C, 0xFFB4BAD4),
                             textAlign: TextAlign.right,
                             maxLines: null,
                             overflow: TextOverflow.visible,
@@ -749,9 +749,9 @@ class _AnnouncementBubble extends StatelessWidget {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              ReText(item.buttonLabel!, fontSize: 12.5, fontWeight: FontWeight.w900, color: AppColors.white),
+                              ReText(item.buttonLabel!, fontSize: 12.5, fontWeight: FontWeight.w900, color: AppColors.onDark),
                               const SizedBox(width: 4),
-                              const Icon(SolarIconsOutline.altArrowLeft, size: 14, color: AppColors.white),
+                              const Icon(SolarIconsOutline.altArrowLeft, size: 14, color: AppColors.onDark),
                             ],
                           ),
                         ),
@@ -792,7 +792,7 @@ class _FreshPill extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.white.withValues(alpha: 0.94),
         borderRadius: BorderRadius.circular(99),
-        boxShadow: [BoxShadow(color: AppColors.black1.withValues(alpha: 0.08), blurRadius: 6)],
+        boxShadow: [BoxShadow(color: AppColors.scrim.withValues(alpha: 0.08), blurRadius: 6)],
       ),
       child: const ReText('تازه', fontSize: 10.5, fontWeight: FontWeight.w900, color: AppColors.primary),
     );

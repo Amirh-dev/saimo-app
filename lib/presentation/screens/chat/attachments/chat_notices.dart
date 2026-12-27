@@ -36,8 +36,8 @@ class ChatDayChip extends StatelessWidget {
       child: Center(
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 4),
-          decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(99)),
-          child: ReText(label, fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.white),
+          decoration: BoxDecoration(color: AppColors.inverse, borderRadius: BorderRadius.circular(99)),
+          child: ReText(label, fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.onDark),
         ),
       ),
     );
@@ -64,7 +64,7 @@ class ChatUnreadDivider extends StatelessWidget {
         count == 1 ? 'یک پیام تازه' : '${faDigits(count)} پیام تازه',
         fontSize: 11.5,
         fontWeight: FontWeight.w800,
-        color: AppColors.secondary,
+        color: AppColors.secondaryInk,
         textAlign: TextAlign.center,
       ),
     );
@@ -170,7 +170,7 @@ class _ChatTypingBubbleState extends State<ChatTypingBubble> with SingleTickerPr
                     child: Container(
                       width: 7,
                       height: 7,
-                      decoration: const BoxDecoration(color: AppColors.black1, shape: BoxShape.circle),
+                      decoration: const BoxDecoration(color: AppColors.inverse, shape: BoxShape.circle),
                     ),
                   ),
                 ],

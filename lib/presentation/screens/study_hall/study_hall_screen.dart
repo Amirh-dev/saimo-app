@@ -1075,7 +1075,7 @@ class _Panel extends StatelessWidget {
     return Container(
       padding: EdgeInsets.fromLTRB(18, 16, 18, 16 + MediaQuery.paddingOf(context).bottom),
       decoration: const BoxDecoration(
-        color: Colors.white,
+        color: AppColors.whiteSec,
         borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
         boxShadow: [BoxShadow(color: Color(0x66000000), blurRadius: 30, offset: Offset(0, -8))],
       ),
@@ -1182,7 +1182,7 @@ Future<bool?> showRoofSheet(BuildContext context, {required HallBuilding from, r
       textDirection: TextDirection.rtl,
       child: Container(
         padding: EdgeInsets.fromLTRB(20, 20, 20, 24 + MediaQuery.paddingOf(context).bottom),
-        decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
+        decoration: const BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -91,7 +91,7 @@ class AnnouncementBell extends StatelessWidget {
                     height: 42,
                     decoration: const BoxDecoration(color: AppColors.gray1, shape: BoxShape.circle),
                     alignment: Alignment.center,
-                    child: SvgPicture.asset('assets/icons/bell.svg', width: 21, height: 21),
+                    child: SvgPicture.asset('assets/icons/bell.svg', width: 21, height: 21, colorFilter: const ColorFilter.mode(AppColors.black1, BlendMode.srcIn)),
                   ),
                   if (unread > 0)
                     Positioned(
@@ -111,7 +111,7 @@ class AnnouncementBell extends StatelessWidget {
                           unread > 9 ? '+۹' : faDigits(unread),
                           fontSize: 10,
                           fontWeight: 1000,
-                          color: AppColors.whiteSec,
+                          color: Colors.white,
                           textAlign: TextAlign.center,
                           lineHeight: 1.1,
                         ),
@@ -191,8 +191,8 @@ class HomeAnnouncementRow extends StatelessWidget {
                 else
                   Container(
                     height: 64,
-                    decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(22)),
-                    child: const Icon(Icons.campaign_rounded, color: AppColors.whiteSec, size: 30),
+                    decoration: BoxDecoration(color: AppColors.inverse, borderRadius: BorderRadius.circular(22)),
+                    child: const Icon(Icons.campaign_rounded, color: Colors.white, size: 30),
                   ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(10, 12, 10, 12),
@@ -204,7 +204,7 @@ class HomeAnnouncementRow extends StatelessWidget {
                       ReText(
                         card.body,
                         fontSize: 12.5,
-                        color: const Color(0xFF55576A),
+                        color: const ThemeColor(0xFF55576A, 0xFFB4BAD4),
                         textAlign: TextAlign.right,
                         maxLines: 4,
                         lineHeight: 1.75,
@@ -219,7 +219,7 @@ class HomeAnnouncementRow extends StatelessWidget {
                     color: AppColors.whiteSec,
                     borderRadius: BorderRadius.circular(21),
                     boxShadow: [
-                      BoxShadow(color: AppColors.black1.withValues(alpha: 0.06), blurRadius: 8, offset: const Offset(0, 2)),
+                      BoxShadow(color: AppColors.scrim.withValues(alpha: 0.06), blurRadius: 8, offset: const Offset(0, 2)),
                     ],
                   ),
                   child: const ReText('ببین', fontSize: 13.5, fontWeight: FontWeight.w900),
@@ -256,10 +256,10 @@ class HomeAnnouncementRow extends StatelessWidget {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: AppColors.black1,
+                      color: AppColors.inverse,
                       borderRadius: BorderRadius.circular(13),
                     ),
-                    child: const Icon(Icons.campaign_rounded, color: AppColors.whiteSec, size: 22),
+                    child: const Icon(Icons.campaign_rounded, color: Colors.white, size: 22),
                   ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -281,7 +281,7 @@ class HomeAnnouncementRow extends StatelessWidget {
                     color: AppColors.whiteSec,
                     borderRadius: BorderRadius.circular(20),
                     boxShadow: [
-                      BoxShadow(color: AppColors.black1.withValues(alpha: 0.06), blurRadius: 8, offset: const Offset(0, 2)),
+                      BoxShadow(color: AppColors.scrim.withValues(alpha: 0.06), blurRadius: 8, offset: const Offset(0, 2)),
                     ],
                   ),
                   child: const ReText('ببین', fontSize: 12.5, fontWeight: FontWeight.w900),
@@ -483,11 +483,11 @@ class AnnouncementCard extends StatelessWidget {
     return Container(
       padding: image == null ? const EdgeInsets.fromLTRB(18, 16, 18, 16) : const EdgeInsets.fromLTRB(8, 8, 8, 16),
       decoration: BoxDecoration(
-        color: item.seen ? const Color(0xFFFBFBFD) : AppColors.whiteSec,
+        color: item.seen ? const ThemeColor(0xFFFBFBFD, 0xFF1C2239) : AppColors.whiteSec,
         borderRadius: BorderRadius.circular(26),
         boxShadow: item.seen
             ? null
-            : [BoxShadow(color: AppColors.black1.withValues(alpha: 0.04), blurRadius: 18, offset: const Offset(0, 6))],
+            : [BoxShadow(color: AppColors.scrim.withValues(alpha: 0.04), blurRadius: 18, offset: const Offset(0, 6))],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -520,7 +520,7 @@ class AnnouncementCard extends StatelessWidget {
                         fontSize: 14.5,
                         fontWeight: 1000,
                         textAlign: TextAlign.right,
-                        color: item.seen ? const Color(0xFF4A4C58) : AppColors.black1,
+                        color: item.seen ? const ThemeColor(0xFF4A4C58, 0xFFB4BAD4) : AppColors.black1,
                         overflow: TextOverflow.visible,
                         maxLines: null,
                       ),
@@ -533,7 +533,7 @@ class AnnouncementCard extends StatelessWidget {
                 ReText(
                   item.body,
                   fontSize: 13,
-                  color: const Color(0xFF4A4C58),
+                  color: const ThemeColor(0xFF4A4C58, 0xFFB4BAD4),
                   textAlign: TextAlign.right,
                   lineHeight: 1.8,
                   overflow: TextOverflow.visible,

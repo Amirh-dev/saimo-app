@@ -111,7 +111,7 @@ class _StoreSoonScreenState extends State<StoreSoonScreen> with SingleTickerProv
                       width: double.infinity,
                       height: 54,
                       child: Material(
-                        color: Colors.white,
+                        color: AppColors.whiteSec,
                         borderRadius: BorderRadius.circular(99),
                         elevation: 0,
                         child: InkWell(
@@ -238,7 +238,7 @@ class _Coming extends StatelessWidget {
         Container(
           width: 42,
           height: 42,
-          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+          decoration: const BoxDecoration(color: AppColors.whiteSec, shape: BoxShape.circle),
           child: Icon(icon, size: 22, color: AppColors.primary),
         ),
         const SizedBox(width: 12),

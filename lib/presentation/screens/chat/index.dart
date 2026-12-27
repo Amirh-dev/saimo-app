@@ -2225,7 +2225,7 @@ class _ChatRoomHeader extends StatelessWidget {
                                         color: Color(0xFF3B82F6),
                                         shape: BoxShape.circle),
                                     child: const Icon(Icons.check_rounded,
-                                        size: 11, color: AppColors.white),
+                                        size: 11, color: AppColors.onDark),
                                   ),
                                 ],
                               ],
@@ -2252,7 +2252,7 @@ class _ChatRoomHeader extends StatelessWidget {
                                     color: hasConnectionWarning
                                         ? AppColors.simoCoin
                                         : isTyping
-                                            ? AppColors.secondary
+                                            ? AppColors.secondaryInk
                                             : isOnline
                                                 ? AppColors.done
                                                 : AppColors.gray,
@@ -2448,10 +2448,10 @@ class _MessageBubbleState extends State<_MessageBubble> {
     // My messages are solid blue with white text; a failed one stays light.
     final onBlue = isMine && !message.isFailed;
     final bubbleColor = message.isFailed
-        ? const Color(0xFFF9F9FC)
+        ? const ThemeColor(0xFFF9F9FC, 0xFF141930)
         : isMine
             ? AppColors.secondary
-            : AppColors.white;
+            : const ThemeColor(0xFFFCFCFC, 0xFF242C4A);
 
     return GestureDetector(
       onHorizontalDragUpdate: _handleDragUpdate,
@@ -2500,7 +2500,7 @@ class _MessageBubbleState extends State<_MessageBubble> {
                         SolarIconsOutline.reply,
                         size: 18,
                         color:
-                            _replyArmed ? AppColors.white : AppColors.secondary,
+                            _replyArmed ? AppColors.onDark : AppColors.secondaryInk,
                       ),
                     ),
                   ),
@@ -2548,7 +2548,7 @@ class _MessageBubbleState extends State<_MessageBubble> {
                                     alignment: AlignmentDirectional.centerStart,
                                     child: ReText(
                                       widget.label!,
-                                      color: AppColors.secondary,
+                                      color: AppColors.secondaryInk,
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w900,
                                     ),
@@ -2591,7 +2591,7 @@ class _MessageBubbleState extends State<_MessageBubble> {
                                                       const EdgeInsets.fromLTRB(
                                                           7, 2, 8, 2),
                                                   decoration: BoxDecoration(
-                                                    color: AppColors.black
+                                                    color: AppColors.inverse
                                                         .withOpacity(0.45),
                                                     borderRadius:
                                                         BorderRadius.circular(
@@ -2633,7 +2633,7 @@ class _MessageBubbleState extends State<_MessageBubble> {
                                   _BubbleText(
                                     text: text,
                                     highlight: widget.highlight,
-                                    color: onBlue ? AppColors.white : null,
+                                    color: onBlue ? AppColors.onDark : null,
                                   )
                                       .tMargin(attachment != null
                                           ? (photo ? 9 : 7)
@@ -2676,7 +2676,7 @@ class _MessageBubbleState extends State<_MessageBubble> {
                   child: const Icon(
                     Icons.check_rounded,
                     size: 18,
-                    color: AppColors.secondary,
+                    color: AppColors.secondaryInk,
                   ),
                 ),
               ),
@@ -2707,9 +2707,9 @@ class _MessageBubbleState extends State<_MessageBubble> {
     final isMine = widget.isMine;
     final onBlue = isMine && !message.isFailed;
     final faint = onPhoto
-        ? AppColors.white
+        ? AppColors.onDark
         : onBlue
-            ? AppColors.white.withOpacity(0.75)
+            ? AppColors.onDark.withOpacity(0.75)
             : AppColors.black1.withOpacity(0.40);
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -2730,9 +2730,9 @@ class _MessageBubbleState extends State<_MessageBubble> {
                 ? Icons.done_rounded
                 : Icons.done_all_rounded,
             color: onPhoto || onBlue
-                ? AppColors.white
+                ? AppColors.onDark
                 : (message.seenAt == null
-                    ? AppColors.secondary
+                    ? AppColors.secondaryInk
                     : AppColors.done),
             size: onPhoto ? 14 : 16,
           ).lMargin(4),
@@ -2846,7 +2846,7 @@ class _BubbleText extends StatelessWidget {
           query,
           style: style,
           mark: style.copyWith(
-              backgroundColor: const Color(0xFFFFE08A),
+              backgroundColor: const ThemeColor(0xFFFFE08A, 0xFF7A5A1E),
               color: AppColors.black1),
         ),
       ),
@@ -3146,7 +3146,7 @@ class _DeleteMessageSheet extends StatelessWidget {
                         ),
                         child: const ReText(
                           'حذف',
-                          color: AppColors.white,
+                          color: AppColors.onDark,
                           fontSize: 12.5,
                           fontWeight: FontWeight.w900,
                           textAlign: TextAlign.center,
@@ -3204,7 +3204,7 @@ class _InlineReplyPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = onBlue ? AppColors.white : AppColors.secondary;
+    final accent = onBlue ? AppColors.onDark : AppColors.secondaryInk;
     final thumb = _quoteThumb(photo, 32);
     return GestureDetector(
       key: ValueKey('reply-quote-${reply.id}'),
@@ -3241,7 +3241,7 @@ class _InlineReplyPreview extends StatelessWidget {
                     ReText(
                       reply.content,
                       color: onBlue
-                          ? AppColors.white.withOpacity(0.88)
+                          ? AppColors.onDark.withOpacity(0.88)
                           : AppColors.black1.withOpacity(0.62),
                       fontSize: 10.5,
                       fontWeight: FontWeight.w700,
@@ -3284,7 +3284,7 @@ class _ComposerContextBar extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(4, 4, 12, 0),
       child: Row(
         children: [
-          Icon(icon, size: 21, color: AppColors.secondary),
+          Icon(icon, size: 21, color: AppColors.secondaryInk),
           const SizedBox(width: 12),
           Container(
             width: 3,
@@ -3304,7 +3304,7 @@ class _ComposerContextBar extends StatelessWidget {
                 children: [
                   ReText(
                     title,
-                    color: AppColors.secondary,
+                    color: AppColors.secondaryInk,
                     fontSize: 11.5,
                     fontWeight: FontWeight.w900,
                     maxLines: 1,
@@ -3462,7 +3462,7 @@ class _ChatPatternBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ColoredBox(
-      color: const Color(0xFFF3F4F9),
+      color: const ThemeColor(0xFFF3F4F9, 0xFF0E1222),
       child: Image.asset(
         'assets/images/chat_background.png',
         width: double.infinity,

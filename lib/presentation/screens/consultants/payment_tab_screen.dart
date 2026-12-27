@@ -193,7 +193,7 @@ class _PaymentTabScreenState extends State<PaymentTabScreen> {
                         icon: Icons.open_in_new_rounded,
                         reverseIconPosition: true,
                         background:
-                            _blocked ? AppColors.primary : AppColors.black1,
+                            _blocked ? AppColors.primary : AppColors.inverse,
                         borderRadius: 40,
                         fontSize: 15,
                         fontWeight: FontWeight.w800,

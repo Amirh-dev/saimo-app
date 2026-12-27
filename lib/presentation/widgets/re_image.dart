@@ -58,9 +58,9 @@ class ReImage extends StatelessWidget {
                   builder: (BuildContext dialogContext) => Material(
                     child: Container(
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: AppColors.whiteSec,
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.white, width: 8),
+                        border: Border.all(color: AppColors.whiteSec, width: 8),
                       ),
                       height: customBottomChildHeight ?? 600,
                       child: Stack(
@@ -170,7 +170,7 @@ class ReImage extends StatelessWidget {
   Widget _buildLoaderImage() {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.grey.shade200,
+        color: const ThemeColor(0xFFEEEEEE, 0xFF2A3152),
         borderRadius: BorderRadius.circular(borderRadius),
       ),
       height: height,

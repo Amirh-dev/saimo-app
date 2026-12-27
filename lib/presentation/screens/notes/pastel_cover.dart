@@ -3,21 +3,22 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
+import 'package:simo_learn/utils/colors.dart';
 
 /// The ready-made pastel covers a student picks for a note they write. Each is
 /// a pastel fill with a light pattern and a paper label carrying the subject
 /// and title, like a school notebook. Stored as `preset:<key>`.
 enum PastelDesign {
-  dots('خال‌خالی', Color(0xFFFFD9E3), Color(0xFFD6457A)),
-  grid('شطرنجی', Color(0xFFD6E6FF), Color(0xFF3F6FD8)),
-  sun('آفتابی', Color(0xFFFFF1B8), Color(0xFFB07F00)),
-  waves('موج', Color(0xFFD2F3E3), Color(0xFF1C9A62)),
-  stars('ستاره', Color(0xFFE6DCFF), Color(0xFF7A55D6)),
-  blobs('حباب', Color(0xFFFFE0CC), Color(0xFFD0662A)),
-  stripe('راه‌راه', Color(0xFFFFD9E3), Color(0xFFD6457A)),
-  ruled('دفتر خط‌دار', Color(0xFFD6E6FF), Color(0xFF3F6FD8)),
-  check('چهارخونه', Color(0xFFD2F3E3), Color(0xFF1C9A62)),
-  moon('ماه و شب', Color(0xFFE6DCFF), Color(0xFF7A55D6));
+  dots('خال‌خالی', ThemeColor(0xFFFFD9E3, 0xFF3D2640), ThemeColor(0xFFD6457A, 0xFFE58AAB)),
+  grid('شطرنجی', ThemeColor(0xFFD6E6FF, 0xFF213155), ThemeColor(0xFF3F6FD8, 0xFF88A6E7)),
+  sun('آفتابی', ThemeColor(0xFFFFF1B8, 0xFF4F3F36), ThemeColor(0xFFB07F00, 0xFFF4D27B)),
+  waves('موج', ThemeColor(0xFFD2F3E3, 0xFF224549), ThemeColor(0xFF1C9A62, 0xFF86E9BD)),
+  stars('ستاره', ThemeColor(0xFFE6DCFF, 0xFF292654), ThemeColor(0xFF7A55D6, 0xFFB9A2F2)),
+  blobs('حباب', ThemeColor(0xFFFFE0CC, 0xFF3F3239), ThemeColor(0xFFD0662A, 0xFFF0A274)),
+  stripe('راه‌راه', ThemeColor(0xFFFFD9E3, 0xFF3D2640), ThemeColor(0xFFD6457A, 0xFFE58AAB)),
+  ruled('دفتر خط‌دار', ThemeColor(0xFFD6E6FF, 0xFF213155), ThemeColor(0xFF3F6FD8, 0xFF88A6E7)),
+  check('چهارخونه', ThemeColor(0xFFD2F3E3, 0xFF224549), ThemeColor(0xFF1C9A62, 0xFF86E9BD)),
+  moon('ماه و شب', ThemeColor(0xFFE6DCFF, 0xFF292654), ThemeColor(0xFF7A55D6, 0xFFB9A2F2));
 
   const PastelDesign(this.label, this.fill, this.ink);
 
@@ -111,13 +112,13 @@ class BookCover extends StatelessWidget {
               width: width * 0.78,
               padding: EdgeInsets.symmetric(horizontal: width * 0.06, vertical: width * 0.07),
               decoration: BoxDecoration(
-                color: const Color(0xFFFFFDF8),
+                color: const ThemeColor(0xFFFFFDF8, 0xFF1C2239),
                 borderRadius: BorderRadius.circular(width * 0.1),
                 boxShadow: const [BoxShadow(color: Color(0x122B2A33), offset: Offset(0, 3))],
               ),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 if (subject.isNotEmpty) NText(subject, size: width * 0.095, weight: 800, color: d.ink, align: TextAlign.center, maxLines: 1),
-                NText(title, size: width * 0.13, weight: 1000, color: const Color(0xFF2B2A33), align: TextAlign.center, maxLines: 2, height: 1.45),
+                NText(title, size: width * 0.13, weight: 1000, color: const ThemeColor(0xFF2B2A33, 0xFFEEF0FA), align: TextAlign.center, maxLines: 2, height: 1.45),
               ]),
             ),
           ),
@@ -192,7 +193,7 @@ class _PatternPainter extends CustomPainter {
         final p = Paint()..color = const Color(0xFFFFC4A3);
         canvas.drawCircle(Offset(w * 0.18, h * 0.22), w * 0.26, p);
         canvas.drawCircle(Offset(w * 0.88, h * 0.70), w * 0.34, p..color = const Color(0xFFFFC9AB));
-        canvas.drawCircle(Offset(w * 0.30, h * 0.92), w * 0.2, p..color = const Color(0xFFFFD3BA));
+        canvas.drawCircle(Offset(w * 0.30, h * 0.92), w * 0.2, p..color = const ThemeColor(0xFFFFD3BA, 0xFF433339));
       case PastelDesign.stripe:
         final p = Paint()
           ..color = d.ink.withValues(alpha: 0.12)
@@ -226,7 +227,7 @@ class _PatternPainter extends CustomPainter {
           }
         }
         final c = Offset(w * 0.78, h * 0.18);
-        canvas.drawCircle(c, w * 0.15, Paint()..color = const Color(0xFFFFF8D6));
+        canvas.drawCircle(c, w * 0.15, Paint()..color = const ThemeColor(0xFFFFF8D6, 0xFF493C36));
         canvas.drawCircle(c.translate(-w * 0.05, -w * 0.04), w * 0.13, Paint()..color = d.fill);
     }
   }

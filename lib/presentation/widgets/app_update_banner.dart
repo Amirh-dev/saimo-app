@@ -89,7 +89,7 @@ class _Pill extends StatelessWidget {
               children: [
                 const Icon(
                   SolarIconsBold.refreshCircle,
-                  color: AppColors.white,
+                  color: AppColors.onDark,
                   size: 22,
                 ),
                 const SizedBox(width: 12),
@@ -100,7 +100,7 @@ class _Pill extends StatelessWidget {
                     children: [
                       ReText(
                         'نسخه‌ی جدید آماده است',
-                        color: AppColors.white,
+                        color: AppColors.onDark,
                         fontSize: 13.5,
                         fontWeight: FontWeight.w800,
                         textAlign: TextAlign.start,
@@ -166,12 +166,12 @@ class _UpdateButton extends StatelessWidget {
                       dimension: 16,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: AppColors.whiteSec,
+                        color: Colors.white,
                       ),
                     )
                   : const ReText(
                       'به‌روزرسانی',
-                      color: AppColors.whiteSec,
+                      color: Colors.white,
                       fontSize: 12.5,
                       fontWeight: FontWeight.w800,
                     ),

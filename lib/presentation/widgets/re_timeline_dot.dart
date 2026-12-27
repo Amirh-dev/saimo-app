@@ -16,7 +16,7 @@ class ReTimelineDot extends StatelessWidget {
     this.circleSize = 32,
     this.innerCircleSize = 24,
     this.lineColor = AppColors.gray,
-    this.dotColor = AppColors.white,
+    this.dotColor = AppColors.onDark,
     this.activeColor = AppColors.done,
     this.activeBackgroundColor,
     this.inactiveBorderColor = AppColors.gray,

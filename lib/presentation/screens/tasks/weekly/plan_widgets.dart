@@ -19,7 +19,7 @@ class PlanPillButton extends StatelessWidget {
     this.icon,
     this.filled = true,
     this.background = AppColors.primary,
-    this.foreground = AppColors.white,
+    this.foreground = AppColors.onDark,
     this.height = 50,
     this.fontSize = 14,
     this.isLoading = false,

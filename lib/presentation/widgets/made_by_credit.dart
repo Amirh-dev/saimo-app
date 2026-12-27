@@ -41,12 +41,15 @@ class MadeByCredit extends StatelessWidget {
               'assets/icons/ravi_logo.svg',
               key: const ValueKey('ravi-logo'),
               height: 13,
+              colorFilter: ThemeColor.isDark
+                  ? const ColorFilter.mode(AppColors.black1, BlendMode.srcIn)
+                  : null,
               semanticsLabel: 'لوگوی راوی',
             ),
             const SizedBox(width: 5),
             const ReText(
               'تیم راوی',
-              color: AppColors.black,
+              color: ThemeColor(0xFF000000, 0xFFEEF0FA),
               fontSize: 12,
               fontWeight: FontWeight.w800,
             ),

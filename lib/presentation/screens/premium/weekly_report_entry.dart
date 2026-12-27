@@ -71,8 +71,8 @@ class _WeeklyReportEntryState extends State<WeeklyReportEntry> {
               Container(
                 width: 44,
                 height: 44,
-                decoration: BoxDecoration(color: const Color(0xFFFFF4D6), borderRadius: BorderRadius.circular(14)),
-                child: const Icon(Icons.description_rounded, color: Color(0xFFB7791F)),
+                decoration: BoxDecoration(color: const ThemeColor(0xFFFFF4D6, 0xFF493C36), borderRadius: BorderRadius.circular(14)),
+                child: const Icon(Icons.description_rounded, color: ThemeColor(0xFFB7791F, 0xFFEAC185)),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -90,7 +90,7 @@ class _WeeklyReportEntryState extends State<WeeklyReportEntry> {
                   ReText(
                     active ? 'گزارش کامل هفته و فایل PDF برای پدر و مادر یا مشاور' : 'با اشتراک ویژه، گزارش کامل هر هفته را PDF بگیرید',
                     fontSize: 12,
-                    color: const Color(0xFF6B6F80),
+                    color: const ThemeColor(0xFF6B6F80, 0xFFA5ACCB),
                   ),
                 ]),
               ),

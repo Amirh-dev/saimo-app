@@ -230,7 +230,7 @@ class _StoreScreenState extends State<StoreScreen> {
                         duration: const Duration(milliseconds: 200),
                         alignment: Alignment.center,
                         padding: const EdgeInsets.symmetric(horizontal: 4),
-                        decoration: BoxDecoration(color: _kind == k ? AppColors.black1 : Colors.transparent, borderRadius: BorderRadius.circular(100)),
+                        decoration: BoxDecoration(color: _kind == k ? AppColors.inverse : Colors.transparent, borderRadius: BorderRadius.circular(100)),
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: NText(k.label, size: 12.5, weight: _kind == k ? 900 : 700, color: _kind == k ? Colors.white : AppColors.black1, maxLines: 1),
@@ -378,9 +378,9 @@ class _SubjectChip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 13),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: on ? Colors.white : Colors.transparent,
+            color: on ? AppColors.whiteSec : Colors.transparent,
             borderRadius: BorderRadius.circular(100),
-            border: Border.all(color: on ? AppColors.black1 : const Color(0xFFDADDE3), width: 1.3),
+            border: Border.all(color: on ? AppColors.black1 : const ThemeColor(0xFFDADDE3, 0xFF2A3152), width: 1.3),
           ),
           child: NText(label, size: 12, weight: on ? 900 : 700, color: on ? AppColors.black1 : AppColors.gray, maxLines: 1),
         ),
@@ -400,7 +400,7 @@ class _FilterChip extends StatelessWidget {
           onTap: onTap,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(color: on ? AppColors.black1 : Colors.white, borderRadius: BorderRadius.circular(100), boxShadow: notesSoftShadow),
+            decoration: BoxDecoration(color: on ? AppColors.inverse : AppColors.whiteSec, borderRadius: BorderRadius.circular(100), boxShadow: notesSoftShadow),
             child: Row(children: [
               Icon(Icons.tune_rounded, size: 16, color: on ? Colors.white : AppColors.black1),
               const SizedBox(width: 5),
@@ -582,7 +582,7 @@ class _PackageTile extends StatelessWidget {
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const NPill('بسته', background: Colors.white, color: Kit.blueInk),
+              const NPill('بسته', background: AppColors.whiteSec, color: Kit.blueInk),
               const SizedBox(height: 8),
               NText(package.title, size: 16, weight: 1000, maxLines: 2, height: 1.5),
               if (package.author != null) NText(package.author!.displayName, size: 11.5, weight: 600, color: Kit.muted, maxLines: 1),

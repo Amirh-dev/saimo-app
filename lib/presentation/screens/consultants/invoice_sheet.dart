@@ -341,14 +341,14 @@ class _InvoiceSheetState<T> extends State<_InvoiceSheet<T>> {
               height: 24,
               alignment: Alignment.center,
               decoration: const BoxDecoration(
-                color: AppColors.black1,
+                color: AppColors.inverse,
                 shape: BoxShape.rectangle,
                 borderRadius: BorderRadius.all(Radius.circular(8)),
               ),
               child: const Icon(
                 SolarIconsOutline.alarm,
                 size: 16,
-                color: AppColors.white,
+                color: AppColors.onDark,
               ),
             ),
             const SizedBox(width: 10),
@@ -459,7 +459,7 @@ class _InvoiceSheetState<T> extends State<_InvoiceSheet<T>> {
                 ),
                 child: ReText(
                   '${price.discountPercent}٪',
-                  color: AppColors.white,
+                  color: AppColors.onDark,
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
                 ),
@@ -661,7 +661,7 @@ class _InvoiceSheetState<T> extends State<_InvoiceSheet<T>> {
                   width: 76,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: AppColors.black1,
+                    color: AppColors.inverse,
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: _checking
@@ -670,12 +670,12 @@ class _InvoiceSheetState<T> extends State<_InvoiceSheet<T>> {
                           height: 18,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: AppColors.white,
+                            color: AppColors.onDark,
                           ),
                         )
                       : const ReText(
                           'اعمال',
-                          color: AppColors.white,
+                          color: AppColors.onDark,
                           fontSize: 13,
                           fontWeight: FontWeight.w800,
                         ),

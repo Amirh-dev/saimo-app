@@ -8,6 +8,9 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:simo_learn/app/app.dart';
+import 'package:simo_learn/utils/app_theme.dart';
+import 'package:simo_learn/utils/colors.dart';
 import '../tasks/support/app_fonts.dart';
 import 'package:simo_learn/features/goals/cubit/goals_cubit.dart';
 import 'package:simo_learn/features/goals/cubit/goals_cubit.dart';
@@ -235,6 +238,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(focus.lockReady, isTrue);
     expect(find.text('موقع درس، ۳ تا برنامه قفله'), findsOneWidget);
+    // Day, night and smart sit at the top of the settings.
+    addTearDown(AppTheme.instance.debugReset);
+    for (final label in ['روز', 'شب', 'هوشمند']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    await tester.tap(find.byKey(const ValueKey('theme-smart')));
+    await tester.pump();
+    expect(AppTheme.instance.choice, AppThemeChoice.smart);
+    await tester.tap(find.byKey(const ValueKey('theme-dark')));
+    await tester.pump();
+    expect(ThemeColor.isDark, isTrue);
     final dir = Platform.environment['SCREENSHOT_DIR'];
     if (dir != null) {
       final box = tester.renderObject<RenderRepaintBoundary>(find.byKey(const ValueKey('settings-shot')));
@@ -589,7 +603,7 @@ Widget _profileTestApp(
         ),
         BlocProvider(create: (_) => GoalsCubit(GoalsRepository(repository))),
       ],
-      child: MaterialApp(home: home),
+      child: MaterialApp(theme: saimoTheme(), home: home),
     ),
   );
 }

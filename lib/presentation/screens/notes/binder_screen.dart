@@ -466,7 +466,7 @@ class _Dotted extends StatelessWidget {
 
 /// The orange dot that marks where the student stopped reading.
 class ReadDot extends StatelessWidget {
-  const ReadDot({super.key, this.size = 12, this.ring = Colors.white});
+  const ReadDot({super.key, this.size = 12, this.ring = AppColors.whiteSec});
 
   final double size;
   final Color ring;
@@ -668,7 +668,7 @@ class _Chip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14),
           decoration: BoxDecoration(
             // The admin's names are filled; the student's own are outlined.
-            color: on ? AppColors.black1 : (extra ? AppColors.white : AppColors.gray1),
+            color: on ? AppColors.inverse : (extra ? AppColors.white : AppColors.gray1),
             borderRadius: BorderRadius.circular(100),
             border: Border.all(color: on ? AppColors.black1 : (extra ? AppColors.gray2 : AppColors.gray1), width: 1.2),
           ),

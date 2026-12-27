@@ -69,13 +69,13 @@ class _SuggestRow extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.add_rounded, size: 17, color: Color(0xFF6B6B73)),
+                    Icon(Icons.add_rounded, size: 17, color: ThemeColor(0xFF6B6B73, 0xFFA5ACCB)),
                     SizedBox(width: 6),
                     ReText(
                       'صدایی که می‌خوای نیست؟ پیشنهاد بده',
                       fontSize: 12.5,
                       fontWeight: 800,
-                      color: Color(0xFF6B6B73),
+                      color: ThemeColor(0xFF6B6B73, 0xFFA5ACCB),
                     ),
                   ],
                 ),
@@ -132,7 +132,7 @@ class _SoundRow extends StatelessWidget {
                     height: 36,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: on ? AppColors.black1 : AppColors.gray1,
+                      color: on ? AppColors.inverse : AppColors.gray1,
                     ),
                     alignment: Alignment.center,
                     child: SvgPicture.string(
@@ -140,7 +140,7 @@ class _SoundRow extends StatelessWidget {
                       width: 19,
                       height: 19,
                       colorFilter: ColorFilter.mode(
-                        on ? Colors.white : const Color(0xFF6B6B73),
+                        on ? Colors.white : const ThemeColor(0xFF6B6B73, 0xFFA5ACCB),
                         BlendMode.srcIn,
                       ),
                     ),

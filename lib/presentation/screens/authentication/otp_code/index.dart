@@ -219,11 +219,11 @@ class _OTPCodeScreenState extends State<OTPCodeScreen> {
       width: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: const Color(0xFFF6F6F6),
+        color: const ThemeColor(0xFFF6F6F6, 0xFF141930),
         borderRadius: BorderRadius.circular(12),
         border: isFocused
             ? Border.all(color: AppColors.primary, width: 2)
-            : Border.all(color: const Color(0xFFd0d0d0)),
+            : Border.all(color: const ThemeColor(0xFFD0D0D0, 0xFF2A3152)),
         boxShadow: isFocused ? kFocusedFieldShadow : null,
       ),
       child: pin.value.isEmpty

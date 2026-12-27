@@ -21,7 +21,7 @@ Future<bool> showGoalCelebration(
     context: context,
     barrierDismissible: true,
     barrierLabel: 'بستن',
-    barrierColor: GoalColors.ink.withAlpha(110),
+    barrierColor: AppColors.scrim.withAlpha(110),
     transitionDuration: reduceMotion(context)
         ? Duration.zero
         : const Duration(milliseconds: 260),
@@ -192,7 +192,7 @@ class _CelebrationState extends State<_Celebration>
                         height: 48,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: GoalColors.ink,
+                          color: AppColors.inverse,
                           borderRadius: BorderRadius.circular(100),
                         ),
                         child: const ReText('ادامه',

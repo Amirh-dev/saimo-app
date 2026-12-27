@@ -139,7 +139,7 @@ class _NoteReaderScreenState extends State<NoteReaderScreen> {
     final section = _section;
     final title = widget.directTitle ?? section?.title ?? '';
     return NotesPage(
-      background: const Color(0xFFF5F5F9),
+      background: const ThemeColor(0xFFF5F5F9, 0xFF141930),
       bottom: widget.directUrl == null ? _bottom() : null,
       child: Column(
         children: [
@@ -163,7 +163,7 @@ class _NoteReaderScreenState extends State<NoteReaderScreen> {
                             duration: const Duration(milliseconds: 250),
                             height: 4,
                             decoration: BoxDecoration(
-                              color: i <= _index ? AppColors.black1 : AppColors.gray2,
+                              color: i <= _index ? AppColors.inverse : AppColors.gray2,
                               borderRadius: BorderRadius.circular(100),
                             ),
                           ),
@@ -192,7 +192,7 @@ class _NoteReaderScreenState extends State<NoteReaderScreen> {
                         ),
                         if (_loading)
                           const Positioned.fill(
-                            child: ColoredBox(color: Color(0xFFF5F5F9), child: Center(child: ReDotsLoader(color: AppColors.black1))),
+                            child: ColoredBox(color: ThemeColor(0xFFF5F5F9, 0xFF141930), child: Center(child: ReDotsLoader(color: AppColors.black1))),
                           ),
                       ]),
           ),

@@ -1070,14 +1070,14 @@ $kTaskFields
             vertical: hasProgress ? _timedCardProgressMargin : 0),
         height: cardHeight,
         decoration: BoxDecoration(
-          color: unnamed ? _warnTint : const Color(0xfffafafa),
+          color: unnamed ? _warnTint : const ThemeColor(0xFFFAFAFA, 0xFF141930),
           borderRadius: BorderRadius.circular(32),
           border: Border.all(
             color: unnamed ? _warnLine : AppColors.gray2,
           ),
           boxShadow: [
             BoxShadow(
-              color: AppColors.black1.withOpacity(0.05),
+              color: AppColors.scrim.withOpacity(0.05),
               blurRadius: 80,
               offset: const Offset(0, 6),
             ),
@@ -1097,7 +1097,7 @@ $kTaskFields
                 borderRadius: BorderRadius.circular(100),
                 boxShadow: [
                   BoxShadow(
-                    color: AppColors.black1.withOpacity(0.05),
+                    color: AppColors.scrim.withOpacity(0.05),
                     blurRadius: 80,
                     offset: const Offset(0, 6),
                   ),
@@ -1199,7 +1199,7 @@ $kTaskFields
                               ),
                               child: Icon(
                                 _timedTaskIcon(status),
-                                color: AppColors.white,
+                                color: AppColors.onDark,
                                 size: status == 'done' ? 17 : 21,
                               ),
                             ),
@@ -1670,9 +1670,9 @@ class _TasksShimmerState extends State<_TasksShimmer>
                 begin: Alignment(-1.5 + travel, 0),
                 end: Alignment(-0.5 + travel, 0),
                 colors: const [
-                  Color(0xFFE3E5EA),
-                  Color(0xFFF8F9FB),
-                  Color(0xFFE3E5EA),
+                  ThemeColor(0xFFE3E5EA, 0xFF2A3152),
+                  ThemeColor(0xFFF8F9FB, 0xFF141930),
+                  ThemeColor(0xFFE3E5EA, 0xFF2A3152),
                 ],
                 stops: const [0.18, 0.5, 0.82],
               ).createShader(bounds),
@@ -2125,11 +2125,11 @@ class _WeekArrow extends StatelessWidget {
 
 /// An unnamed free session's warning look: soft pastel butter yellow, not
 /// the app's orange.
-const Color _warnTint = Color(0xFFFFF8E6);
-const Color _warnLine = Color(0xFFFBE7B5);
-const Color _warnFill = Color(0xFFFFE6A8);
-const Color _warnIcon = Color(0xFFC98A2B);
-const Color _warnText = Color(0xFF8C6A33);
+const Color _warnTint = ThemeColor(0xFFFFF8E6, 0xFF463A36);
+const Color _warnLine = ThemeColor(0xFFFBE7B5, 0xFF6F5134);
+const Color _warnFill = ThemeColor(0xFFFFE6A8, 0xFF534135);
+const Color _warnIcon = ThemeColor(0xFFC98A2B, 0xFFE6C189);
+const Color _warnText = ThemeColor(0xFF8C6A33, 0xFFD9BF96);
 
 /// «[icon] تست، فیزیک دهم»: the kind of work, then the subject or note.
 class _KindSubtitle extends StatelessWidget {
@@ -2156,7 +2156,7 @@ class _KindSubtitle extends StatelessWidget {
         TaskKindLabel(
           kinds: kinds,
           fontSize: fontSize,
-          color: const Color(0xFF55586A),
+          color: const ThemeColor(0xFF55586A, 0xFFA5ACCB),
         ),
         if (rest.isNotEmpty)
           Flexible(

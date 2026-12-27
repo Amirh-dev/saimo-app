@@ -240,7 +240,7 @@ class _FormulaSheetState extends State<FormulaSheet> {
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(100)),
-                    child: const NText('پاک', size: 13.5, weight: 900, color: Color(0xFFD64545), maxLines: 1),
+                    child: const NText('پاک', size: 13.5, weight: 900, color: ThemeColor(0xFFD64545, 0xFFE58A8A), maxLines: 1),
                   ),
                 ),
               ),
@@ -339,7 +339,7 @@ class _FormulaSheetState extends State<FormulaSheet> {
               duration: const Duration(milliseconds: 160),
               height: 38,
               alignment: Alignment.center,
-              decoration: BoxDecoration(color: on ? AppColors.black1 : Colors.transparent, borderRadius: BorderRadius.circular(100)),
+              decoration: BoxDecoration(color: on ? AppColors.inverse : Colors.transparent, borderRadius: BorderRadius.circular(100)),
               child: NText(label, size: 13, weight: 900, color: on ? Colors.white : AppColors.black1, maxLines: 1),
             ),
           ),
@@ -446,7 +446,7 @@ class _FormulaSheetState extends State<FormulaSheet> {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                         decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: AppColors.whiteSec,
                             borderRadius: BorderRadius.circular(100),
                             boxShadow: const [BoxShadow(color: Color(0x1F28285A), blurRadius: 8, offset: Offset(0, 2))]),
                         child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -507,7 +507,7 @@ class _Key extends StatelessWidget {
           height: 42,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: dark ? AppColors.black1 : (white ? Colors.white : AppColors.gray1),
+            color: dark ? AppColors.inverse : (white ? AppColors.whiteSec : AppColors.gray1),
             borderRadius: BorderRadius.circular(13),
             boxShadow: white ? const [BoxShadow(color: Color(0x1A28285A), blurRadius: 6, offset: Offset(0, 1))] : null,
           ),

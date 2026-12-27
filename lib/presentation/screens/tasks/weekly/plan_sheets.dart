@@ -213,7 +213,7 @@ class _WeekDayPickerState extends State<WeekDayPicker> {
           margin: const EdgeInsets.symmetric(horizontal: 2),
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
-            color: selected ? AppColors.black1 : AppColors.gray1,
+            color: selected ? AppColors.inverse : AppColors.gray1,
             borderRadius: BorderRadius.circular(100),
             border: Border.all(
               color:
@@ -229,7 +229,7 @@ class _WeekDayPickerState extends State<WeekDayPicker> {
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
                 color: selected
-                    ? AppColors.white.withValues(alpha: 0.7)
+                    ? AppColors.onDark.withValues(alpha: 0.7)
                     : isToday
                         ? AppColors.black1
                         : AppColors.gray,
@@ -239,7 +239,7 @@ class _WeekDayPickerState extends State<WeekDayPicker> {
                 '${day.day}',
                 fontSize: 14,
                 fontWeight: FontWeight.w900,
-                color: selected ? AppColors.white : AppColors.black1,
+                color: selected ? AppColors.onDark : AppColors.black1,
               ),
             ],
           ),
@@ -872,7 +872,7 @@ class _TagPill extends StatelessWidget {
         borderRadius: BorderRadius.circular(15),
         boxShadow: [
           BoxShadow(
-            color: AppColors.black1.withValues(alpha: 0.08),
+            color: AppColors.scrim.withValues(alpha: 0.08),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -885,9 +885,9 @@ class _TagPill extends StatelessWidget {
             width: 16,
             height: 16,
             decoration: const BoxDecoration(
-                color: AppColors.black1, shape: BoxShape.circle),
+                color: AppColors.inverse, shape: BoxShape.circle),
             child: const Icon(Icons.check_rounded,
-                size: 11, color: AppColors.white),
+                size: 11, color: AppColors.onDark),
           ),
           const SizedBox(width: 6),
           ReText(tag,
@@ -916,9 +916,9 @@ class _PlayNote extends StatelessWidget {
             height: 18,
             margin: const EdgeInsets.only(top: 1),
             decoration: const BoxDecoration(
-                color: AppColors.black1, shape: BoxShape.circle),
+                color: AppColors.inverse, shape: BoxShape.circle),
             child: const Icon(Icons.play_arrow_rounded,
-                size: 13, color: AppColors.white),
+                size: 13, color: AppColors.onDark),
           ),
           const SizedBox(width: 6),
           const Expanded(
@@ -1032,7 +1032,7 @@ class _Segmented extends StatelessWidget {
                       boxShadow: index == selected
                           ? [
                               BoxShadow(
-                                color: AppColors.black1.withValues(alpha: 0.08),
+                                color: AppColors.scrim.withValues(alpha: 0.08),
                                 blurRadius: 8,
                                 offset: const Offset(0, 2),
                               ),

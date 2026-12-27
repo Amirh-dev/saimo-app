@@ -398,7 +398,7 @@ class _ChatComposerState extends State<ChatComposer> with WidgetsBindingObserver
             ),
             child: Icon(
               editing ? Icons.check_rounded : (showSend ? Icons.near_me_rounded : Icons.mic_rounded),
-              color: AppColors.white,
+              color: AppColors.onDark,
               size: showSend ? 23 : 24,
             ),
           ),
@@ -463,8 +463,8 @@ class _ChatComposerState extends State<ChatComposer> with WidgetsBindingObserver
                 child: Container(
                   width: 30,
                   height: 30,
-                  decoration: const BoxDecoration(color: AppColors.black1, shape: BoxShape.circle),
-                  child: const Icon(Icons.stop_rounded, color: AppColors.white, size: 18),
+                  decoration: const BoxDecoration(color: AppColors.inverse, shape: BoxShape.circle),
+                  child: const Icon(Icons.stop_rounded, color: AppColors.onDark, size: 18),
                 ),
               ),
               const SizedBox(width: 10),
@@ -522,10 +522,10 @@ class _ChatComposerState extends State<ChatComposer> with WidgetsBindingObserver
                 child: Container(
                   width: 32,
                   height: 32,
-                  decoration: const BoxDecoration(color: AppColors.black1, shape: BoxShape.circle),
+                  decoration: const BoxDecoration(color: AppColors.inverse, shape: BoxShape.circle),
                   child: _previewPlaying
-                      ? const Icon(Icons.pause_rounded, color: AppColors.white, size: 19)
-                      : const Icon(Icons.play_arrow_rounded, color: AppColors.white, size: 21),
+                      ? const Icon(Icons.pause_rounded, color: AppColors.onDark, size: 19)
+                      : const Icon(Icons.play_arrow_rounded, color: AppColors.onDark, size: 21),
                 ),
               ),
             ],
@@ -575,12 +575,12 @@ class _ChatComposerState extends State<ChatComposer> with WidgetsBindingObserver
                 duration: const Duration(milliseconds: 150),
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-                  decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(10)),
+                  decoration: BoxDecoration(color: AppColors.inverse, borderRadius: BorderRadius.circular(10)),
                   child: const ReText(
                     'برای ضبط بدون دست، بکش بالا',
                     fontSize: 10.5,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.white,
+                    color: AppColors.onDark,
                   ),
                 ),
               )),

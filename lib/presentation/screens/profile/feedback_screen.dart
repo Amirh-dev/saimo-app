@@ -293,7 +293,7 @@ class _KindSwitch extends StatelessWidget {
               boxShadow: selected
                   ? [
                       BoxShadow(
-                        color: AppColors.black1.withValues(alpha: 0.10),
+                        color: AppColors.scrim.withValues(alpha: 0.10),
                         blurRadius: 10,
                         offset: const Offset(0, 3),
                       ),
@@ -349,14 +349,14 @@ class _Choice extends StatelessWidget {
         duration: const Duration(milliseconds: 160),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
         decoration: BoxDecoration(
-          color: selected ? AppColors.black1 : AppColors.gray1,
+          color: selected ? AppColors.inverse : AppColors.gray1,
           borderRadius: BorderRadius.circular(40),
         ),
         child: ReText(
           label,
           fontSize: 13,
           fontWeight: FontWeight.w700,
-          color: selected ? AppColors.whiteSec : AppColors.black1,
+          color: selected ? Colors.white : AppColors.black1,
         ),
       ),
     );
@@ -371,8 +371,8 @@ class _SentTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final (label, color, background) = switch (item.status) {
       FeedbackStatus.open => ('فرستاده شد', AppColors.gray, AppColors.gray1),
-      FeedbackStatus.inReview => ('در حال بررسی', AppColors.secondary, const Color(0xFFEEF0FF)),
-      FeedbackStatus.resolved => ('پیگیری شد', AppColors.done, const Color(0xFFE6F8EE)),
+      FeedbackStatus.inReview => ('در حال بررسی', AppColors.secondary, const ThemeColor(0xFFEEF0FF, 0xFF212851)),
+      FeedbackStatus.resolved => ('پیگیری شد', AppColors.done, const ThemeColor(0xFFE6F8EE, 0xFF214045)),
     };
     final date = Jalali.fromDateTime(item.createdAt.toLocal());
     final kind = item.kind == FeedbackKind.complaint ? 'شکایت' : 'پیشنهاد';

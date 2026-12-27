@@ -18,7 +18,7 @@ Color ownTypeSwatch(OwnBlockType t) => switch (t) {
       OwnBlockType.summary => Kit.mint,
       OwnBlockType.voice => Kit.peach,
       OwnBlockType.test => Kit.blue,
-      _ => const Color(0xFFECECF2),
+      _ => const ThemeColor(0xFFECECF2, 0xFF2A3152),
     };
 
 /// «مرتب کردن بلاک‌ها»: every block as one short line, so long notes are
@@ -79,7 +79,7 @@ class _OwnReorderScreenState extends State<OwnReorderScreen> {
                       height: 44,
                       padding: const EdgeInsets.symmetric(horizontal: 14),
                       alignment: Alignment.center,
-                      decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(100)),
+                      decoration: BoxDecoration(color: AppColors.inverse, borderRadius: BorderRadius.circular(100)),
                       child: const NText('تمام', size: 13, weight: 900, color: Colors.white, maxLines: 1),
                     ),
                   ),
@@ -147,7 +147,7 @@ class _Row extends StatelessWidget {
         height: heading ? 54 : 48,
         padding: const EdgeInsetsDirectional.only(start: 14),
         decoration: BoxDecoration(
-          color: heading ? Kit.pink.withValues(alpha: 0.55) : Colors.white,
+          color: heading ? Kit.pink.withValues(alpha: 0.55) : AppColors.whiteSec,
           borderRadius: BorderRadius.circular(16),
           boxShadow: heading ? null : notesSoftShadow,
         ),

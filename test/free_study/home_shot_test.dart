@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:simo_learn/app/app.dart';
 // ignore: depend_on_referenced_packages
 import 'package:gql_exec/gql_exec.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -141,6 +142,7 @@ Future<DashboardCubit> _pumpHome(WidgetTester tester, {int goals = 3}) async {
         debugShowCheckedModeBanner: false,
         builder: (context, child) =>
             RepaintBoundary(key: const ValueKey('shot'), child: child),
+        theme: saimoTheme(),
         home: const AppTabsShell(
             titles: ['خوش اومدی'], tabs: [DashboardScreen()]),
       ),

@@ -135,7 +135,7 @@ class _KindPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = on ? AppColors.white : const Color(0xFF6B6E7B);
+    final color = on ? AppColors.onDark : const ThemeColor(0xFF6B6E7B, 0xFFA5ACCB);
     return Semantics(
       button: true,
       selected: on,
@@ -150,11 +150,11 @@ class _KindPill extends StatelessWidget {
               duration: const Duration(milliseconds: 160),
               height: 48,
               decoration: BoxDecoration(
-                color: on ? AppColors.black1 : AppColors.white,
+                color: on ? AppColors.inverse : AppColors.white,
                 borderRadius: BorderRadius.circular(100),
                 border: Border.all(color: on ? AppColors.black1 : AppColors.gray2, width: 1.5),
                 boxShadow: on
-                    ? [BoxShadow(color: AppColors.black1.withValues(alpha: 0.2), blurRadius: 10, offset: const Offset(0, 4))]
+                    ? [BoxShadow(color: AppColors.scrim.withValues(alpha: 0.2), blurRadius: 10, offset: const Offset(0, 4))]
                     : null,
               ),
               child: Row(
@@ -180,7 +180,7 @@ class _KindPill extends StatelessWidget {
                     shape: BoxShape.circle,
                     border: Border.all(color: AppColors.white, width: 2),
                   ),
-                  child: const Icon(Icons.check_rounded, size: 11, color: AppColors.white),
+                  child: const Icon(Icons.check_rounded, size: 11, color: AppColors.onDark),
                 ),
               ),
           ],

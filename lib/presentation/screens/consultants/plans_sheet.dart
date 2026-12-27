@@ -545,7 +545,7 @@ class _DurationChip extends StatelessWidget {
         height: 44,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? AppColors.black1 : Colors.transparent,
+          color: selected ? AppColors.inverse : Colors.transparent,
           borderRadius: BorderRadius.circular(40),
         ),
         child: Row(
@@ -553,7 +553,7 @@ class _DurationChip extends StatelessWidget {
           children: [
             ReText(
               label,
-              color: selected ? AppColors.white : AppColors.gray,
+              color: selected ? AppColors.onDark : AppColors.gray,
               fontSize: 13,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
             ),
@@ -569,7 +569,7 @@ class _DurationChip extends StatelessWidget {
                 ),
                 child: ReText(
                   '$discount٪',
-                  color: selected ? AppColors.white : AppColors.primary,
+                  color: selected ? AppColors.onDark : AppColors.primary,
                   fontSize: 10,
                   fontWeight: FontWeight.w800,
                 ),

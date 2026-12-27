@@ -566,7 +566,7 @@ class _RoundButton extends StatelessWidget {
           height: 48,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: filled ? GoalColors.ink : AppColors.white,
+            color: filled ? AppColors.inverse : AppColors.white,
             border: filled
                 ? null
                 : Border.all(color: GoalColors.line, width: 1.5),

@@ -16,9 +16,9 @@ import 'package:simo_learn/utils/jalali_text.dart';
 const Color _ink = AppColors.black1;
 const Color _faint = Color(0xFF8B8B91);
 const Color _star = AppColors.simoCoin;
-const Color _starSoft = Color(0xFFFBF3DF);
-const Color _page = Color(0xFFF4F5F8);
-const Color _line = Color(0xFFEBECF0);
+const Color _starSoft = ThemeColor(0xFFFBF3DF, 0xFF483B36);
+const Color _page = ThemeColor(0xFFF4F5F8, 0xFF141930);
+const Color _line = ThemeColor(0xFFEBECF0, 0xFF2A3152);
 
 /// Public comment limit; the server allows the same.
 const int kReviewCommentMax = 300;
@@ -195,7 +195,7 @@ class _MyReviewSheetState extends State<MyReviewSheet> {
                   width: 44,
                   height: 5,
                   decoration: BoxDecoration(
-                      color: const Color(0xFFD6D6DC),
+                      color: const ThemeColor(0xFFD6D6DC, 0xFF2A3152),
                       borderRadius: BorderRadius.circular(5)),
                 ),
               ),
@@ -245,7 +245,7 @@ class _MyReviewSheetState extends State<MyReviewSheet> {
                           : reviewScoreWord(_score),
                       fontSize: 13,
                       fontWeight: 1000,
-                      color: _score >= 3 ? const Color(0xFFB58410) : _faint,
+                      color: _score >= 3 ? const ThemeColor(0xFFB58410, 0xFFF3D07C) : _faint,
                       textAlign: TextAlign.center,
                     ),
                   ],
@@ -289,7 +289,7 @@ class _MyReviewSheetState extends State<MyReviewSheet> {
                 Container(
                   padding: const EdgeInsets.fromLTRB(13, 11, 13, 11),
                   decoration: BoxDecoration(
-                      color: const Color(0xFFEEF1FD),
+                      color: const ThemeColor(0xFFEEF1FD, 0xFF212B51),
                       borderRadius: BorderRadius.circular(18)),
                   child: const Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -415,7 +415,7 @@ class ReviewStars extends StatelessWidget {
               ),
               child: Icon(Icons.star_rounded,
                   size: size * 0.56,
-                  color: i <= score ? Colors.white : const Color(0xFFD6D6DC)),
+                  color: i <= score ? Colors.white : const ThemeColor(0xFFD6D6DC, 0xFF5B6384)),
             ),
           ),
         ],
@@ -587,7 +587,7 @@ class _MyReviewPromptCardState extends State<MyReviewPromptCard> {
                       child: const Padding(
                         padding: EdgeInsets.all(4),
                         child: Icon(Icons.close_rounded,
-                            size: 18, color: Color(0xFFB5B5BC)),
+                            size: 18, color: ThemeColor(0xFFB5B5BC, 0xFF5B6384)),
                       ),
                     ),
                   ],
@@ -653,7 +653,7 @@ class MyReviewCard extends StatelessWidget {
                   color: AppColors.whiteSec,
                   borderRadius: BorderRadius.circular(28),
                   boxShadow: const [
-                    BoxShadow(color: Color(0xFFE6E7EC), offset: Offset(0, 5))
+                    BoxShadow(color: ThemeColor(0xFFE6E7EC, 0xFF0A0D1A), offset: Offset(0, 5))
                   ],
                 ),
                 child: review == null
@@ -740,7 +740,7 @@ class MyReviewCard extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 11, vertical: 3),
                   decoration: BoxDecoration(
-                      color: _ink, borderRadius: BorderRadius.circular(100)),
+                      color: AppColors.inverse, borderRadius: BorderRadius.circular(100)),
                   child: const ReText('نظر تو',
                       fontSize: 11, fontWeight: 900, color: Colors.white),
                 ),
@@ -771,7 +771,7 @@ class _MiniStars extends StatelessWidget {
         children: [
           for (var i = 1; i <= 5; i++)
             Icon(Icons.star_rounded,
-                size: 18, color: i <= score ? _star : const Color(0xFFDCDCE1)),
+                size: 18, color: i <= score ? _star : const ThemeColor(0xFFDCDCE1, 0xFF5B6384)),
         ],
       );
 }
@@ -787,7 +787,7 @@ class _Card extends StatelessWidget {
           color: AppColors.whiteSec,
           borderRadius: BorderRadius.circular(24),
           boxShadow: const [
-            BoxShadow(color: Color(0xFFE6E7EC), offset: Offset(0, 5))
+            BoxShadow(color: ThemeColor(0xFFE6E7EC, 0xFF0A0D1A), offset: Offset(0, 5))
           ],
         ),
         child: child,
@@ -895,9 +895,9 @@ class _Chip extends StatelessWidget {
           duration: const Duration(milliseconds: 140),
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
           decoration: BoxDecoration(
-            color: selected ? _ink : AppColors.whiteSec,
+            color: selected ? AppColors.inverse : AppColors.whiteSec,
             borderRadius: BorderRadius.circular(100),
-            border: Border.all(color: selected ? _ink : _line, width: 1.5),
+            border: Border.all(color: selected ? AppColors.inverse : _line, width: 1.5),
           ),
           child: ReText(label,
               fontSize: 12.5,
@@ -922,7 +922,7 @@ class _RoundButton extends StatelessWidget {
             color: AppColors.whiteSec,
             shape: BoxShape.circle,
             boxShadow: [
-              BoxShadow(color: Color(0xFFE6E7EC), offset: Offset(0, 4))
+              BoxShadow(color: ThemeColor(0xFFE6E7EC, 0xFF0A0D1A), offset: Offset(0, 4))
             ],
           ),
           child: Icon(icon, size: 19, color: _ink),

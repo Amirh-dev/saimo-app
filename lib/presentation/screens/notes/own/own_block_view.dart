@@ -606,7 +606,7 @@ class OwnBlockViewState extends State<OwnBlockView> {
           ));
         } else {
           out.add(TextSpan(
-              text: m.group(2), style: base.copyWith(fontVariations: AppFonts.fontVariations(800), background: Paint()..color = const Color(0xFFFFEFA8))));
+              text: m.group(2), style: base.copyWith(fontVariations: AppFonts.fontVariations(800), background: Paint()..color = const ThemeColor(0xFFFFEFA8, 0xFF7A5A1E))));
         }
         k++;
       }
@@ -740,7 +740,7 @@ class OwnBlockViewState extends State<OwnBlockView> {
                       child: Container(
                         width: 46,
                         height: 46,
-                        decoration: const BoxDecoration(color: Kit.ink, shape: BoxShape.circle),
+                        decoration: const BoxDecoration(color: ThemeColor(0xFF2B2A33, 0xFF3B4571), shape: BoxShape.circle),
                         child: current && player.loading
                             ? const Padding(padding: EdgeInsets.all(13), child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white))
                             : Icon(current && player.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.white, size: 26),
@@ -765,7 +765,7 @@ class OwnBlockViewState extends State<OwnBlockView> {
                       onTap: player.cycleSpeed,
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                        decoration: BoxDecoration(color: const Color(0xFFF1F0F5), borderRadius: BorderRadius.circular(100)),
+                        decoration: BoxDecoration(color: const ThemeColor(0xFFF1F0F5, 0xFF141930), borderRadius: BorderRadius.circular(100)),
                         child: Text('×${faDigits(player.speed.toString().replaceAll('.0', '').replaceAll('.', '٫'))}',
                             style: Kit.style(size: 12, weight: 900, height: 1.5)),
                       ),
@@ -815,8 +815,8 @@ class OwnBlockViewState extends State<OwnBlockView> {
                   height: 26,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: isRight ? Kit.mintInk : Colors.white,
-                    border: Border.all(color: isRight ? Kit.mintInk : Kit.ghost, width: 2),
+                    color: isRight ? const ThemeColor(0xFF1C9A62, 0xFF1FA468) : AppColors.whiteSec,
+                    border: Border.all(color: isRight ? const ThemeColor(0xFF1C9A62, 0xFF1FA468) : Kit.ghost, width: 2),
                   ),
                   child: isRight ? const Icon(Icons.check_rounded, size: 16, color: Colors.white) : null,
                 ),
@@ -826,7 +826,7 @@ class OwnBlockViewState extends State<OwnBlockView> {
             Expanded(
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                decoration: BoxDecoration(color: isRight ? Kit.mint : const Color(0xFFF3F2F7), borderRadius: BorderRadius.circular(14)),
+                decoration: BoxDecoration(color: isRight ? Kit.mint : const ThemeColor(0xFFF3F2F7, 0xFF141930), borderRadius: BorderRadius.circular(14)),
                 child: _field('item$i', text, (v) => b.items[i] = v,
                     style: Kit.style(weight: 800), hint: 'گزینه‌ی ${faDigits('${i + 1}')}', multi: false, action: TextInputAction.next),
               ),
@@ -859,7 +859,7 @@ class OwnBlockViewState extends State<OwnBlockView> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: isRight ? Kit.mint : (isWrong ? Kit.pink : const Color(0xFFF3F2F7)),
+              color: isRight ? Kit.mint : (isWrong ? Kit.pink : const ThemeColor(0xFFF3F2F7, 0xFF141930)),
               borderRadius: BorderRadius.circular(14),
             ),
             child: Row(children: [
@@ -869,7 +869,7 @@ class OwnBlockViewState extends State<OwnBlockView> {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: isRight ? Kit.mintInk : (isWrong ? Kit.pinkInk : Colors.white),
+                  color: isRight ? const ThemeColor(0xFF1C9A62, 0xFF1FA468) : (isWrong ? const ThemeColor(0xFFD6457A, 0xFFC93F72) : AppColors.whiteSec),
                 ),
                 child: Text(faDigits('${i + 1}'), style: Kit.style(size: 12.5, weight: 900, height: 1.4, color: isRight || isWrong ? Colors.white : Kit.ink)),
               ),
@@ -889,7 +889,7 @@ class OwnBlockViewState extends State<OwnBlockView> {
     ];
     final showWorked = !edit && b.sub.trim().isNotEmpty && (chosen != null || right == null);
     return Container(
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: Kit.shadow),
+      decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(16), boxShadow: Kit.shadow),
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
@@ -927,7 +927,7 @@ class OwnBlockViewState extends State<OwnBlockView> {
           const SizedBox(height: 4),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-            decoration: BoxDecoration(color: const Color(0xFFF3F2F7), borderRadius: BorderRadius.circular(14)),
+            decoration: BoxDecoration(color: const ThemeColor(0xFFF3F2F7, 0xFF141930), borderRadius: BorderRadius.circular(14)),
             child: _text('sub', b.sub, (v) => b.sub = v, style: Kit.style(size: 14), hint: 'راه حل'),
           ),
         ] else if (showWorked) ...[
@@ -967,7 +967,7 @@ class OwnBlockViewState extends State<OwnBlockView> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Container(
         padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: Kit.shadow),
+        decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(16), boxShadow: Kit.shadow),
         child: picture,
       ),
       if (widget.editing || b.sub.trim().isNotEmpty) ...[
@@ -985,15 +985,15 @@ class OwnBlockViewState extends State<OwnBlockView> {
       ];
     final cols = b.rows.fold<int>(0, (m, r) => r.length > m ? r.length : m);
     return Container(
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: Kit.shadow),
+      decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(16), boxShadow: Kit.shadow),
       clipBehavior: Clip.antiAlias,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Table(
-          border: const TableBorder(verticalInside: BorderSide(color: Color(0xFFDEDEE4)), horizontalInside: BorderSide(color: Color(0xFFDEDEE4))),
+          border: const TableBorder(verticalInside: BorderSide(color: ThemeColor(0xFFDEDEE4, 0xFF2A3152)), horizontalInside: BorderSide(color: ThemeColor(0xFFDEDEE4, 0xFF2A3152))),
           children: [
             for (var r = 0; r < b.rows.length; r++)
               TableRow(
-                decoration: BoxDecoration(color: r == 0 ? Kit.blue : (r.isEven ? const Color(0xFFF8F8FC) : Colors.white)),
+                decoration: BoxDecoration(color: r == 0 ? Kit.blue : (r.isEven ? const ThemeColor(0xFFF8F8FC, 0xFF141930) : AppColors.whiteSec)),
                 children: [
                   for (var c = 0; c < cols; c++)
                     Padding(
@@ -1074,7 +1074,7 @@ class _Dashed extends StatelessWidget {
     return LayoutBuilder(builder: (context, c) {
       final n = (c.maxWidth / 8).floor();
       return Row(children: [
-        for (var i = 0; i < n; i++) Expanded(child: Container(height: 1.2, margin: const EdgeInsets.symmetric(horizontal: 2), color: const Color(0xFFC9C9D0))),
+        for (var i = 0; i < n; i++) Expanded(child: Container(height: 1.2, margin: const EdgeInsets.symmetric(horizontal: 2), color: const ThemeColor(0xFFC9C9D0, 0xFF2A3152))),
       ]);
     });
   }
@@ -1103,9 +1103,9 @@ class _PasteSplitter extends TextInputFormatter {
 
 // ---------------------------------------------------------------- quiz pieces
 
-const _coverFill = Color(0xFFE4E6EE);
-const _coverEdge = Color(0xFFCDD1DD);
-const _coverInk = Color(0xFF5F6475);
+const _coverFill = ThemeColor(0xFFE4E6EE, 0xFF2A3152);
+const _coverEdge = ThemeColor(0xFFCDD1DD, 0xFF273973);
+const _coverInk = ThemeColor(0xFF5F6475, 0xFFB4BAD4);
 
 /// A covered part: tap to see it.
 class _QuizCover extends StatelessWidget {
@@ -1193,7 +1193,7 @@ class _QuizAsk extends StatelessWidget {
               height: 40,
               padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration:
-                  BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(100), border: Border.all(color: const Color(0xFFDADDE3), width: 1.5)),
+                  BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(100), border: Border.all(color: const ThemeColor(0xFFDADDE3, 0xFF2A3152), width: 1.5)),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Icon(icon, size: 16, color: AppColors.black1),
                 const SizedBox(width: 5),
@@ -1251,7 +1251,7 @@ Widget kitSelectionMenu(BuildContext context, TextSelectionToolbarAnchors anchor
         fitsAbove: fitsAbove,
       ),
       child: Material(
-        color: AppColors.black1,
+        color: AppColors.inverse,
         elevation: 8,
         shadowColor: const Color(0x5523232B),
         borderRadius: BorderRadius.circular(14),

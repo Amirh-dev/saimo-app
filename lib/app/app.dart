@@ -67,6 +67,7 @@ import 'package:simo_learn/presentation/widgets/app_update_banner.dart';
 import 'package:simo_learn/presentation/widgets/store_update_gate.dart';
 import 'package:simo_learn/presentation/widgets/re_toast.dart';
 import 'package:simo_learn/utils/_utils.dart';
+import 'package:simo_learn/utils/app_theme.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -116,7 +117,10 @@ class MyApp extends StatelessWidget {
             );
           });
         },
-        child: MaterialApp(
+        child: AppThemeScope(
+          builder: (_) => MaterialApp(
+          // A theme change repaints at once; see AppThemeScope.
+          themeAnimationDuration: Duration.zero,
           supportedLocales: const [
             Locale("fa", "IR"),
             Locale("en", "US"),
@@ -163,48 +167,53 @@ class MyApp extends StatelessWidget {
           scrollBehavior: const AppScrollBehavior(),
           title: AppStrings.appName,
           debugShowCheckedModeBanner: false,
-          theme: ThemeData(
-            // A seeded scheme turns the brand orange into a muddy brown and
-            // tints surfaces pink, and every widget left on its defaults
-            // (cursor, selection handles, dialogs, pickers) picks that up.
-            // Pin the app's own colors instead.
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: AppColors.primary,
-              primary: AppColors.primary,
-              onPrimary: AppColors.whiteSec,
-              secondary: AppColors.black1,
-              onSecondary: AppColors.whiteSec,
-              surface: AppColors.whiteSec,
-              onSurface: AppColors.black1,
-              onSurfaceVariant: AppColors.gray,
-              surfaceTint: Colors.transparent,
-              surfaceContainerLowest: AppColors.whiteSec,
-              surfaceContainerLow: AppColors.white,
-              surfaceContainer: AppColors.gray1,
-              surfaceContainerHigh: AppColors.gray1,
-              surfaceContainerHighest: AppColors.gray2,
-              outline: AppColors.dark5Color,
-              outlineVariant: AppColors.gray2,
-              error: AppColors.errorColor,
-            ),
-            fontFamily: AppFonts.iranSansVar,
-            useMaterial3: true,
-            textSelectionTheme: TextSelectionThemeData(
-              cursorColor: AppColors.primary,
-              selectionHandleColor: AppColors.primary,
-              selectionColor: AppColors.primary.withValues(alpha: 0.22),
-            ),
-            // Spinners stay neutral.
-            progressIndicatorTheme:
-                const ProgressIndicatorThemeData(color: AppColors.black1),
-            pageTransitionsTheme: kAppPageTransitionsTheme,
-          ),
+          theme: saimoTheme(),
           home: const _AuthGate(),
+          ),
         ),
       ),
     );
   }
 }
+
+/// The Material theme of the light or dark look that is on now.
+ThemeData saimoTheme() => ThemeData(
+  // A seeded scheme turns the brand orange into a muddy brown and
+  // tints surfaces pink, and every widget left on its defaults
+  // (cursor, selection handles, dialogs, pickers) picks that up.
+  // Pin the app's own colors instead.
+  colorScheme: ColorScheme.fromSeed(
+    brightness: AppTheme.instance.isDark ? Brightness.dark : Brightness.light,
+    seedColor: AppColors.primary,
+    primary: AppColors.primary,
+    onPrimary: Colors.white,
+    secondary: AppColors.inverse,
+    onSecondary: Colors.white,
+    surface: AppColors.whiteSec,
+    onSurface: AppColors.black1,
+    onSurfaceVariant: AppColors.gray,
+    surfaceTint: Colors.transparent,
+    surfaceContainerLowest: AppColors.whiteSec,
+    surfaceContainerLow: AppColors.white,
+    surfaceContainer: AppColors.gray1,
+    surfaceContainerHigh: AppColors.gray1,
+    surfaceContainerHighest: AppColors.gray2,
+    outline: AppColors.dark5Color,
+    outlineVariant: AppColors.gray2,
+    error: AppColors.errorColor,
+  ),
+  fontFamily: AppFonts.iranSansVar,
+  useMaterial3: true,
+  textSelectionTheme: TextSelectionThemeData(
+    cursorColor: AppColors.primary,
+    selectionHandleColor: AppColors.primary,
+    selectionColor: AppColors.primary.withValues(alpha: 0.22),
+  ),
+  // Spinners stay neutral.
+  progressIndicatorTheme:
+      const ProgressIndicatorThemeData(color: AppColors.black1),
+  pageTransitionsTheme: kAppPageTransitionsTheme,
+);
 
 bool _shouldHandleRootAuthState(AuthState previous, AuthState state) {
   if (state is AuthAuthenticated && state.action == AuthAction.login) {

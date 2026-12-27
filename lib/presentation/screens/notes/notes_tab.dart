@@ -170,13 +170,13 @@ Future<void> showResourcesHelp(BuildContext context) {
             const NText('کوله‌پشتی چیه؟', size: 20, weight: 1000, align: TextAlign.center),
             const NText('هر چی برای خوندن و مرور لازم داری، یه جا.', size: 13, weight: 500, color: AppColors.gray, align: TextAlign.center),
             const SizedBox(height: 20),
-            row(const Icon(SolarIconsOutline.pen2, color: Color(0xFF7A55D6), size: 22), const Color(0xFFE6DCFF), 'جزوه خودت رو بنویس',
+            row(const Icon(SolarIconsOutline.pen2, color: Color(0xFF7A55D6), size: 22), const ThemeColor(0xFFE6DCFF, 0xFF292654), 'جزوه خودت رو بنویس',
                 'بلاک به بلاک؛ تعریف، فرمول، نکته، عکس. هر بلاک رو می‌تونی کارت کنی.'),
-            row(const Icon(SolarIconsOutline.notebookBookmark, color: Color(0xFFD0662A), size: 22), const Color(0xFFFFE0CC), 'جزوه آماده بردار',
+            row(const Icon(SolarIconsOutline.notebookBookmark, color: ThemeColor(0xFFD0662A, 0xFFE7AA88), size: 22), const ThemeColor(0xFFFFE0CC, 0xFF3F3239), 'جزوه آماده بردار',
                 'از بخش «جزوه و آزمون»؛ با درسنامه، تست و کارت. آزمون‌هاش هم باهاش میان.'),
-            row(const Icon(SolarIconsOutline.stopwatch, color: Color(0xFF3F6FD8), size: 22), const Color(0xFFD6E6FF), 'آزمون بده',
+            row(const Icon(SolarIconsOutline.stopwatch, color: ThemeColor(0xFF3F6FD8, 0xFF88A6E7), size: 22), const ThemeColor(0xFFD6E6FF, 0xFF213155), 'آزمون بده',
                 'زمان‌دار، با جواب و پاسخ تشریحی بعدش.'),
-            row(const BoxIcon(size: 22, color: Color(0xFF1C9A62)), const Color(0xFFD2F3E3), 'با جعبه لایتنر یادت بمونه',
+            row(const BoxIcon(size: 22, color: Color(0xFF1C9A62)), const ThemeColor(0xFFD2F3E3, 0xFF224549), 'با جعبه لایتنر یادت بمونه',
                 'هر روز فقط کارت‌های همون روز میان. یادت نبود؟ آخر مرور یه بار دیگه، بعد فردا.'),
             const SizedBox(height: 8),
             ReButton(text: 'فهمیدم', onPressed: () => Navigator.of(context).pop()),
@@ -688,7 +688,7 @@ class _ShelfViewState extends State<_ShelfView> {
               help,
               const Spacer(),
               if (_wasOffline)
-                const NPill('آفلاین؛ فقط خوندن', icon: Icons.cloud_off_rounded, background: Color(0xFFF1F1F5), color: Color(0xFF4A4A52))
+                const NPill('آفلاین؛ فقط خوندن', icon: Icons.cloud_off_rounded, background: ThemeColor(0xFFF1F1F5, 0xFF141930), color: ThemeColor(0xFF4A4A52, 0xFFB4BAD4))
               else if (count > 0)
                 NText('${faNum(count)} تا', size: 12.5, weight: 700, color: AppColors.gray),
             ]),
@@ -788,7 +788,7 @@ class _ShelfBook extends StatelessWidget {
                     height: 22,
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     alignment: Alignment.center,
-                    decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(100)),
+                    decoration: BoxDecoration(color: AppColors.inverse, borderRadius: BorderRadius.circular(100)),
                     child: const NText('آزمون', size: 10.5, weight: 900, color: Colors.white, maxLines: 1),
                   ),
                 ),
@@ -915,9 +915,9 @@ class _DeletedBook extends StatelessWidget {
                             width: 46,
                             height: 46,
                             decoration: BoxDecoration(
-                              color: AppColors.black1,
+                              color: AppColors.inverse,
                               shape: BoxShape.circle,
-                              boxShadow: [BoxShadow(color: AppColors.black1.withValues(alpha: 0.18), blurRadius: 14, offset: const Offset(0, 6))],
+                              boxShadow: [BoxShadow(color: AppColors.scrim.withValues(alpha: 0.18), blurRadius: 14, offset: const Offset(0, 6))],
                             ),
                             child: const Icon(Icons.undo_rounded, color: Colors.white, size: 22, textDirection: TextDirection.ltr),
                           ),
@@ -955,7 +955,7 @@ class _DashedSlotPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rrect = RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(16));
-    canvas.drawRRect(rrect, Paint()..color = const Color(0xFFF1F1F5));
+    canvas.drawRRect(rrect, Paint()..color = const ThemeColor(0xFFF1F1F5, 0xFF141930));
     final border = Paint()
       ..color = const Color(0xFFCFCFDA)
       ..style = PaintingStyle.stroke
@@ -1158,9 +1158,9 @@ class _BoxCard extends StatelessWidget {
         child: Container(
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
-            color: const Color(0xFFFFFDF8),
+            color: const ThemeColor(0xFFFFFDF8, 0xFF1C2239),
             borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: const Color(0xFFECEBE4)),
+            border: Border.all(color: const ThemeColor(0xFFECEBE4, 0xFF2A3152)),
             boxShadow: const [BoxShadow(color: Color(0x12191932), blurRadius: 26, offset: Offset(0, 10))],
           ),
           child: CustomPaint(
@@ -1207,9 +1207,9 @@ class _BoxCard extends StatelessWidget {
                           height: 30,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: AppColors.whiteSec,
                             shape: BoxShape.circle,
-                            border: Border.all(color: const Color(0xFFECEBE4)),
+                            border: Border.all(color: const ThemeColor(0xFFECEBE4, 0xFF2A3152)),
                           ),
                           child: const BoxIcon(size: 16, color: _ink),
                         ),
@@ -1238,10 +1238,10 @@ class _Bar extends StatelessWidget {
         width: 120,
         height: 6,
         alignment: AlignmentDirectional.centerStart,
-        decoration: BoxDecoration(color: const Color(0xFFEFE3D2), borderRadius: BorderRadius.circular(9)),
+        decoration: BoxDecoration(color: const ThemeColor(0xFFEFE3D2, 0xFF413939), borderRadius: BorderRadius.circular(9)),
         child: FractionallySizedBox(
           widthFactor: value.clamp(0.04, 1.0),
-          child: Container(decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(9))),
+          child: Container(decoration: BoxDecoration(color: AppColors.inverse, borderRadius: BorderRadius.circular(9))),
         ),
       ),
     );
@@ -1293,11 +1293,11 @@ class _Streak extends StatelessWidget {
     return Container(
       height: 26,
       padding: const EdgeInsets.symmetric(horizontal: 9),
-      decoration: BoxDecoration(color: const Color(0xFFFFE6DC), borderRadius: BorderRadius.circular(99)),
+      decoration: BoxDecoration(color: const ThemeColor(0xFFFFE6DC, 0xFF3C2E39), borderRadius: BorderRadius.circular(99)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(SolarIconsBold.fire, size: 13, color: Color(0xFFE2552B)),
+        const Icon(SolarIconsBold.fire, size: 13, color: ThemeColor(0xFFE2552B, 0xFFEE9A81)),
         const SizedBox(width: 4),
-        NText('${faNum(days)} روز پشت سر هم', size: 11, weight: 900, color: const Color(0xFFE2552B), maxLines: 1),
+        NText('${faNum(days)} روز پشت سر هم', size: 11, weight: 900, color: const ThemeColor(0xFFE2552B, 0xFFEE9A81), maxLines: 1),
       ]),
     );
   }
@@ -1316,7 +1316,7 @@ class _CompactReviewCard extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 24),
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(24)),
+        decoration: BoxDecoration(color: AppColors.inverse, borderRadius: BorderRadius.circular(24)),
         child: Row(
           textDirection: TextDirection.rtl,
           children: [

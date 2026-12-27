@@ -46,7 +46,7 @@ class CardKindBar extends StatelessWidget {
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 200),
                     height: 40,
-                    decoration: BoxDecoration(color: i == index ? AppColors.black1 : Colors.transparent, borderRadius: BorderRadius.circular(100)),
+                    decoration: BoxDecoration(color: i == index ? AppColors.inverse : Colors.transparent, borderRadius: BorderRadius.circular(100)),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Padding(
@@ -83,9 +83,9 @@ class CardWord extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(
-              color: picked ? const Color(0xFFFFE9DF) : Colors.white,
+              color: picked ? const ThemeColor(0xFFFFE9DF, 0xFF3B2E39) : AppColors.whiteSec,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: picked ? AppColors.primary : const Color(0xFFDADDE3), width: picked ? 1.8 : 1),
+              border: Border.all(color: picked ? AppColors.primary : const ThemeColor(0xFFDADDE3, 0xFF2A3152), width: picked ? 1.8 : 1),
             ),
             child: wordText(text, picked: picked),
           ),
@@ -155,7 +155,7 @@ class CardPageArrow extends StatelessWidget {
             child: Container(
               width: 26,
               height: 26,
-              decoration: BoxDecoration(color: onTap == null ? AppColors.gray1 : AppColors.black1, shape: BoxShape.circle),
+              decoration: BoxDecoration(color: onTap == null ? AppColors.gray1 : AppColors.inverse, shape: BoxShape.circle),
               child: Icon(icon, size: 18, color: onTap == null ? AppColors.gray2 : Colors.white),
             ),
           ),
@@ -176,7 +176,7 @@ class CardWordGroup extends StatelessWidget {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
           decoration: BoxDecoration(
-            color: const Color(0xFFFFE9DF),
+            color: const ThemeColor(0xFFFFE9DF, 0xFF3B2E39),
             borderRadius: BorderRadius.circular(10),
             border: Border.all(color: AppColors.primary, width: 1.8),
           ),
@@ -205,7 +205,7 @@ class CardWordGroup extends StatelessWidget {
             child: Container(
               width: 19,
               height: 19,
-              decoration: BoxDecoration(color: AppColors.black1, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
+              decoration: BoxDecoration(color: AppColors.inverse, shape: BoxShape.circle, border: Border.all(color: AppColors.whiteSec, width: 2)),
               child: Center(child: NText(faNum(number!), size: 9.5, weight: 1000, color: Colors.white, maxLines: 1)),
             ),
           ),
@@ -251,9 +251,9 @@ class CardStack extends StatelessWidget {
               child: Container(
                 height: height,
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: AppColors.whiteSec,
                   borderRadius: BorderRadius.circular(22),
-                  border: Border.all(color: const Color(0xFFD6E4FF), width: 3),
+                  border: Border.all(color: const ThemeColor(0xFFD6E4FF, 0xFF273E73), width: 3),
                 ),
               ),
             ),

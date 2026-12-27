@@ -255,7 +255,7 @@ class _BenefitRow extends StatelessWidget {
               color: AppColors.secondary.withValues(alpha: 0.08),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(icon, size: 18, color: AppColors.secondary),
+            child: Icon(icon, size: 18, color: AppColors.secondaryInk),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -322,7 +322,7 @@ class _SampleBubble extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
           decoration: BoxDecoration(
-            color: mine ? const Color(0xFFEFF2FF) : AppColors.gray1,
+            color: mine ? const ThemeColor(0xFFEFF2FF, 0xFF212A51) : AppColors.gray1,
             borderRadius: BorderRadius.only(
               topLeft: radius,
               topRight: radius,
@@ -458,7 +458,7 @@ Future<void> showAdvisorSheet(
   return showModalBottomSheet<void>(
     context: context,
     backgroundColor: Colors.transparent,
-    barrierColor: AppColors.black1.withValues(alpha: 0.25),
+    barrierColor: AppColors.scrim.withValues(alpha: 0.25),
     builder: (sheetContext) => Directionality(
       textDirection: TextDirection.rtl,
       child: _AdvisorSheet(

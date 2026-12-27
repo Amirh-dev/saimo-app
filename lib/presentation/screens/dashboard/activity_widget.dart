@@ -212,14 +212,14 @@ class _TodayActivityWidgetState extends State<TodayActivityWidget>
                       'خلاصه فعالیت امروز',
                       fontSize: 16,
                       fontWeight: FontWeight.w900,
-                      color: Color(0xFF24242C),
+                      color: ThemeColor(0xFF24242C, 0xFFEEF0FA),
                     ),
                     const SizedBox(height: 2),
                     ReText(
                       widget.date,
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: Colors.grey.shade500,
+                      color: const ThemeColor(0xFF9E9E9E, 0xFF949BBB),
                     ),
                   ],
                 ),
@@ -235,7 +235,7 @@ class _TodayActivityWidgetState extends State<TodayActivityWidget>
           Container(
             margin: const EdgeInsets.symmetric(horizontal: 24),
             decoration: BoxDecoration(
-              color: const Color(0xfffafafa),
+              color: const ThemeColor(0xFFFAFAFA, 0xFF141930),
               borderRadius: BorderRadius.circular(32),
               boxShadow: [
                 BoxShadow(
@@ -280,7 +280,7 @@ class _TodayActivityWidgetState extends State<TodayActivityWidget>
                       ),
                       if (tasks.isNotEmpty) ...[
                         const SizedBox(height: 8),
-                        Divider(color: Colors.grey.shade200, height: 1),
+                        Divider(color: const ThemeColor(0xFFEEEEEE, 0xFF2A3152), height: 1),
                         const SizedBox(height: 16),
                         const _Legend(),
                       ],
@@ -479,7 +479,7 @@ class _TodayActivityWidgetState extends State<TodayActivityWidget>
           ReText(
             'پیشرفت امروز',
             fontSize: 11,
-            color: Colors.grey.shade500,
+            color: const ThemeColor(0xFF9E9E9E, 0xFF949BBB),
             fontWeight: FontWeight.bold,
           ),
           const SizedBox(width: 12),
@@ -512,7 +512,7 @@ class _TodayActivityWidgetState extends State<TodayActivityWidget>
                                 _segment(running, AppColors.primary),
                               if (rest > 0 || planned == 0)
                                 _segment(planned == 0 ? 1 : rest,
-                                    const Color(0xFFE5E7EB)),
+                                    const ThemeColor(0xFFE5E7EB, 0xFF2A3152)),
                             ],
                           ),
                         ),
@@ -637,7 +637,7 @@ class _TaskColumn extends StatelessWidget {
               height: _Chart.capsule,
               decoration: const BoxDecoration(
                 borderRadius: _capsule,
-                color: Colors.white,
+                color: AppColors.whiteSec,
               ),
               // The fill is a plain level clipped by the capsule, so the
               // bottom stays round however full it gets.
@@ -661,7 +661,7 @@ class _TaskColumn extends StatelessWidget {
                       const RotatedBox(
                         quarterTurns: 3,
                         child: CustomPaint(
-                          painter: StripedPainter(color: Color(0xFFE5E7EB)),
+                          painter: StripedPainter(color: ThemeColor(0xFFE5E7EB, 0xFF2A3152)),
                           size: Size(double.infinity, double.infinity),
                         ),
                       ),
@@ -684,7 +684,7 @@ class _TaskColumn extends StatelessWidget {
                               fontSize: 10,
                               maxLines: 1,
                               color: stage == _Stage.idle
-                                  ? Colors.grey.shade600
+                                  ? const ThemeColor(0xFF757575, 0xFFA5ACCB)
                                   : Colors.white,
                               fontWeight: FontWeight.w400,
                               textAlign: TextAlign.center,
@@ -734,7 +734,7 @@ class _TaskColumn extends StatelessWidget {
             ReText(
               'دقیقه',
               fontSize: 9.5,
-              color: suggested ? AppColors.black1 : Colors.grey.shade500,
+              color: suggested ? AppColors.black1 : const ThemeColor(0xFF9E9E9E, 0xFF949BBB),
               fontWeight: FontWeight.bold,
               textAlign: TextAlign.center,
             ),
@@ -802,9 +802,9 @@ class _EmptyColumn extends StatelessWidget {
               width: double.infinity,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(100),
-                color: add ? Colors.white : const Color(0xFFFAFAFB),
+                color: add ? AppColors.whiteSec : const ThemeColor(0xFFFAFAFB, 0xFF141930),
                 border: Border.all(
-                  color: add ? AppColors.gray2 : const Color(0xFFF0F1F4),
+                  color: add ? AppColors.gray2 : const ThemeColor(0xFFF0F1F4, 0xFF2A3152),
                 ),
               ),
               child: add
@@ -817,7 +817,7 @@ class _EmptyColumn extends StatelessWidget {
         const _Dot(
           size: 32,
           background: AppColors.white,
-          border: Color(0xFFE5E7EB),
+          border: ThemeColor(0xFFE5E7EB, 0xFF2A3152),
         ),
       ],
     );
@@ -886,7 +886,7 @@ class _MoreColumn extends StatelessWidget {
               ReText(
                 word,
                 fontSize: 9.5,
-                color: Colors.grey.shade500,
+                color: const ThemeColor(0xFF9E9E9E, 0xFF949BBB),
                 fontWeight: FontWeight.bold,
                 textAlign: TextAlign.center,
                 maxLines: 1,
@@ -1081,7 +1081,7 @@ class _StripButton extends StatelessWidget {
           AppColors.black1.withValues(alpha: 0.07),
           AppColors.black1
         ),
-      _StripButtonStyle.quiet => (Colors.white, AppColors.black1),
+      _StripButtonStyle.quiet => (AppColors.whiteSec, AppColors.black1),
     };
     return GestureDetector(
       onTap: onTap,
@@ -1139,11 +1139,11 @@ class _Legend extends StatelessWidget {
             height: 10,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(color: Colors.grey.shade300),
+              border: Border.all(color: const ThemeColor(0xFFE0E0E0, 0xFF333B5E)),
             ),
             child: ClipOval(
               child: CustomPaint(
-                painter: StripedPainter(color: Colors.grey.shade400, gap: 3),
+                painter: StripedPainter(color: const ThemeColor(0xFFBDBDBD, 0xFF4A5378), gap: 3),
               ),
             ),
           ),
@@ -1166,7 +1166,7 @@ class _Legend extends StatelessWidget {
           ReText(
             title,
             fontSize: 11,
-            color: Colors.grey.shade600,
+            color: const ThemeColor(0xFF757575, 0xFFA5ACCB),
             fontWeight: FontWeight.bold,
           ),
         ],
@@ -1266,7 +1266,7 @@ class HomeOutlineButton extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(100),
-            border: Border.all(color: const Color(0xFFE5E7EB)),
+            border: Border.all(color: const ThemeColor(0xFFE5E7EB, 0xFF2A3152)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -1325,7 +1325,7 @@ class DashedLinePainter extends CustomPainter {
     var startX = 0.0;
 
     final paint = Paint()
-      ..color = const Color(0xFFE5E7EB)
+      ..color = const ThemeColor(0xFFE5E7EB, 0xFF2A3152)
       ..strokeWidth = 1.5
       ..strokeCap = StrokeCap.round;
 

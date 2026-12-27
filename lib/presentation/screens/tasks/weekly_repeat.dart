@@ -146,7 +146,7 @@ class RepeatSwitch extends StatelessWidget {
                   BoxShadow(
                     color: lit
                         ? AppColors.primary.withValues(alpha: 0.2 * glow)
-                        : AppColors.black1.withValues(alpha: 0.10),
+                        : AppColors.scrim.withValues(alpha: 0.10),
                     blurRadius: lit ? 14 : 10,
                     offset: Offset(0, lit ? 0 : 3),
                   ),
@@ -262,14 +262,14 @@ class WeeklyRepeatDays extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                   decoration: BoxDecoration(
-                    color: all ? AppColors.black1 : AppColors.gray1,
+                    color: all ? AppColors.inverse : AppColors.gray1,
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: ReText(
                     'هر روز',
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: all ? AppColors.white : AppColors.dark8Color,
+                    color: all ? AppColors.onDark : AppColors.dark8Color,
                   ),
                 ),
               ),
@@ -309,7 +309,7 @@ class _DayCircle extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: selected ? AppColors.black1 : AppColors.gray1,
+          color: selected ? AppColors.inverse : AppColors.gray1,
           border: Border.all(
             color: selected ? AppColors.black1 : AppColors.gray2,
           ),
@@ -318,7 +318,7 @@ class _DayCircle extends StatelessWidget {
           label,
           fontSize: 14,
           fontWeight: FontWeight.w800,
-          color: selected ? AppColors.white : AppColors.dark8Color,
+          color: selected ? AppColors.onDark : AppColors.dark8Color,
         ),
       ),
     );

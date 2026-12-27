@@ -17,13 +17,17 @@ import 'package:solar_icons/solar_icons.dart';
 const notesShadow = [BoxShadow(color: Color(0x0A000000), blurRadius: 24, offset: Offset(0, 10))];
 const notesSoftShadow = [BoxShadow(color: Color(0x0A000000), blurRadius: 15, offset: Offset(0, 8))];
 
-const kWrongInk = Color(0xFFC41A1A);
-const kWrongSoft = Color(0xFFFDECEC);
-const kRightInk = Color(0xFF0F8A48);
-const kRightSoft = Color(0xFFE8F6EE);
-const kBlueSoft = Color(0xFFEEF1FD);
-const kBlueInk = Color(0xFF2F49C9);
-const kAmberSoft = Color(0xFFFFF6DF);
+const kWrongInk = ThemeColor(0xFFC41A1A, 0xFFEE8181);
+const kWrongSoft = ThemeColor(0xFFFDECEC, 0xFF392639);
+
+/// Behind a white tick.
+const kRightFill = ThemeColor(0xFF0F8A48, 0xFF17A05A);
+
+const kRightInk = ThemeColor(0xFF0F8A48, 0xFF7EF1B3);
+const kRightSoft = ThemeColor(0xFFE8F6EE, 0xFF214044);
+const kBlueSoft = ThemeColor(0xFFEEF1FD, 0xFF212B51);
+const kBlueInk = ThemeColor(0xFF2F49C9, 0xFF8B9AE4);
+const kAmberSoft = ThemeColor(0xFFFFF6DF, 0xFF473B36);
 
 /// Right-aligned, wrapping text (ReText cuts to one line by default).
 class NText extends StatelessWidget {
@@ -324,7 +328,7 @@ class NSegment extends StatelessWidget {
                   height: 40,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: i == index ? AppColors.black1 : Colors.transparent,
+                    color: i == index ? AppColors.inverse : Colors.transparent,
                     borderRadius: BorderRadius.circular(100),
                   ),
                   child: NText(labels[i],
@@ -374,7 +378,7 @@ class NMessage extends StatelessWidget {
               onTap: onAction,
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
-                decoration: BoxDecoration(color: AppColors.black1, borderRadius: BorderRadius.circular(100)),
+                decoration: BoxDecoration(color: AppColors.inverse, borderRadius: BorderRadius.circular(100)),
                 child: NText(action!, size: 14, weight: 800, color: Colors.white, maxLines: 1),
               ),
             ),
@@ -482,7 +486,7 @@ class NExplanation extends StatelessWidget {
       }
       step = 0;
       if (_trap.hasMatch(line)) {
-        children.add(_Box(label: 'دام تستی', icon: Icons.warning_amber_rounded, color: const Color(0xFFFDE3EA), text: line.replaceFirst(_trap, '')));
+        children.add(_Box(label: 'دام تستی', icon: Icons.warning_amber_rounded, color: const ThemeColor(0xFFFDE3EA, 0xFF3B2640), text: line.replaceFirst(_trap, '')));
       } else if (i == 0) {
         children.add(_Box(label: 'خط فکری', color: kBlueSoft, text: line));
       } else {
@@ -512,7 +516,7 @@ class _Box extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Align(alignment: AlignmentDirectional.centerStart, child: NPill(label, background: Colors.white, color: AppColors.black1, icon: icon)),
+          Align(alignment: AlignmentDirectional.centerStart, child: NPill(label, background: AppColors.whiteSec, color: AppColors.black1, icon: icon)),
           const SizedBox(height: 6),
           NText(text, size: 13, weight: 500, color: AppColors.black1, height: 1.9),
         ],
@@ -524,7 +528,7 @@ class _Box extends StatelessWidget {
 class _Step extends StatelessWidget {
   const _Step({required this.n, required this.text});
 
-  static const _colors = [Color(0xFFFFE2D1), Color(0xFFDCE6FF), Color(0xFFD6F3E4), Color(0xFFE9E0FF)];
+  static const _colors = [ThemeColor(0xFFFFE2D1, 0xFF3E3139), ThemeColor(0xFFDCE6FF, 0xFF212E54), ThemeColor(0xFFD6F3E4, 0xFF224447), ThemeColor(0xFFE9E0FF, 0xFF292653)];
 
   final int n;
   final String text;

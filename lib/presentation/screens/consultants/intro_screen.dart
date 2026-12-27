@@ -215,7 +215,7 @@ class ConsultantIntroCard extends StatelessWidget {
               child: Icon(
                 SolarIconsOutline.infoCircle,
                 size: 16,
-                color: AppColors.secondary,
+                color: AppColors.secondaryInk,
               ),
             ),
           ),
@@ -266,7 +266,7 @@ class ConsultantIntroCard extends StatelessWidget {
               child: const Icon(
                 Icons.check_rounded,
                 size: 15,
-                color: AppColors.white,
+                color: AppColors.onDark,
               ),
             ),
             const SizedBox(width: 8),
@@ -316,7 +316,7 @@ class ConsultantIntroCard extends StatelessWidget {
                   if (i > 0)
                     const ReText(
                       ',',
-                      color: AppColors.secondary,
+                      color: AppColors.secondaryInk,
                       fontSize: 20,
                       fontWeight: 900,
                       textDirection: TextDirection.ltr,
@@ -334,7 +334,7 @@ class ConsultantIntroCard extends StatelessWidget {
             const SizedBox(width: 4),
             const ReText(
               'تومان',
-              color: AppColors.secondary,
+              color: AppColors.secondaryInk,
               fontSize: 12,
               fontWeight: FontWeight.w600,
             ),

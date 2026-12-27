@@ -62,7 +62,7 @@ class TasksViewModeToggle extends StatelessWidget {
                     borderRadius: BorderRadius.circular(100),
                     boxShadow: [
                       BoxShadow(
-                        color: AppColors.black1.withValues(alpha: 0.08),
+                        color: AppColors.scrim.withValues(alpha: 0.08),
                         blurRadius: 8,
                         offset: const Offset(0, 2),
                       ),
@@ -990,7 +990,7 @@ class _BlobPainter extends CustomPainter {
   final Listenable motion;
   final RRect Function(Size size) shape;
 
-  static final Paint _fill = Paint()..color = AppColors.black1;
+  static Paint get _fill => Paint()..color = AppColors.inverse;
 
   @override
   void paint(Canvas canvas, Size size) => canvas.drawRRect(shape(size), _fill);
@@ -1125,10 +1125,10 @@ class _DayContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isToday = isSameJalaliDay(date, today);
-    final number = Color.lerp(AppColors.black1, AppColors.white, dark)!;
+    final number = Color.lerp(AppColors.black1, AppColors.onDark, dark)!;
     final label = Color.lerp(
       AppColors.gray,
-      AppColors.white.withValues(alpha: 0.65),
+      AppColors.onDark.withValues(alpha: 0.65),
       dark,
     )!;
     return Column(
@@ -1264,10 +1264,10 @@ class _ProgressRing extends StatelessWidget {
           strokeCap: StrokeCap.round,
           backgroundColor: Color.lerp(
             AppColors.dark4Color,
-            AppColors.white.withValues(alpha: 0.22),
+            AppColors.onDark.withValues(alpha: 0.22),
             dark,
           ),
-          color: today ? AppColors.primary : AppColors.secondary,
+          color: today ? AppColors.primary : AppColors.secondaryInk,
         ),
       ),
     );

@@ -650,7 +650,7 @@ class CounselorVerifiedTick extends StatelessWidget {
           shape: BoxShape.circle,
         ),
         child: Icon(Icons.check_rounded,
-            size: size * 0.7, color: AppColors.whiteSec),
+            size: size * 0.7, color: Colors.white),
       ),
     );
   }
@@ -682,7 +682,7 @@ class CounselorResumeLine extends StatelessWidget {
             child: Center(
               child: first
                   ? const Icon(SolarIconsOutline.cupStar,
-                      size: 16, color: Color(0xFFD99A12))
+                      size: 16, color: ThemeColor(0xFFD99A12, 0xFFF4CE7B))
                   : Container(
                       width: 5,
                       height: 5,
@@ -850,7 +850,7 @@ class _Timeline extends StatelessWidget {
                         height: 14,
                         margin: const EdgeInsets.only(top: 4),
                         decoration: BoxDecoration(
-                          color: i == 0 ? AppColors.black1 : AppColors.whiteSec,
+                          color: i == 0 ? AppColors.inverse : AppColors.whiteSec,
                           shape: BoxShape.circle,
                           border: Border.all(color: AppColors.black1, width: 3),
                         ),
@@ -928,7 +928,7 @@ class _SkillRow extends StatelessWidget {
             shape: BoxShape.circle,
           ),
           child: const Icon(Icons.check_rounded,
-              size: 18, color: AppColors.secondary),
+              size: 18, color: AppColors.secondaryInk),
         ),
         const SizedBox(width: 12),
         Expanded(

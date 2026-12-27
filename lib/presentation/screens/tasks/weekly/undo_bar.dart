@@ -20,11 +20,11 @@ class UndoBar extends StatelessWidget {
           height: 52,
           padding: const EdgeInsetsDirectional.only(start: 18, end: 6),
           decoration: BoxDecoration(
-            color: AppColors.black1,
+            color: AppColors.inverse,
             borderRadius: BorderRadius.circular(100),
             boxShadow: [
               BoxShadow(
-                color: AppColors.black1.withValues(alpha: 0.2),
+                color: AppColors.scrim.withValues(alpha: 0.2),
                 blurRadius: 20,
                 offset: const Offset(0, 8),
               ),
@@ -40,7 +40,7 @@ class UndoBar extends StatelessWidget {
                   message,
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.white,
+                  color: AppColors.onDark,
                   maxLines: 1,
                   textAlign: TextAlign.start,
                 ),

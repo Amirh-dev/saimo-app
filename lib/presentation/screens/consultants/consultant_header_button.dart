@@ -157,7 +157,7 @@ class _AlertMark extends StatelessWidget {
             decoration: BoxDecoration(
               color: const Color(0xFFE5484D),
               shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: 2),
+              border: Border.all(color: AppColors.whiteSec, width: 2),
             ),
             alignment: Alignment.center,
             child: const ReText('!',
@@ -297,7 +297,7 @@ class _ChooseCounselorPillState extends State<_ChooseCounselorPill>
         height: 42,
         child: Center(
           child: Icon(SolarIconsBold.userSpeakRounded,
-              size: 21, color: AppColors.black1),
+              size: 21, color: AppColors.onLight),
         ),
       ),
     );

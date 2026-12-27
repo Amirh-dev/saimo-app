@@ -44,7 +44,7 @@ class _SuccessDialog extends StatelessWidget {
           borderRadius: BorderRadius.circular(32),
           boxShadow: [
             BoxShadow(
-              color: AppColors.black1.withOpacity(0.10),
+              color: AppColors.scrim.withOpacity(0.10),
               blurRadius: 32,
               offset: const Offset(0, 12),
             ),
@@ -174,7 +174,7 @@ class _SuccessDialog extends StatelessWidget {
               child: const Icon(
                 SolarIconsOutline.infoCircle,
                 size: 16,
-                color: AppColors.secondary,
+                color: AppColors.secondaryInk,
               ),
             ),
             const SizedBox(width: 8),
@@ -215,7 +215,7 @@ class _SuccessDialog extends StatelessWidget {
                 color: iconColor,
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Icon(icon, size: 16, color: AppColors.white),
+              child: Icon(icon, size: 16, color: AppColors.onDark),
             ),
             const SizedBox(width: 10),
             ReText(

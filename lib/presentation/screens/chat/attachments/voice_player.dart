@@ -170,8 +170,8 @@ class VoiceNoteView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // On my blue bubble: white play button with a blue icon, white wave.
-    final accent = isMine ? AppColors.white : AppColors.black1;
-    final ink = isMine ? AppColors.secondary : AppColors.white;
+    final accent = isMine ? AppColors.onDark : AppColors.black1;
+    final ink = isMine ? AppColors.secondary : AppColors.whiteSec;
     unawaited(ChatVoicePlayer.instance.loadHeard());
     return ListenableBuilder(
       listenable: ChatVoicePlayer.instance,
@@ -211,7 +211,7 @@ class VoiceNoteView extends StatelessWidget {
                             values: attachment.waveform,
                             played: played,
                             playedColor: accent,
-                            restColor: isMine ? AppColors.white.withOpacity(0.38) : AppColors.black1.withOpacity(0.18),
+                            restColor: isMine ? AppColors.onDark.withOpacity(0.38) : AppColors.black1.withOpacity(0.18),
                           ),
                         ),
                       ),
@@ -222,7 +222,7 @@ class VoiceNoteView extends StatelessWidget {
                       child: Row(
                         children: [
                           ReText(time,
-                              fontSize: 10.5, fontWeight: FontWeight.w700, color: isMine ? AppColors.white.withOpacity(0.8) : AppColors.black1.withOpacity(0.5)),
+                              fontSize: 10.5, fontWeight: FontWeight.w700, color: isMine ? AppColors.onDark.withOpacity(0.8) : AppColors.black1.withOpacity(0.5)),
                           if (heardDot) ...[
                             const SizedBox(width: 5),
                             Container(
@@ -281,7 +281,7 @@ class VoiceNoteView extends StatelessWidget {
 class _PlayButton extends StatelessWidget {
   const _PlayButton({
     required this.accent,
-    this.ink = AppColors.white,
+    this.ink = AppColors.onDark,
     required this.playing,
     required this.loading,
     required this.onTap,

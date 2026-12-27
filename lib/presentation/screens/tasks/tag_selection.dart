@@ -1185,7 +1185,7 @@ class _MatchList extends StatelessWidget {
         border: Border.all(color: AppColors.gray2),
         boxShadow: [
           BoxShadow(
-            color: AppColors.black1.withValues(alpha: 0.10),
+            color: AppColors.scrim.withValues(alpha: 0.10),
             blurRadius: 18,
             offset: const Offset(0, 6),
           ),
@@ -1291,7 +1291,7 @@ class _TagChip extends StatelessWidget {
               boxShadow: selected
                   ? [
                       BoxShadow(
-                        color: AppColors.black1.withValues(alpha: 0.06),
+                        color: AppColors.scrim.withValues(alpha: 0.06),
                         blurRadius: 8,
                         offset: const Offset(0, 2),
                       ),
@@ -1335,7 +1335,7 @@ class _CheckCircle extends StatelessWidget {
       height: 18,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: checked ? AppColors.black1 : AppColors.whiteSec,
+        color: checked ? AppColors.inverse : AppColors.whiteSec,
         border: Border.all(
           color: checked ? AppColors.black1 : AppColors.dark5Color,
           width: 1.5,
@@ -1350,7 +1350,7 @@ class _CheckCircle extends StatelessWidget {
                 Icons.check_rounded,
                 key: ValueKey('check'),
                 size: 12,
-                color: AppColors.whiteSec,
+                color: Colors.white,
               )
             : const SizedBox.shrink(key: ValueKey('empty')),
       ),

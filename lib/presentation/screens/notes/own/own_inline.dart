@@ -8,6 +8,7 @@ import 'package:simo_learn/presentation/screens/notes/own/own_kit.dart';
 import 'package:simo_learn/presentation/widgets/math_text.dart';
 import 'package:simo_learn/presentation/widgets/net_image.dart';
 import 'package:simo_learn/presentation/widgets/re_toast.dart';
+import 'package:simo_learn/utils/colors.dart';
 
 /// Read-only text with its voices and photos: a voice is a small pill in the
 /// line, a photo either a small picture in the line or a picture on a line
@@ -108,7 +109,7 @@ class InlineVoiceChip extends StatelessWidget {
               height: 30,
               padding: const EdgeInsetsDirectional.fromSTEB(4, 0, 10, 0),
               decoration: BoxDecoration(
-                color: on ? Kit.ink : Colors.white,
+                color: on ? Kit.ink : AppColors.whiteSec,
                 borderRadius: BorderRadius.circular(100),
                 border: Border.all(color: Kit.ink, width: 1.5),
               ),
@@ -205,7 +206,7 @@ class InlinePhotoBlock extends StatelessWidget {
           decoration: BoxDecoration(
             color: Kit.blue,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFE4E4EC), width: 1.5),
+            border: Border.all(color: const ThemeColor(0xFFE4E4EC, 0xFF2A3152), width: 1.5),
           ),
           child: NetImage(url, fit: height == null ? BoxFit.fitWidth : BoxFit.cover),
         ),

@@ -121,7 +121,7 @@ class PeriodTabs extends StatelessWidget {
                 width: _height,
                 height: _height,
                 decoration: BoxDecoration(
-                  color: custom ? StatColors.ink : AppColors.white,
+                  color: custom ? AppColors.inverse : AppColors.white,
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
@@ -134,7 +134,7 @@ class PeriodTabs extends StatelessWidget {
                 child: Icon(
                   IconsaxPlusLinear.calendar,
                   size: 21,
-                  color: custom ? AppColors.white : StatColors.ink,
+                  color: custom ? AppColors.onDark : StatColors.ink,
                 ),
               ),
             ),

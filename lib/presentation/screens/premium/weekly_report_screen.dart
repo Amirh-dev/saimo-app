@@ -116,10 +116,10 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFFF6F7FA),
+        backgroundColor: const ThemeColor(0xFFF6F7FA, 0xFF141930),
         appBar: AppBar(
-          backgroundColor: const Color(0xFFF6F7FA),
-          surfaceTintColor: const Color(0xFFF6F7FA),
+          backgroundColor: const ThemeColor(0xFFF6F7FA, 0xFF141930),
+          surfaceTintColor: const ThemeColor(0xFFF6F7FA, 0xFF141930),
           elevation: 0,
           centerTitle: true,
           foregroundColor: AppColors.black1,
@@ -226,7 +226,7 @@ class _WeekBar extends StatelessWidget {
             child: Column(children: [
               ReText(weeklyReportRange(week), fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.black1, textAlign: TextAlign.center),
               ReText(isThisWeek ? 'این هفته، تا امروز' : '${Jalali.fromDateTime(week.add(const Duration(days: 6))).year}',
-                  fontSize: 11.5, fontWeight: FontWeight.w600, color: const Color(0xFF6B6F80), textAlign: TextAlign.center),
+                  fontSize: 11.5, fontWeight: FontWeight.w600, color: const ThemeColor(0xFF6B6F80, 0xFFA5ACCB), textAlign: TextAlign.center),
             ]),
           ),
           IconButton(
@@ -258,7 +258,7 @@ class _Locked extends StatelessWidget {
             const ReText(
               'با اشتراک ویژه، هر هفته گزارش کامل درس‌خواندنتان را می‌بینید و PDF آن را برای پدر و مادر یا مشاورتان می‌فرستید.',
               fontSize: 13,
-              color: Color(0xFF6B6F80),
+              color: ThemeColor(0xFF6B6F80, 0xFFA5ACCB),
               textAlign: TextAlign.center,
               lineHeight: 1.9,
               overflow: TextOverflow.visible,

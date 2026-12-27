@@ -386,7 +386,7 @@ class _CardFormatSheetState extends State<_CardFormatSheet> {
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFDADDE3))),
+            decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(18), border: Border.all(color: const ThemeColor(0xFFDADDE3, 0xFF2A3152))),
             child: TextField(
               controller: _question,
               autofocus: true,
@@ -457,7 +457,7 @@ class _CardFormatSheetState extends State<_CardFormatSheet> {
               behavior: HitTestBehavior.opaque,
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(color: n == 0 ? AppColors.black1 : AppColors.gray1, borderRadius: BorderRadius.circular(100)),
+                decoration: BoxDecoration(color: n == 0 ? AppColors.inverse : AppColors.gray1, borderRadius: BorderRadius.circular(100)),
                 child: NText(n == 0 ? 'برچسب بچسبون' : 'برچسب‌ها رو عوض کن', size: 12.5, weight: 900, color: n == 0 ? Colors.white : AppColors.black1, maxLines: 1),
               ),
             ),
@@ -505,7 +505,7 @@ class _CardFormatSheetState extends State<_CardFormatSheet> {
             child: Container(
               height: height,
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), border: Border.all(color: Kit.blue, width: 4)),
+              decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(22), border: Border.all(color: Kit.blue, width: 4)),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Row(children: [
                   Container(width: 22, height: 5, decoration: BoxDecoration(color: Kit.blueInk, borderRadius: BorderRadius.circular(9))),
@@ -539,7 +539,7 @@ class OwnCardFace extends StatelessWidget {
   final int? number;
   final int maxLines;
 
-  static final _clozeStyle = Kit.style(size: 16, weight: 800, height: 1.8);
+  static TextStyle get _clozeStyle => Kit.style(size: 16, weight: 800, height: 1.8);
 
   @override
   Widget build(BuildContext context) {
@@ -551,7 +551,7 @@ class OwnCardFace extends StatelessWidget {
                 ? TextSpan(
                     // Right-to-left marks keep the numbered blank in its place beside Latin words.
                     text: flipped ? ' ${p.text} ' : (number != null ? ' $rlm……${faNum(number!)}$rlm ' : ' …… '),
-                    style: TextStyle(backgroundColor: flipped ? kRightSoft : const Color(0xFFFFE9DF), color: flipped ? kRightInk : AppColors.primary),
+                    style: TextStyle(backgroundColor: flipped ? kRightSoft : const ThemeColor(0xFFFFE9DF, 0xFF3B2E39), color: flipped ? kRightInk : AppColors.primary),
                   )
                 : TextSpan(children: mathSpans(p.text, _clozeStyle)),
         ]),
@@ -873,7 +873,7 @@ Future<void> showSectionsSheet(BuildContext context,
                                   index: i,
                                   child: Semantics(
                                     label: 'بکش تا جاش عوض شه',
-                                    child: const SizedBox(width: 40, height: 48, child: Icon(Icons.drag_indicator_rounded, color: Color(0xFFB5B5BD))),
+                                    child: const SizedBox(width: 40, height: 48, child: Icon(Icons.drag_indicator_rounded, color: ThemeColor(0xFFB5B5BD, 0xFF5B6384))),
                                   )),
                               const SizedBox(width: 4),
                               Expanded(child: NText(sections[i].title, size: 15, weight: here == i ? 1000 : 800, maxLines: 1)),
@@ -899,7 +899,7 @@ Future<void> showSectionsSheet(BuildContext context,
                 },
                 child: Container(
                   height: 52,
-                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFDDDDE6), width: 1.5)),
+                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), border: Border.all(color: const ThemeColor(0xFFDDDDE6, 0xFF2A3152), width: 1.5)),
                   child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                     Icon(Icons.add_rounded, size: 20, color: AppColors.gray),
                     SizedBox(width: 6),
@@ -1421,12 +1421,12 @@ class _RenameChapterSheetState extends State<_RenameChapterSheet> {
             const SizedBox(height: 10),
             Container(
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-              decoration: BoxDecoration(color: const Color(0xFFFFF6DC), borderRadius: BorderRadius.circular(14)),
+              decoration: BoxDecoration(color: const ThemeColor(0xFFFFF6DC, 0xFF483B36), borderRadius: BorderRadius.circular(14)),
               child: NText(
                   widget.deck
                       ? 'دسته‌ای با همین اسم داری. اگه ذخیره کنی، کارت‌های این دسته می‌رن تو «$same» و دو دسته یکی می‌شن.'
                       : 'تو این دفتر فصلی با همین اسم هست. اگه ذخیره کنی، موضوع‌های این فصل می‌رن تو «$same» و دو فصل یکی می‌شن.',
-                  size: 12.5, weight: 700, color: const Color(0xFF7A5300), height: 1.8),
+                  size: 12.5, weight: 700, color: const ThemeColor(0xFF7A5300, 0xFFF4CD7B), height: 1.8),
             ),
           ],
           const SizedBox(height: 18),
@@ -1608,7 +1608,7 @@ class _CopySheetState extends State<_CopySheet> {
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.whiteSec,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(color: on ? AppColors.black1 : AppColors.gray2, width: on ? 2 : 1.5),
         ),
@@ -1781,7 +1781,7 @@ class _QuizResultState extends State<_QuizResult> {
                       child: Container(
                         margin: const EdgeInsets.only(bottom: 8),
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                        decoration: BoxDecoration(color: const Color(0xFFF3F3F7), borderRadius: BorderRadius.circular(14)),
+                        decoration: BoxDecoration(color: const ThemeColor(0xFFF3F3F7, 0xFF141930), borderRadius: BorderRadius.circular(14)),
                         child: Row(children: [
                           Icon(_picked.contains(f.id) ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
                               size: 22, color: _picked.contains(f.id) ? AppColors.black1 : AppColors.gray),

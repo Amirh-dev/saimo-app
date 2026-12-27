@@ -442,7 +442,7 @@ class _BarsPainter extends CustomPainter {
     final g = geometry;
 
     final grid = Paint()
-      ..color = const Color(0xFFE8E8EC)
+      ..color = const ThemeColor(0xFFE8E8EC, 0xFF2A3152)
       ..strokeWidth = 1;
     for (final tick in ticks) {
       if (tick == 0) continue;
@@ -580,7 +580,7 @@ class _AxisLabel extends StatelessWidget {
       fontSize: 11.5,
       fontWeight: strong ? 1000 : 700,
       color: bar.isFocused
-          ? AppColors.white
+          ? AppColors.onDark
           : faded
               ? StatColors.muted.withAlpha(120)
               : StatColors.ink,
@@ -597,7 +597,7 @@ class _AxisLabel extends StatelessWidget {
                   height: 20,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: StatColors.ink,
+                    color: AppColors.inverse,
                     borderRadius: BorderRadius.circular(100),
                   ),
                   child: label,
@@ -670,12 +670,12 @@ class _Tooltip extends StatelessWidget {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
           decoration: BoxDecoration(
-            color: StatColors.ink,
+            color: AppColors.inverse,
             borderRadius: BorderRadius.circular(14),
             boxShadow: [
               BoxShadow(
                 blurRadius: 12,
-                color: StatColors.ink.withAlpha(50),
+                color: AppColors.inverse.withAlpha(50),
                 offset: const Offset(0, 4),
               ),
             ],
@@ -687,7 +687,7 @@ class _Tooltip extends StatelessWidget {
                 title,
                 fontSize: 11.5,
                 fontWeight: 900,
-                color: AppColors.white,
+                color: AppColors.onDark,
                 textAlign: TextAlign.center,
                 maxLines: 1,
               ),
@@ -695,7 +695,7 @@ class _Tooltip extends StatelessWidget {
                 body,
                 fontSize: 10.5,
                 fontWeight: 600,
-                color: AppColors.white.withAlpha(195),
+                color: AppColors.onDark.withAlpha(195),
                 textAlign: TextAlign.center,
                 maxLines: 1,
               ),
@@ -726,7 +726,7 @@ class _ArrowPainter extends CustomPainter {
         ..lineTo(size.width, 0)
         ..lineTo(size.width / 2, size.height)
         ..close(),
-      Paint()..color = StatColors.ink,
+      Paint()..color = AppColors.inverse,
     );
   }
 

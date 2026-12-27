@@ -579,7 +579,7 @@ class _ListMessage extends StatelessWidget {
                   ),
                 ],
               ),
-              child: Icon(icon, size: 30, color: AppColors.secondary),
+              child: Icon(icon, size: 30, color: AppColors.secondaryInk),
             ),
             const SizedBox(height: 18),
             ReText(

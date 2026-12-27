@@ -510,7 +510,7 @@ class _MinutesOption extends StatelessWidget {
             height: 48,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: selected ? AppColors.black1 : AppColors.white,
+              color: selected ? AppColors.inverse : AppColors.white,
               borderRadius: BorderRadius.circular(100),
               border: Border.all(
                 color: selected ? AppColors.black1 : AppColors.gray2,
@@ -523,14 +523,14 @@ class _MinutesOption extends StatelessWidget {
                   convertToPersianNumbers('$minutes'),
                   fontSize: 14,
                   fontWeight: FontWeight.w900,
-                  color: selected ? AppColors.white : AppColors.black1,
+                  color: selected ? AppColors.onDark : AppColors.black1,
                 ),
                 ReText(
                   'دقیقه',
                   fontSize: 9.5,
                   fontWeight: FontWeight.w600,
                   color: selected
-                      ? AppColors.white.withValues(alpha: 0.7)
+                      ? AppColors.onDark.withValues(alpha: 0.7)
                       : AppColors.gray,
                 ),
               ],

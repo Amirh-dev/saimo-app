@@ -426,10 +426,10 @@ class _SpanChip extends StatelessWidget {
         curve: StatMotion.curve,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
         decoration: BoxDecoration(
-          color: selected ? GoalColors.ink : AppColors.white,
+          color: selected ? AppColors.inverse : AppColors.white,
           borderRadius: BorderRadius.circular(100),
           border: Border.all(
-            color: selected ? GoalColors.ink : GoalColors.line,
+            color: selected ? AppColors.inverse : GoalColors.line,
             width: 1.5,
           ),
         ),

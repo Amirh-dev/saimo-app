@@ -405,7 +405,7 @@ class _ProfileCard extends StatelessWidget {
                         shape: BoxShape.circle,
                         color: AppColors.white,
                       ),
-                      child: const Icon(IconsaxPlusLinear.setting_2),
+                      child: const Icon(IconsaxPlusLinear.setting_2, color: ThemeColor(0xDD000000, 0xFFEEF0FA)),
                     ),
                   ),
                 ),
@@ -594,7 +594,7 @@ class _GoalPill extends StatelessWidget {
                 child: Icon(
                   goal == null ? Icons.flag_outlined : Icons.flag_rounded,
                   size: 19,
-                  color: AppColors.white,
+                  color: AppColors.onDark,
                 ),
               ),
               const SizedBox(width: 10),
@@ -767,7 +767,7 @@ class _Shimmer extends StatelessWidget {
         return const LinearGradient(
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
-          colors: [Color(0xFFE4E5E8), Color(0xFFF7F7F8), Color(0xFFE4E5E8)],
+          colors: [ThemeColor(0xFFE4E5E8, 0xFF2A3152), ThemeColor(0xFFF7F7F8, 0xFF141930), ThemeColor(0xFFE4E5E8, 0xFF2A3152)],
           stops: [0.25, 0.5, 0.75],
         ).createShader(bounds);
       },
@@ -785,7 +785,7 @@ class _SkeletonUserInfo extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: 16),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.whiteSec,
         borderRadius: BorderRadius.circular(48),
       ),
       child: const Column(
@@ -844,7 +844,7 @@ class _SkeletonActivity extends StatelessWidget {
           margin: const EdgeInsets.symmetric(horizontal: 24),
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.whiteSec,
             borderRadius: BorderRadius.circular(32),
           ),
           child: Column(
@@ -888,7 +888,7 @@ class _SkeletonBox extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.whiteSec,
         borderRadius: BorderRadius.circular(radius),
       ),
     );

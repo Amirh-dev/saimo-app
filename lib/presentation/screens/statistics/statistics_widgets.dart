@@ -15,7 +15,7 @@ class StatColors {
   static const surface = AppColors.gray1;
 
   static const study = Color(0xFF4263EB);
-  static const studySoft = Color(0xFFB4C1F7);
+  static const studySoft = ThemeColor(0xFFB4C1F7, 0xFF232E5C);
   static const correct = AppColors.success;
   static const wrong = Color(0xFFF58A8A);
   static const rating = AppColors.simoCoin;
@@ -465,7 +465,7 @@ class _BonePainter extends CustomPainter {
       ..shader = const LinearGradient(
         colors: [
           StatColors.surface,
-          Color(0xFFFBFBFD),
+          ThemeColor(0xFFFBFBFD, 0xFF1C2239),
           StatColors.surface,
         ],
         stops: [0.35, 0.5, 0.65],

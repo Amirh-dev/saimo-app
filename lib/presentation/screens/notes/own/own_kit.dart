@@ -12,18 +12,18 @@ import 'package:simo_learn/utils/_utils.dart';
 /// boxes. Colours and shapes come from the block type only; nothing here can
 /// be styled by the student.
 class Kit {
-  static const paper = Color(0xFFFFFDF8);
-  static const grid = Color(0xFFE9EDF5);
-  static const ink = Color(0xFF2B2A33);
-  static const muted = Color(0xFF5D5B66);
+  static const paper = ThemeColor(0xFFFFFDF8, 0xFF1C2239);
+  static const grid = ThemeColor(0xFFE9EDF5, 0xFF212F53);
+  static const ink = ThemeColor(0xFF2B2A33, 0xFFEEF0FA);
+  static const muted = ThemeColor(0xFF5D5B66, 0xFFB4BAD4);
   static const ghost = Color(0xFFA9A7B3);
 
-  static const pink = Color(0xFFFFD9E3), pinkInk = Color(0xFFD6457A), pinkBrush = Color(0xFFFFC7D6);
-  static const blue = Color(0xFFD6E6FF), blueInk = Color(0xFF3F6FD8), blueBrush = Color(0xFFC6DBFF);
-  static const yellow = Color(0xFFFFF1B8), yellowInk = Color(0xFFB07F00), yellowBrush = Color(0xFFFFE98F);
-  static const mint = Color(0xFFD2F3E3), mintInk = Color(0xFF1C9A62), mintBrush = Color(0xFFBDEED5);
-  static const lilac = Color(0xFFE6DCFF), lilacInk = Color(0xFF7A55D6), lilacBrush = Color(0xFFDCCFFF);
-  static const peach = Color(0xFFFFE0CC);
+  static const pink = ThemeColor(0xFFFFD9E3, 0xFF3D2640), pinkInk = ThemeColor(0xFFD6457A, 0xFFE58AAB), pinkBrush = ThemeColor(0xFFFFC7D6, 0xFF402741);
+  static const blue = ThemeColor(0xFFD6E6FF, 0xFF213155), blueInk = ThemeColor(0xFF3F6FD8, 0xFF88A6E7), blueBrush = ThemeColor(0xFFC6DBFF, 0xFF223258);
+  static const yellow = ThemeColor(0xFFFFF1B8, 0xFF4F3F36), yellowInk = ThemeColor(0xFFB07F00, 0xFFF4D27B), yellowBrush = Color(0xFFFFE98F);
+  static const mint = ThemeColor(0xFFD2F3E3, 0xFF224549), mintInk = ThemeColor(0xFF1C9A62, 0xFF86E9BD), mintBrush = ThemeColor(0xFFBDEED5, 0xFF234A4A);
+  static const lilac = ThemeColor(0xFFE6DCFF, 0xFF292654), lilacInk = ThemeColor(0xFF7A55D6, 0xFFB9A2F2), lilacBrush = ThemeColor(0xFFDCCFFF, 0xFF292656);
+  static const peach = ThemeColor(0xFFFFE0CC, 0xFF3F3239);
 
   static const shadow = [
     BoxShadow(color: Color(0x0A000000), offset: Offset(0, 1)),
@@ -63,7 +63,7 @@ class KitPaper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (plain) return ColoredBox(key: const ValueKey('paper-plain'), color: Colors.white, child: child);
+    if (plain) return ColoredBox(key: const ValueKey('paper-plain'), color: AppColors.whiteSec, child: child);
     return CustomPaint(painter: _GridPainter(), child: child);
   }
 }
@@ -98,7 +98,7 @@ List<InlineSpan> kitSpans(String text, TextStyle base) {
       out.add(TextSpan(text: m.group(1), style: base.copyWith(fontVariations: AppFonts.fontVariations(900))));
     } else {
       out.add(
-          TextSpan(text: m.group(2), style: base.copyWith(fontVariations: AppFonts.fontVariations(800), background: Paint()..color = const Color(0xFFFFEFA8))));
+          TextSpan(text: m.group(2), style: base.copyWith(fontVariations: AppFonts.fontVariations(800), background: Paint()..color = const ThemeColor(0xFFFFEFA8, 0xFF7A5A1E))));
     }
     at = m.end;
   }
@@ -451,7 +451,7 @@ class KitTextController extends TextEditingController {
       } else {
         children
           ..add(TextSpan(text: m.group(4), style: faint))
-          ..add(TextSpan(text: m.group(5), style: base.copyWith(background: Paint()..color = const Color(0xFFFFEFA8))))
+          ..add(TextSpan(text: m.group(5), style: base.copyWith(background: Paint()..color = const ThemeColor(0xFFFFEFA8, 0xFF7A5A1E))))
           ..add(TextSpan(text: m.group(6), style: faint));
       }
       at = m.end;
@@ -547,7 +547,7 @@ TextRange? wordAt(String text, int offset) {
 
 /// The small rounded label on boxes («تعریف», «نکته» …).
 class KitLabel extends StatelessWidget {
-  const KitLabel(this.text, {super.key, this.fill = Colors.white, this.icon});
+  const KitLabel(this.text, {super.key, this.fill = AppColors.whiteSec, this.icon});
 
   final String text;
   final Color fill;
@@ -647,7 +647,7 @@ class _SquigglePainter extends CustomPainter {
 
 /// A sticky-note box: the frame for definition, tip, trap, formula, summary.
 class KitBox extends StatelessWidget {
-  const KitBox({super.key, required this.child, this.color = Colors.white, this.label, this.labelFill = Colors.white, this.labelIcon, this.stripe = false});
+  const KitBox({super.key, required this.child, this.color = AppColors.whiteSec, this.label, this.labelFill = AppColors.whiteSec, this.labelIcon, this.stripe = false});
 
   final Widget child;
   final Color color;
@@ -664,7 +664,7 @@ class KitBox extends StatelessWidget {
       decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(16), boxShadow: Kit.shadow),
       clipBehavior: Clip.antiAlias,
       child: Stack(children: [
-        if (stripe) const PositionedDirectional(top: 0, bottom: 0, end: 22, child: SizedBox(width: 2, child: ColoredBox(color: Color(0xFFF0B3C4)))),
+        if (stripe) const PositionedDirectional(top: 0, bottom: 0, end: 22, child: SizedBox(width: 2, child: ColoredBox(color: ThemeColor(0xFFF0B3C4, 0xFF472743)))),
         Padding(
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
