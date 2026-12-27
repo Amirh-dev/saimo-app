@@ -21,6 +21,7 @@ import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import app.ravi.saimo.calls.CallService
 import app.ravi.saimo.focus.AppCatalog
 import app.ravi.saimo.focus.FocusSession
 import app.ravi.saimo.widgets.HomeWidgets
@@ -36,7 +37,7 @@ class MainActivity : FlutterActivity() {
         // with, and that one was already handled.
         if (savedInstanceState == null) pendingLink = linkFrom(intent)
         super.onCreate(savedInstanceState)
-        if (isTaskAlarm(intent)) showOverLockScreen(true)
+        if (isRinging(intent)) showOverLockScreen(true)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -125,6 +126,22 @@ class MainActivity : FlutterActivity() {
                                 result.success(false)
                             }
                         }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        // CallRoom (Dart): keeps a voice call on while the app is behind others.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.ravi.saimo/call")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "start" -> {
+                        CallService.start(applicationContext)
+                        result.success(null)
+                    }
+                    "stop" -> {
+                        CallService.stop(applicationContext)
+                        result.success(null)
                     }
                     else -> result.notImplemented()
                 }
@@ -219,18 +236,24 @@ class MainActivity : FlutterActivity() {
     // The app was already open (singleTop): the link arrives here.
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (isTaskAlarm(intent)) showOverLockScreen(true)
+        if (isRinging(intent)) showOverLockScreen(true)
         val link = linkFrom(intent) ?: return
         pendingLink = link
         linksChannel?.invokeMethod("linkAvailable", null)
     }
 
-    // A ringing task alarm opened the app (its full-screen intent or a tap):
-    // its page shows over the lock screen and turns the screen on. Only
-    // then, so the app is never reachable from a locked phone otherwise.
-    private fun isTaskAlarm(intent: Intent?): Boolean {
-        if (intent?.action != "SELECT_NOTIFICATION") return false
-        return intent.getStringExtra("payload")?.contains("\"TASK_ALARM\"") == true
+    // A ringing task alarm or call opened the app (its full-screen intent, a
+    // tap or a button): its page shows over the lock screen and turns the
+    // screen on. Only then, so the app is never reachable from a locked phone
+    // otherwise.
+    private fun isRinging(intent: Intent?): Boolean {
+        val payload = intent?.getStringExtra("payload") ?: return false
+        return when (intent.action) {
+            "SELECT_NOTIFICATION" -> payload.contains("\"TASK_ALARM\"") || payload.contains("\"INCOMING_CALL\"")
+            // A button of the notification.
+            "SELECT_FOREGROUND_NOTIFICATION" -> payload.contains("\"INCOMING_CALL\"")
+            else -> false
+        }
     }
 
     private fun showOverLockScreen(show: Boolean) {

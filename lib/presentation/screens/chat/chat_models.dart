@@ -1,3 +1,4 @@
+import 'package:simo_learn/features/calls/voice_call.dart';
 import 'package:simo_learn/features/counselor_exam/counselor_exam.dart';
 
 enum InboxConnectionStatus {
@@ -375,9 +376,19 @@ sealed class InboxEvent {
           isOnline: json['isOnline'] == true,
           currentTaskName: json['currentTaskName']?.toString(),
         ),
+      'CallUpdatedEvent' => CallUpdatedInboxEvent(
+          VoiceCall.fromJson((json['call'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{}),
+        ),
       _ => UnknownInboxEvent(typename),
     };
   }
+}
+
+/// A voice call started, was answered or ended.
+class CallUpdatedInboxEvent extends InboxEvent {
+  const CallUpdatedInboxEvent(this.call) : super('CallUpdatedEvent');
+
+  final VoiceCall call;
 }
 
 class NewMessageInboxEvent extends InboxEvent {

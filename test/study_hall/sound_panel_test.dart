@@ -156,6 +156,17 @@ void main() {
     expect(soundSuggestionPrefix, contains('صدا'));
   });
 
+  test('a call silences the sounds that are on, then brings them back', () async {
+    SharedPreferences.setMockInitialValues({});
+    final player = _FakePlayer();
+    final mixer = HallSoundMixer(player: player);
+    await mixer.setVolume(_sound('rain'), .7);
+    await mixer.hush(true);
+    expect(player.playing, {'rain': 0});
+    await mixer.hush(false);
+    expect(player.playing, {'rain': .7});
+  });
+
   test('the night forest starts quieter', () {
     final mixer = HallSoundMixer(player: _FakePlayer());
     expect(mixer.volumeOf(_sound('forest_night')), .4);

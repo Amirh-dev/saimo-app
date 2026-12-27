@@ -9,6 +9,7 @@ import 'package:simo_learn/presentation/widgets/desktop_frame.dart';
 import 'package:simo_learn/presentation/screens/premium/index.dart' show openPremium;
 import 'package:simo_learn/presentation/screens/study_hall/study_desk_screen.dart';
 import 'package:simo_learn/presentation/screens/study_hall/aquarium_screen.dart';
+import 'package:simo_learn/features/study_hall/hall_sounds.dart';
 import 'package:simo_learn/features/study_hall/study_hall_api.dart';
 import 'package:simo_learn/presentation/screens/consultants/active_counselor_store.dart';
 import 'package:simo_learn/app/routes.dart';
@@ -20,12 +21,15 @@ import 'package:simo_learn/data/home_widgets/home_widget_snapshot.dart';
 import 'package:simo_learn/data/home_widgets/home_widgets.dart';
 import 'package:simo_learn/data/links/app_links.dart';
 import 'package:simo_learn/data/notifications/active_chat_tracker.dart';
+import 'package:simo_learn/data/notifications/call_notification.dart';
 import 'package:simo_learn/data/notifications/device_token_repository.dart';
 import 'package:simo_learn/data/notifications/notification_service.dart';
 import 'package:simo_learn/data/notifications/push_destination.dart';
 import 'package:simo_learn/data/notifications/task_reminder_service.dart';
 import 'package:simo_learn/data/notifications/timer_end_notice.dart';
 import 'package:simo_learn/features/announcements/announcements_repository.dart';
+import 'package:simo_learn/features/calls/call_store.dart';
+import 'package:simo_learn/features/calls/calls_repository.dart';
 import 'package:simo_learn/features/announcements/announcements_store.dart';
 import 'package:simo_learn/features/team_chat/messages_store.dart';
 import 'package:simo_learn/presentation/screens/messages/messages_screen.dart';
@@ -41,6 +45,9 @@ import 'package:simo_learn/features/profile/profile_cubit.dart';
 import 'package:simo_learn/presentation/screens/authentication/login/index.dart';
 import 'package:simo_learn/presentation/screens/authentication/otp_code/index.dart';
 import 'package:simo_learn/presentation/screens/authentication/register/index.dart';
+import 'package:simo_learn/presentation/screens/calls/call_host.dart';
+import 'package:simo_learn/presentation/screens/calls/call_layer.dart';
+import 'package:simo_learn/presentation/screens/chat/attachments/voice_player.dart';
 import 'package:simo_learn/presentation/screens/chat/chat_models.dart';
 import 'package:simo_learn/presentation/screens/chat/chat_repository.dart';
 import 'package:simo_learn/presentation/screens/chat/inbox_subscription_client.dart';
@@ -90,6 +97,7 @@ class MyApp extends StatelessWidget {
             AnnouncementsStore.instance.clear();
             MessagesStore.instance.clear();
             NotesStore.instance.clear();
+            CallStore.instance.clear();
             WidgetsBinding.instance.addPostFrameCallback((_) {
               final navigator = _rootNavigatorKey.currentState;
               if (navigator == null) return;
@@ -133,7 +141,7 @@ class MyApp extends StatelessWidget {
             GlobalCupertinoLocalizations.delegate,
           ],
           navigatorKey: _rootNavigatorKey,
-          navigatorObservers: [TaskTimerBannerRouteObserver()],
+          navigatorObservers: [TaskTimerBannerRouteObserver(), CallHosts.instance],
           builder: (context, child) {
             // Pin the direction: left alone it follows the browser/device
             // language, and a Persian one mirrors every screen laid out by
@@ -144,13 +152,20 @@ class MyApp extends StatelessWidget {
                 textDirection: TextDirection.ltr,
                 child: Stack(
                   children: [
-                    child ?? const SizedBox.shrink(),
-                    Align(
-                      alignment: Alignment.bottomCenter,
-                      child: TaskTimerBanner(navigatorKey: _rootNavigatorKey),
+                    CallLayer(
+                      store: CallStore.instance,
+                      child: Stack(
+                        children: [
+                          child ?? const SizedBox.shrink(),
+                          Align(
+                            alignment: Alignment.bottomCenter,
+                            child: TaskTimerBanner(navigatorKey: _rootNavigatorKey),
+                          ),
+                          TaskReportPrompt(navigatorKey: _rootNavigatorKey),
+                          SimoGuardNotice(navigatorKey: _rootNavigatorKey),
+                        ],
+                      ),
                     ),
-                    TaskReportPrompt(navigatorKey: _rootNavigatorKey),
-                    SimoGuardNotice(navigatorKey: _rootNavigatorKey),
                     // Web only: a newer release is out and this tab is on the old
                     // one.
                     const Align(
@@ -314,6 +329,7 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
   late final ConsultantRepository _consultantRepository;
   StreamSubscription<AuthState>? _authSubscription;
   StreamSubscription<InboxEvent>? _inboxEventSubscription;
+  StreamSubscription<InboxConnectionStatus>? _inboxStatusSubscription;
   bool _isAuthenticated = false;
   String? _registeredToken;
 
@@ -328,6 +344,10 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
 
   /// Whether the alarm page is showing, so a second tap does not stack one.
   bool _alarmOpen = false;
+
+  /// The call as it was at its last change, see [_onCallChanged].
+  bool _inCall = false;
+  bool _callFullScreen = false;
 
   @override
   void initState() {
@@ -354,9 +374,15 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
     // home row.
     NotificationService.instance.onAnnouncement =
         () => unawaited(AnnouncementsStore.instance.refresh(force: true));
+    NotificationService.instance.onCall = () => unawaited(CallStore.instance.refresh());
+    CallStore.instance.addListener(_onCallChanged);
     // Surface a notification for every new message that arrives over the live
     // socket while the user is not reading that exact conversation.
     _inboxEventSubscription = _inboxClient.events.listen(_handleInboxEvent);
+    // Calls that started or ended while the live connection was down.
+    _inboxStatusSubscription = _inboxClient.status.distinct().listen((status) {
+      if (status == InboxConnectionStatus.connected) unawaited(CallStore.instance.refresh());
+    });
     _handleAuthState(_authCubit.state);
     _authSubscription = _authCubit.stream.listen(_handleAuthState);
     // "بازگشت به اپلیکیشن" on the payment result page opens the app here.
@@ -392,9 +418,11 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
   @override
   void dispose() {
     AppTabsShell.selectedTab.removeListener(_reportTabView);
+    CallStore.instance.removeListener(_onCallChanged);
     WidgetsBinding.instance.removeObserver(this);
     _authSubscription?.cancel();
     _inboxEventSubscription?.cancel();
+    _inboxStatusSubscription?.cancel();
     unawaited(_inboxClient.dispose());
     super.dispose();
   }
@@ -405,6 +433,7 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
         state == AppLifecycleState.resumed;
     if (state == AppLifecycleState.resumed && _isAuthenticated) {
       unawaited(_inboxClient.connect(force: true));
+      CallStore.instance.resumed();
       final lastSync = _lastAlarmSync;
       if (lastSync == null ||
           DateTime.now().difference(lastSync) > const Duration(minutes: 15)) {
@@ -417,7 +446,48 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
     }
   }
 
+  void _onCallChanged() {
+    final store = CallStore.instance;
+    final inCall = switch (store.stage) {
+      CallStage.incoming || CallStage.connecting || CallStage.talking => true,
+      _ => false,
+    };
+    if (inCall != _inCall) {
+      _inCall = inCall;
+      unawaited(HallSoundMixer.shared.hush(inCall));
+      if (inCall) unawaited(ChatVoicePlayer.instance.stop());
+    }
+    // A call may open over the lock screen; the rest of the app must not.
+    if (_callFullScreen && !store.expanded) {
+      unawaited(TaskReminderService.instance.releaseLockScreen());
+    }
+    _callFullScreen = store.expanded;
+  }
+
+  /// The ringing notification, or one of its buttons, was tapped.
+  Future<void> _openCall(Map<String, String> data) async {
+    final store = CallStore.instance;
+    await store.refresh();
+    if (store.call?.id != data['callID'] || store.stage != CallStage.incoming) return;
+    switch (data['action']) {
+      case kCallActionAnswer:
+        await store.answer();
+      case kCallActionRefuse:
+        await store.end();
+      default:
+        store.open();
+    }
+  }
+
+  /// Back leaves the full-screen call for its island; the call goes on.
+  @override
+  Future<bool> didPopRoute() async => CallStore.instance.minimize();
+
   void _handleInboxEvent(InboxEvent event) {
+    if (event case CallUpdatedInboxEvent(:final call)) {
+      CallStore.instance.follow(call);
+      return;
+    }
     if (event case MessageEditedInboxEvent(:final message)) {
       MessagesStore.instance.applyEdit(chatID: message.chatID, messageID: message.id, text: message.content);
       return;
@@ -470,6 +540,11 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
     // login (also covers a cold launch where the UI isn't mounted yet).
     if (!_isAuthenticated) {
       NotificationService.instance.setPendingOpen(data);
+      return;
+    }
+
+    if (isCallPush(data)) {
+      unawaited(_openCall(data));
       return;
     }
 
@@ -751,6 +826,7 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
         ..attach(NotesRepository(context.read<GraphQLRepository>()),
             own: OwnNotesRepository(context.read<GraphQLRepository>()))
         ..refresh(force: true);
+      CallStore.instance.attach(CallsRepository(context.read<GraphQLRepository>()));
       // The FCM token may have been fetched before login (when registration was
       // skipped for lack of auth); register it now that we're authenticated.
       final token = NotificationService.instance.currentToken;
