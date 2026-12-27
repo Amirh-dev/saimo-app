@@ -23,10 +23,13 @@ import 'package:simo_learn/presentation/screens/tasks/task_report_popup.dart';
 import 'package:simo_learn/presentation/screens/tasks/task_timer_repository.dart';
 import 'package:simo_learn/presentation/screens/tasks/task_timer_service.dart';
 import 'package:simo_learn/presentation/screens/tasks/tasks_api.dart';
+import 'package:simo_learn/presentation/screens/tasks/title_history.dart';
+import 'package:simo_learn/presentation/screens/tasks/weekly_repeat.dart';
 import 'package:simo_learn/presentation/screens/tasks/weekly/checklists_popup.dart';
 import 'package:simo_learn/presentation/screens/tasks/weekly/plan_date_picker.dart';
 import 'package:simo_learn/presentation/screens/tasks/weekly/plan_widgets.dart';
 import 'package:simo_learn/presentation/screens/tasks/weekly/plan_sheets.dart';
+import 'package:simo_learn/presentation/screens/tasks/weekly/added_bar.dart';
 import 'package:simo_learn/presentation/screens/tasks/weekly/undo_bar.dart';
 import 'package:simo_learn/presentation/screens/tasks/weekly/week_header.dart';
 import 'package:simo_learn/presentation/screens/tasks/weekly/week_plan.dart';
@@ -210,6 +213,7 @@ class _TasksScreenState extends State<TasksScreen>
   final Set<String> _pendingStatusTaskIds = <String>{};
   static const Duration _modeSwitchDuration = Duration(milliseconds: 320);
   static const Duration _undoDuration = Duration(seconds: 5);
+  static const Duration _addedDuration = Duration(seconds: 8);
 
   /// Daily mode is for doing the day's tasks; weekly mode for planning the
   /// whole week. Both share [_selectedDate], so switching zooms in or out
@@ -217,6 +221,7 @@ class _TasksScreenState extends State<TasksScreen>
   TasksViewMode _mode = TasksViewMode.day;
   late final TasksApi _tasksApi;
   late final TagSuggestionRepository _tagSuggestions;
+  late final TitleHistory _titleHistory;
   late final WeeklyPlanController _week;
   final GlobalKey<WeeklyPlanViewState> _weekViewKey = GlobalKey();
 
@@ -225,6 +230,10 @@ class _TasksScreenState extends State<TasksScreen>
       ValueNotifier((first: 0, count: 2.5));
   ({String message, VoidCallback onUndo})? _undo;
   Timer? _undoTimer;
+
+  /// The task just added, while the bar offering the next one shows.
+  QuickTaskDraft? _added;
+  Timer? _addedTimer;
 
   bool get _isWeekMode => _mode == TasksViewMode.week;
 
@@ -235,6 +244,7 @@ class _TasksScreenState extends State<TasksScreen>
     _tasksApi = GraphQLTasksApi(context.read<GraphQLRepository>());
     _tagSuggestions =
         TagSuggestionRepository(context.read<GraphQLRepository>());
+    _titleHistory = TitleHistory(context.read<GraphQLRepository>());
     _week = WeeklyPlanController(_tasksApi)..addListener(_onWeekChanged);
 
     _timer.addListener(_onGlobalTimerChanged);
@@ -274,6 +284,7 @@ class _TasksScreenState extends State<TasksScreen>
     TasksScreen._todayRequests.removeListener(_showToday);
     _taskWrites?.cancel();
     _undoTimer?.cancel();
+    _addedTimer?.cancel();
     _week
       ..removeListener(_onWeekChanged)
       ..dispose();
@@ -317,6 +328,7 @@ class _TasksScreenState extends State<TasksScreen>
   void _setMode(TasksViewMode mode) {
     if (mode == _mode) return;
     _hideUndo();
+    _hideAdded();
     setState(() {
       _mode = mode;
       // The server only returns weeks up to the planning horizon.
@@ -454,6 +466,7 @@ class _TasksScreenState extends State<TasksScreen>
   // -------------------------------------------------------------- planning
 
   void _showUndo(String message, VoidCallback onUndo) {
+    _hideAdded(); // One bar at a time.
     _undoTimer?.cancel();
     setState(() => _undo = (message: message, onUndo: onUndo));
     _undoTimer = Timer(_undoDuration, _hideUndo);
@@ -463,6 +476,30 @@ class _TasksScreenState extends State<TasksScreen>
     _undoTimer?.cancel();
     _undoTimer = null;
     if (mounted && _undo != null) setState(() => _undo = null);
+  }
+
+  /// Says [draft] is in, and offers another like it.
+  void _showAdded(QuickTaskDraft draft) {
+    _hideUndo();
+    _addedTimer?.cancel();
+    setState(() => _added = draft);
+    _addedTimer = Timer(_addedDuration, _hideAdded);
+  }
+
+  void _hideAdded() {
+    _addedTimer?.cancel();
+    _addedTimer = null;
+    if (mounted && _added != null) setState(() => _added = null);
+  }
+
+  /// «برای امروز، ۴۵ دقیقه», «هر شنبه، چک‌لیست»
+  String _addedDetail(QuickTaskDraft draft) {
+    final when = draft.isWeekly
+        ? weeklyRepeatSummary(draft.weekdays.toSet())
+        : 'برای ${_dayPhrase(draft.day)}';
+    return convertToPersianNumbers(draft.isTimed
+        ? '$when، ${draft.timedMinutes} دقیقه'
+        : '$when، چک‌لیست');
   }
 
   /// Moves [task] to [day] and offers to take it back.
@@ -588,7 +625,10 @@ class _TasksScreenState extends State<TasksScreen>
     );
   }
 
-  Future<void> _openQuickAdd(Jalali day, {bool timed = true}) async {
+  Future<void> _openQuickAdd(Jalali day,
+      {bool timed = true, QuickTaskDraft? like}) async {
+    _hideAdded();
+    QuickTaskDraft? added;
     // Held until the sheet closes, so the new rows animate in where the
     // user can see them.
     final created = <Map<String, dynamic>>[];
@@ -601,22 +641,28 @@ class _TasksScreenState extends State<TasksScreen>
     // The start-up load needs a signed-in user and may have failed; the
     // sheet reads the tags whenever it needs them, so they can land late.
     GlobalData.instance.refreshParentTags();
+    unawaited(_titleHistory.load());
     await showQuickAddSheet(
       context,
       initialDay: day,
       today: _today,
       initialTimed: timed,
       firstTask: firstTask,
+      like: like,
+      completeTitle: _titleHistory.complete,
       suggestTags: _tagSuggestions.suggestTags,
       tagCatalog: () => GlobalData.instance.tagCatalog,
       onSubmit: (draft) async {
         try {
           final task = await _tasksApi.createQuickTask(draft);
           addedWeekly |= draft.isWeekly;
+          _titleHistory.add(draft);
           if (sheetOpen) {
             created.add(task);
+            added = draft;
           } else if (mounted) {
             _showCreated([task]);
+            _showAdded(draft);
             if (draft.isWeekly) unawaited(_reloadActiveView());
           }
           return null;
@@ -638,6 +684,8 @@ class _TasksScreenState extends State<TasksScreen>
           _playHintTaskId = first['id'] as String;
         }
         showReToast(context, 'اولین تسکت ساخته شد', ReToastType.success);
+      } else if (added != null) {
+        _showAdded(added!);
       }
       _showCreated(created);
     }
@@ -1453,13 +1501,7 @@ $kTaskFields
                         child: child,
                       ),
                     ),
-                    child: _undo == null
-                        ? const SizedBox.shrink()
-                        : UndoBar(
-                            key: ValueKey(_undo!.message),
-                            message: _undo!.message,
-                            onUndo: _undo!.onUndo,
-                          ),
+                    child: _buildBottomBar(),
                   ),
                 ),
               ],
@@ -1467,6 +1509,25 @@ $kTaskFields
           ),
         ],
       ),
+    );
+  }
+
+  /// The one bar over the tasks: a task just added, or a change to undo.
+  Widget _buildBottomBar() {
+    final added = _added;
+    if (added != null) {
+      return TaskAddedBar(
+        key: ObjectKey(added),
+        detail: _addedDetail(added),
+        onAddAnother: () => _openQuickAdd(added.day, like: added),
+      );
+    }
+    final undo = _undo;
+    if (undo == null) return const SizedBox.shrink();
+    return UndoBar(
+      key: ValueKey(undo.message),
+      message: undo.message,
+      onUndo: undo.onUndo,
     );
   }
 

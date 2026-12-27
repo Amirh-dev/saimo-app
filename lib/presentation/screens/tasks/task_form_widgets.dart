@@ -143,6 +143,8 @@ class TaskTextField extends StatefulWidget {
     this.textInputAction,
     this.onChanged,
     this.onSubmitted,
+    this.completion,
+    this.onComplete,
   });
 
   final TextEditingController controller;
@@ -159,6 +161,11 @@ class TaskTextField extends StatefulWidget {
   final TextInputAction? textInputAction;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
+
+  /// How the text could go on: shown faint right after what is typed, inside
+  /// the field, and taken by tapping it or «تکمیل». Null shows nothing.
+  final String? completion;
+  final VoidCallback? onComplete;
 
   @override
   State<TaskTextField> createState() => _TaskTextFieldState();
@@ -215,8 +222,63 @@ class _TaskTextFieldState extends State<TaskTextField>
     if (widget.maxLength != null) setState(() {});
   }
 
+  /// A letter that joins the one after it.
+  static final RegExp _joins = RegExp('[بپتثجچحخسشصضطظعغفقکكگلمنهیيئ]\$');
+
+  /// [TaskTextField.completion] where the typed text ends. Inside a word it
+  /// starts with a joiner, so the word reads as one.
+  Widget _ghost(TextStyle style, String rest) {
+    final typed = widget.controller.text;
+    final body = typed.trimRight();
+    final gap = typed.length - body.length;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          text: TextSpan(text: body, style: style),
+          textDirection: TextDirection.rtl,
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
+        )..layout();
+        // The field keeps this much at its edge for the caret.
+        final used = painter.width + 3;
+        painter.dispose();
+        // The text has filled the field and scrolls; «تکمیل» still works.
+        if (used > constraints.maxWidth - 24) return const SizedBox.shrink();
+        return Padding(
+          padding: EdgeInsets.only(right: used),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: TextFieldTapRegion(
+              child: GestureDetector(
+                key: const ValueKey('title-completion'),
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onComplete,
+                child: Text(
+                  '${gap > 0 ? ' ' * gap : _joins.hasMatch(body) ? '\u200d' : ''}'
+                  '$rest',
+                  style: style.copyWith(color: AppColors.dark5Color),
+                  textDirection: TextDirection.rtl,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final completion = widget.completion;
+    final style = Theme.of(context).textTheme.bodyLarge!.merge(TextStyle(
+          fontFamily: AppFonts.iranSansVar,
+          fontVariations: AppFonts.fontVariations(FontWeight.w700),
+          fontSize: 14.5,
+          height: 1.5,
+          color: AppColors.black1,
+        ));
     final multiline = widget.maxLines > 1;
     final hasError = widget.error != null;
     final focused = _focus.hasFocus;
@@ -252,42 +314,48 @@ class _TaskTextFieldState extends State<TaskTextField>
             multiline ? CrossAxisAlignment.start : CrossAxisAlignment.center,
         children: [
           Expanded(
-            child: TextField(
-              key: widget.fieldKey,
-              controller: widget.controller,
-              focusNode: _focus,
-              autofocus: widget.autofocus,
-              maxLength: widget.maxLength,
-              maxLines: widget.maxLines,
-              minLines: multiline ? 3 : 1,
-              textInputAction: widget.textInputAction,
-              onChanged: widget.onChanged,
-              onSubmitted: widget.onSubmitted,
-              onTapOutside: (_) => _focus.unfocus(),
-              textAlignVertical: TextAlignVertical.center,
-              inputFormatters: const [PersianDigitsInputFormatter()],
-              style: TextStyle(
-                fontFamily: AppFonts.iranSansVar,
-                fontVariations: AppFonts.fontVariations(FontWeight.w700),
-                fontSize: 14.5,
-                height: 1.5,
-                color: AppColors.black1,
-              ),
-              decoration: InputDecoration(
-                isDense: true,
-                border: InputBorder.none,
-                counterText: '',
-                contentPadding: EdgeInsets.zero,
-                hintText: widget.hint,
-                hintStyle: TextStyle(
-                  fontFamily: AppFonts.iranSansVar,
-                  fontVariations: AppFonts.fontVariations(FontWeight.w500),
-                  fontSize: 13.5,
-                  color: AppColors.gray,
+            child: Stack(
+              children: [
+                TextField(
+                  key: widget.fieldKey,
+                  controller: widget.controller,
+                  focusNode: _focus,
+                  autofocus: widget.autofocus,
+                  maxLength: widget.maxLength,
+                  maxLines: widget.maxLines,
+                  minLines: multiline ? 3 : 1,
+                  textInputAction: widget.textInputAction,
+                  onChanged: widget.onChanged,
+                  onSubmitted: widget.onSubmitted,
+                  onTapOutside: (_) => _focus.unfocus(),
+                  textAlignVertical: TextAlignVertical.center,
+                  inputFormatters: const [PersianDigitsInputFormatter()],
+                  style: style,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    border: InputBorder.none,
+                    counterText: '',
+                    contentPadding: EdgeInsets.zero,
+                    hintText: widget.hint,
+                    hintStyle: TextStyle(
+                      fontFamily: AppFonts.iranSansVar,
+                      fontVariations: AppFonts.fontVariations(FontWeight.w500),
+                      fontSize: 13.5,
+                      color: AppColors.gray,
+                    ),
+                  ),
                 ),
-              ),
+                if (completion != null)
+                  Positioned.fill(child: _ghost(style, completion)),
+              ],
             ),
           ),
+          if (completion != null) ...[
+            const SizedBox(width: 6),
+            // Part of the field: the keyboard stays, to add to the title.
+            TextFieldTapRegion(
+                child: _CompleteButton(onTap: widget.onComplete)),
+          ],
           if (widget.maxLength != null) ...[
             const SizedBox(width: 8),
             Padding(
@@ -734,6 +802,43 @@ class TaskFormHint extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// «تکمیل»: takes the faint rest of the title.
+class _CompleteButton extends StatelessWidget {
+  const _CompleteButton({required this.onTap});
+
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        key: const ValueKey('title-complete'),
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Container(
+            height: 34,
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              color: AppColors.black1,
+              borderRadius: BorderRadius.circular(100),
+            ),
+            child: const ReText(
+              'تکمیل',
+              fontSize: 12,
+              fontWeight: FontWeight.w900,
+              color: AppColors.white,
+            ),
+          ),
         ),
       ),
     );

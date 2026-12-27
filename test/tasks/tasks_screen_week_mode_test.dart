@@ -14,6 +14,7 @@ import 'package:simo_learn/features/onboarding/onboarding_store.dart';
 import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
 import 'package:simo_learn/presentation/screens/tasks/add_task/index.dart';
 import 'package:simo_learn/presentation/screens/tasks/index.dart';
+import 'package:simo_learn/presentation/screens/tasks/weekly/added_bar.dart';
 import 'package:simo_learn/presentation/screens/tasks/weekly/week_header.dart';
 import 'package:simo_learn/presentation/screens/tasks/weekly/week_plan.dart';
 
@@ -329,9 +330,66 @@ void main() {
     expect(
         [day.year, day.month, day.day], [today.year, today.month, today.day]);
 
+    // The sheet closed on the new row, and the bar says it is in.
+    expect(_key('quick-add-sheet'), findsNothing);
+    expect(find.text('تسک سریع'), findsOneWidget);
+    expect(_key('task-added-bar'), findsOneWidget);
+    expect(find.text('تسک ساخته شد'), findsOneWidget);
+    expect(find.text('برای امروز، ۴۵ دقیقه'), findsOneWidget);
+
+    // One tap opens the next, and the bar makes way.
+    await tester.tap(_key('task-added-another'));
+    await tester.pumpAndSettle();
+    expect(_key('quick-add-sheet'), findsOneWidget);
+    expect(_key('task-added-bar'), findsNothing);
+    await tester.enterText(_key('quick-add-title'), 'تسک دوم');
+    await tester.pump();
+    await tester.tap(_key('quick-add-submit'));
+    await tester.pumpAndSettle();
+    expect(repository.createdInputs, hasLength(2));
+    expect(find.text('تسک دوم'), findsOneWidget);
+    expect(_key('task-added-bar'), findsOneWidget);
+
+    // It leaves by itself.
+    await tester.pump(const Duration(seconds: 9));
+    await tester.pumpAndSettle();
+    expect(_key('task-added-bar'), findsNothing);
+  });
+
+  testWidgets('closing the sheet without adding shows no bar', (tester) async {
+    await _pumpTasksScreen(tester);
+    await tester.tap(_key('tasks-add-button'));
+    await tester.pumpAndSettle();
     Navigator.of(tester.element(_key('quick-add-sheet'))).pop();
     await tester.pumpAndSettle();
-    expect(find.text('تسک سریع'), findsOneWidget);
+    expect(_key('task-added-bar'), findsNothing);
+  });
+
+  testWidgets('the added bar fits the narrowest phone', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Center(
+        child: SizedBox(
+          width: 288, // A 320 px screen, less the margins.
+          child: TaskAddedBar(
+              detail: 'برای چهارشنبه، ۱۲۰ دقیقه', onAddAnother: () {}),
+        ),
+      ),
+    ));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the added bar fits a small phone', (tester) async {
+    await _pumpTasksScreen(tester);
+    await tester.binding.setSurfaceSize(const Size(360, 640));
+    await tester.pumpAndSettle();
+    await tester.tap(_key('tasks-add-button'));
+    await tester.pumpAndSettle();
+    await tester.enterText(_key('quick-add-title'), 'مرور');
+    await tester.pump();
+    await tester.tap(_key('quick-add-submit'));
+    await tester.pumpAndSettle();
+    expect(_key('task-added-bar'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('daily mode picks its day from the same week strip',

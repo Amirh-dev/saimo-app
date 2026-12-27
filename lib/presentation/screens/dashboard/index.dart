@@ -21,6 +21,7 @@ import 'package:simo_learn/presentation/screens/onboarding/welcome_screen.dart';
 import 'package:simo_learn/presentation/screens/dashboard/activity_widget.dart';
 import 'package:simo_learn/presentation/screens/dashboard/free_study_card.dart';
 import 'package:simo_learn/presentation/screens/dashboard/install_card.dart';
+import 'package:simo_learn/presentation/screens/dashboard/leftover_strip.dart';
 import 'package:simo_learn/presentation/screens/dashboard/live_tasks.dart';
 import 'package:simo_learn/presentation/screens/dashboard/study_metrics.dart';
 import 'package:simo_learn/presentation/screens/goals/index.dart';
@@ -280,6 +281,11 @@ class _DashboardContent extends StatelessWidget {
                       todayTasks: tasks,
                       onBack: cubit.load,
                     ),
+                  ),
+                  // What yesterday left undone, on days it left anything.
+                  LeftoverStrip(
+                    api: GraphQLTasksApi(context.read<GraphQLRepository>()),
+                    refreshedAt: state.tasksFetchedAt,
                   ),
                   // Today's plan: the second way to start, a planned task.
                   const SizedBox(height: 28),

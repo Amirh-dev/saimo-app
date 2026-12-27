@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:simo_learn/features/dashboard/dashboard_repository.dart';
 import 'package:simo_learn/features/dashboard/home_layout.dart';
+import 'package:simo_learn/presentation/screens/tasks/task_report_popup.dart';
 import 'package:simo_learn/presentation/widgets/app_page_transitions.dart';
 import 'package:simo_learn/presentation/widgets/re_text.dart';
 import 'package:simo_learn/utils/_utils.dart';
@@ -472,8 +473,8 @@ class _TodayActivityWidgetState extends State<TodayActivityWidget>
         planned > 0 ? ((done + partial + running) * 100 / planned).floor() : 0;
     final target = (widget.consistency?.targetPercentage ?? 70) / 100;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 22, 16, 16),
+    final bar = Padding(
+      padding: EdgeInsets.fromLTRB(16, 22, 16, planned > 0 ? 6 : 16),
       child: Row(
         children: [
           ReText(
@@ -539,6 +540,40 @@ class _TodayActivityWidgetState extends State<TodayActivityWidget>
               fontWeight: FontWeight.w600,
             ),
           ),
+        ],
+      ),
+    );
+    if (planned == 0) return bar;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [bar, _dayTotal(done + partial + running, planned)],
+    );
+  }
+
+  /// The bar in words: «۱ ساعت و ۵ دقیقه از ۲ ساعت و ۱۵ دقیقه».
+  Widget _dayTotal(int studied, int planned) {
+    String length(int minutes) => studiedLabel(Duration(minutes: minutes));
+    Widget text(String value) => ReText(
+          value,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: AppColors.gray,
+          maxLines: 1,
+          textAlign: TextAlign.right,
+        );
+    final finished = widget.tasks.where((task) => task.isDone).length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: Row(
+        children: [
+          Expanded(
+            child: text(studied == 0
+                ? 'برنامه‌ی امروز ${length(planned)}'
+                : '${length(studied)} از ${length(planned)}'),
+          ),
+          const SizedBox(width: 8),
+          text(convertToPersianNumbers(
+              '$finished از ${widget.tasks.length} تسک')),
         ],
       ),
     );

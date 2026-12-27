@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import 'package:simo_learn/presentation/screens/tasks/tasks_api.dart';
+import 'package:simo_learn/presentation/screens/tasks/title_history.dart';
 import 'package:simo_learn/presentation/screens/tasks/weekly/plan_sheets.dart';
 
 import 'support/task_fixtures.dart';
@@ -65,7 +66,9 @@ void main() {
       Jalali? day,
       bool timed = true,
       bool firstTask = false,
+      QuickTaskDraft? like,
       Future<List<String>> Function(String title)? suggest,
+      PastTask? Function(String typed)? complete,
     }) {
       drafts = [];
       handedOver = [];
@@ -77,6 +80,8 @@ void main() {
           today: testToday,
           initialTimed: timed,
           firstTask: firstTask,
+          like: like,
+          completeTitle: complete,
           suggestTags: suggest ?? (_) async => const ['ریاضی', 'فیزیک'],
           tagCatalog: () => (
             names: const ['ریاضی', 'فیزیک', 'حسابان', 'حسابداری', 'زیست'],
@@ -139,8 +144,78 @@ void main() {
       await tester.tap(_key('quick-add-submit'));
       await tester.pumpAndSettle();
       expect(drafts.single.timedMinutes, 25);
-      // Still the first task: the sheet closes.
       expect(_key('quick-add-sheet'), findsNothing);
+    });
+
+    group('finishing a title from past tasks', () {
+      const past = PastTask(
+          title: 'مرور مشتق', minutes: 60, tags: ['حسابان', 'آزمون / تست']);
+      PastTask? complete(String typed) => typed.length >= 2 &&
+              typed.length < past.title.length &&
+              past.title.startsWith(typed)
+          ? past
+          : null;
+      String title(WidgetTester tester) =>
+          tester.widget<TextField>(_key('quick-add-title')).controller!.text;
+
+      testWidgets('«تکمیل» brings the title, its length and its tags',
+          (tester) async {
+        await openQuickAdd(tester,
+            complete: complete, suggest: (_) async => const []);
+        expect(_key('title-complete'), findsNothing);
+        await tester.enterText(_key('quick-add-title'), 'مرور');
+        await tester.pump();
+        expect(_key('title-completion'), findsOneWidget);
+
+        await tester.tap(_key('title-complete'));
+        await _waitForSuggestions(tester);
+        expect(title(tester), 'مرور مشتق');
+        expect(_key('title-complete'), findsNothing);
+        // Still typing: there may be more to add.
+        expect(tester.testTextInput.isVisible, isTrue);
+
+        await tester.tap(_key('quick-add-submit'));
+        await tester.pumpAndSettle();
+        expect(drafts.single.timedMinutes, 60);
+        expect(drafts.single.tags, containsAll(['حسابان', 'آزمون / تست']));
+        expect(drafts.single.tags, isNot(contains('مطالعه')));
+      });
+
+      testWidgets('tapping the faint text works too; a chosen length stays',
+          (tester) async {
+        await openQuickAdd(tester,
+            complete: complete, suggest: (_) async => const []);
+        await _tapInSheet(tester, 'quick-add-minutes-25');
+        await tester.pumpAndSettle();
+        await tester.enterText(_key('quick-add-title'), 'مرور م');
+        await tester.pump();
+        await tester.ensureVisible(_key('quick-add-title'));
+        await tester.pumpAndSettle();
+        await tester.tap(_key('title-completion'));
+        await _waitForSuggestions(tester);
+        expect(title(tester), 'مرور مشتق');
+        await tester.tap(_key('quick-add-submit'));
+        await tester.pumpAndSettle();
+        expect(drafts.single.timedMinutes, 25);
+      });
+
+      testWidgets('ignored, it changes nothing; replaced, its tags go',
+          (tester) async {
+        await openQuickAdd(tester,
+            complete: complete, suggest: (_) async => const []);
+        await tester.enterText(_key('quick-add-title'), 'مرور');
+        await tester.pump();
+        await tester.tap(_key('title-complete'));
+        await _waitForSuggestions(tester);
+        await tester.enterText(_key('quick-add-title'), 'خلاصه شیمی');
+        await _waitForSuggestions(tester);
+        expect(_key('title-completion'), findsNothing);
+        await tester.tap(_key('quick-add-submit'));
+        await tester.pumpAndSettle();
+        expect(drafts.single.title, 'خلاصه شیمی');
+        expect(drafts.single.tags, isNot(contains('حسابان')));
+        expect(drafts.single.tags, isNot(contains('آزمون / تست')));
+      });
     });
 
     testWidgets('fields run title, tags, type and time, then day',
@@ -159,8 +234,7 @@ void main() {
       expect(minutes, lessThan(day));
     });
 
-    testWidgets('adds a timed task with a tag and stays open for the next',
-        (tester) async {
+    testWidgets('adds a timed task with a tag and closes', (tester) async {
       await openQuickAdd(tester);
 
       await tester.enterText(_key('quick-add-title'), 'تست فصل ۲');
@@ -170,7 +244,13 @@ void main() {
       await _tapInSheet(tester, 'quick-add-minutes-60');
       await _tapInSheet(
           tester, 'quick-add-tag-ریاضی'); // suggested, off: turn on
-      await tester.drag(find.descendant(of: _key('quick-add-sheet'), matching: find.byType(Scrollable)).first, const Offset(0, -300));
+      await tester.drag(
+          find
+              .descendant(
+                  of: _key('quick-add-sheet'),
+                  matching: find.byType(Scrollable))
+              .first,
+          const Offset(0, -300));
       await tester.pumpAndSettle();
       await tester.tap(_key('week-day-chip-4').hitTestable().first);
       await tester.pump();
@@ -183,15 +263,33 @@ void main() {
       expect(draft.timedMinutes, 60);
       expect(draft.tags, ['ریاضی', 'مطالعه']);
 
-      expect(_key('quick-add-sheet'), findsOneWidget);
-      expect(tester.widget<TextField>(_key('quick-add-title')).controller!.text,
-          isEmpty);
-      expect(find.text('تست فصل ۲'), findsOneWidget); // listed as added
-      // Shown above the title, not under the tags.
-      expect(
-        tester.getTopLeft(find.text('تست فصل ۲')).dy,
-        lessThan(tester.getTopLeft(_key('quick-add-title')).dy),
+      // The screen behind takes it from here.
+      expect(_key('quick-add-sheet'), findsNothing);
+    });
+
+    testWidgets('another one starts with the last one\'s type, length and days',
+        (tester) async {
+      await openQuickAdd(
+        tester,
+        like: QuickTaskDraft(
+          title: 'قبلی',
+          day: testToday,
+          timedMinutes: 60,
+          tags: const ['ریاضی'],
+          weekdays: const ['SAT', 'MON'],
+        ),
       );
+      expect(find.text('قبلی'), findsNothing);
+      await tester.enterText(_key('quick-add-title'), 'مرور');
+      await tester.pump();
+      await tester.tap(_key('quick-add-submit'));
+      await tester.pumpAndSettle();
+
+      final draft = drafts.single;
+      expect(draft.timedMinutes, 60);
+      expect(draft.weekdays, ['SAT', 'MON']);
+      // Tags come from the new title, not the last task.
+      expect(draft.tags, ['مطالعه']);
     });
 
     testWidgets(
@@ -272,7 +370,7 @@ void main() {
       expect(find.text(warning), findsNothing);
     });
 
-    testWidgets('offers up to two hours, and checklist tasks', (tester) async {
+    testWidgets('offers two hours', (tester) async {
       await openQuickAdd(tester);
 
       await _tapInSheet(tester, 'quick-add-minutes-120');
@@ -280,13 +378,7 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
 
-      await _tapInSheet(tester, 'quick-add-type-checklist');
-      await tester.pumpAndSettle();
-      await tester.enterText(_key('quick-add-title'), 'خرید کتاب');
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pumpAndSettle();
-
-      expect(drafts.map((draft) => draft.timedMinutes), [120, null]);
+      expect(drafts.single.timedMinutes, 120);
     });
 
     testWidgets('needs a title and does not offer past days', (tester) async {
@@ -415,9 +507,6 @@ void main() {
       await tester.tap(_key('quick-add-submit'));
       await tester.pumpAndSettle();
       expect(drafts.single.tags, ['فیزیک', 'ریاضی', 'فصل ۳', 'مطالعه']);
-
-      // The next task starts with no tags again.
-      expect(_key('quick-add-tags-hint'), findsOneWidget);
     });
 
     testWidgets('typing a tag offers the known tags that match',
