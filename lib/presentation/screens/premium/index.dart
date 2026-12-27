@@ -638,11 +638,11 @@ class _SkinsBenefit extends StatelessWidget {
             icon: SolarIconsBold.crown,
             iconBg: Color(0xFFF1ECFF),
             iconColor: Color(0xFF7A5AF0),
-            title: 'اسکین‌های ویژه برای موچی',
+            title: 'اسکین‌ها و آیتم‌های ویژه برای موچی',
           ),
           const SizedBox(height: 8),
           const _Body(
-              'جادوگر، سامورایی، گارد جاویدان، فضانورد و شخصیت‌های دیگر، هر کدام در دو نسخه. اسکین‌های تازه هم به‌مرور اضافه می‌شوند.'),
+              'جادوگر، سامورایی، گارد جاویدان، فضانورد و شخصیت‌های دیگر، هر کدام در دو نسخه. مو، لباس، کلاه، دستبند، تتو و همراه‌های ویژه را هم می‌توانید به دلخواه با هم ترکیب کنید.'),
           const SizedBox(height: 12),
           SizedBox(
             height: 92,
@@ -847,6 +847,7 @@ class _CompareTable extends StatelessWidget {
     ('بلاک‌های جزوه به جز تیتر و متن', '۲۰ تا', 'نامحدود'),
     ('کمد موچی و آیتم‌های ساعت مطالعه', '✓', '✓'),
     ('اسکین‌های ویژه', null, '✓'),
+    ('مو، لباس، کلاه و آیتم‌های ویژهٔ موچی', null, '✓'),
     ('نسخه‌های افسانه‌ای', null, '✓'),
     ('گزارش هفتگی PDF', null, '✓'),
     ('پاسخ تیم سایمو', 'عادی', 'سریع‌تر'),
@@ -1185,7 +1186,7 @@ class _EndedCard extends StatelessWidget {
                 fontSize: 15, fontWeight: FontWeight.w900, color: _ink, textAlign: TextAlign.right),
             const SizedBox(height: 4),
             const ReText(
-                'اسکین‌های ویژهٔ موچی و گزارش هفتگی فعلاً بسته شده‌اند. با تمدید اشتراک، دوباره به همهٔ آن‌ها دسترسی خواهید داشت.',
+                'اسکین‌ها و آیتم‌های ویژهٔ موچی و گزارش هفتگی فعلاً بسته شده‌اند. با تمدید اشتراک، دوباره به همهٔ آن‌ها دسترسی خواهید داشت.',
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
                 color: _muted,

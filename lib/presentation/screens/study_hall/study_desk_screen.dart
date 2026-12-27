@@ -821,7 +821,18 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
                       offset: Offset(0, _saver ? 0 : math.sin(_fx.value * 2 * math.pi) * 1.4),
                       child: child,
                     ),
-                    child: SvgPicture.string(hallAvatarSvg(me, mood: _timer.isRunning ? 'focus' : 'normal'), fit: BoxFit.fill),
+                    // Drawn past its tap area: big hair, hats and wings reach
+                    // out of it (1.28 scene px per unit, same feet).
+                    child: OverflowBox(
+                      alignment: Alignment.bottomCenter,
+                      minWidth: 256,
+                      maxWidth: 256,
+                      minHeight: 253.4,
+                      maxHeight: 253.4,
+                      child: SvgPicture.string(
+                          hallMochiSvg(me.look, viewBox: '-100 -202 200 198', mood: _timer.isRunning ? 'focus' : 'normal'),
+                          fit: BoxFit.fill),
+                    ),
                   ),
                 ),
               ),
@@ -833,6 +844,18 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
                   ),
                 ),
               ),
+              // Your companion stands on the task books.
+              if (me.look.petItem case final pet?)
+                Positioned(
+                  left: 57 - 60,
+                  top: 265 - 116,
+                  width: 120,
+                  height: 120,
+                  child: IgnorePointer(
+                    key: const ValueKey('desk-pet'),
+                    child: SvgPicture.string(hallItemSvg(HallSlot.pet, pet, viewBox: '40 84 120 120')),
+                  ),
+                ),
               // While the timer runs an open book lies in front of you, and
               // now and then a page turns.
               Positioned(

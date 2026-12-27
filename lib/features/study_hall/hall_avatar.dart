@@ -4,6 +4,8 @@
 /// as they were and round-trip unchanged.
 library;
 
+import 'dart:math' as math;
+
 import 'package:simo_learn/features/study_hall/hall_mochi.dart';
 
 const hallSkins = ['#FFE8DA', '#F8D9C4', '#EBC2A2', '#C99A76', '#8F6449'];
@@ -131,12 +133,20 @@ class HallAvatar {
 /// origin at the bottom centre, about 172 high. With [silhouette] set, every
 /// part is that one colour (the far-away figures in other windows). [phones]
 /// puts headphones on (a sound is playing); [mood] is normal, focus or happy.
+/// Premium hair, hats and wings reach higher and wider: [viewBox] then grows
+/// in its own proportions, so nothing is cut off and frames stay as they are.
 String hallAvatarSvg(HallAvatar a, {String? silhouette, String viewBox = '-60 -176 120 172', bool phones = false, String mood = 'normal'}) =>
-    hallMochiSvg(a.look, silhouette: silhouette, viewBox: viewBox, phones: phones, mood: mood);
+    hallMochiSvg(a.look, silhouette: silhouette, viewBox: a.look.needsRoom ? _roomier(viewBox) : viewBox, phones: phones, mood: mood);
+
+String _roomier(String viewBox) {
+  final [x, y, w, h] = [for (final v in viewBox.split(' ')) double.parse(v)];
+  final top = math.min(y, -198.0), tall = y + h - top, wide = w * tall / h;
+  return '${(x + w / 2 - wide / 2).toStringAsFixed(1)} $top ${wide.toStringAsFixed(1)} $tall';
+}
 
 /// [hallAvatarSvg] for a bare look (the wardrobe's previews).
-String hallMochiSvg(HallMochi m, {String? silhouette, String viewBox = '-60 -176 120 172', bool phones = false, String mood = 'normal'}) {
-  var g = hallMochiElements(m, phones: phones, mood: mood);
+String hallMochiSvg(HallMochi m, {String? silhouette, String viewBox = '-60 -176 120 172', bool phones = false, String mood = 'normal', bool pet = false}) {
+  var g = hallMochiElements(m, phones: phones, mood: mood, pet: pet);
   if (silhouette != null) {
     g = g
         .replaceAllMapped(RegExp(r'(fill|stroke)="(#[0-9A-Fa-f]{6}|url\(#[^)]*\))"'), (m) => '${m[1]}="$silhouette"')

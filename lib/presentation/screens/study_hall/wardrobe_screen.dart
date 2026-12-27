@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -16,8 +18,10 @@ export 'wardrobe_unlock.dart' show showWardrobeUnlock;
 /// «کمد موچی»: hair (and its colour), outfit, hat, accessory, wrist,
 /// and tattoo, a few of each open from the start and the rest unlocked by total study hours. Locked items can be
 /// tried on but not saved (docs: docs/design/study-hall/remote-items/wardrobe.html).
-/// The «ویژه» tab (premium skins) shows while premium is on sale; its skins
-/// are tried on freely and saved with اشتراک ویژه.
+/// The «ویژه» tab (premium skins) shows while premium is on sale. The other
+/// tabs then mix in premium items, one free and one premium in turn, so they
+/// are seen (user, 27 Dec 2026). All are tried on freely and saved with
+/// اشتراک ویژه.
 class WardrobeScreen extends StatefulWidget {
   const WardrobeScreen({super.key, required this.initial, required this.totalSeconds, this.loadPremium});
 
@@ -55,6 +59,15 @@ const _vbTall = '-76 -196 152 192';
 /// The arms, for wrist items.
 const _vbArms = '-72 -86 144 84';
 
+/// The one arm premium wrist items are on, with room for their glow.
+const _vbArm = '-14 -116 120 114';
+
+/// A companion beside Mochi.
+const _vbPet = '-164 -104 104 102';
+
+/// Premium items: tall hair, hats, wings.
+const _vbRoomy = '-90 -198 180 196';
+
 /// Skins with capes, wings and swords.
 const _vbSkin = '-92 -204 184 202';
 
@@ -67,7 +80,7 @@ String _slotThing(HallSlot s, HallItem i) => switch (s) {
       HallSlot.outfit => 'لباس ${i.name}',
       HallSlot.hair => 'موی ${i.name}',
       HallSlot.tattoo => 'تتوی ${i.name}',
-      HallSlot.acc || HallSlot.hat || HallSlot.wrist || HallSlot.skin => i.name,
+      HallSlot.acc || HallSlot.hat || HallSlot.pet || HallSlot.wrist || HallSlot.skin => i.name,
     };
 
 /// Hair, outfit, hat and acc: a skin covers them.
@@ -130,14 +143,15 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
   List<HallSlot> get _slots => [
         if (_premiumOn || _m.skin != 'none') HallSlot.skin,
         for (final s in HallSlot.values)
-          if (s != HallSlot.skin) s,
+          // Companions are all premium.
+          if (s != HallSlot.skin && (s != HallSlot.pet || _premiumOn || _m.pet != 'none')) s,
       ];
 
   bool _needsPremium(HallItem i) => i.premium && !_premium;
 
   void _wear(HallSlot slot, HallItem item) {
     HapticFeedback.selectionClick();
-    if (_needsPremium(item)) AppAnalytics.instance.premiumGateShown('skin');
+    if (_needsPremium(item)) AppAnalytics.instance.premiumGateShown(slot == HallSlot.skin ? 'skin' : 'wardrobe');
     setState(() => _m = _m.wear(slot, item.id));
   }
 
@@ -148,6 +162,8 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
       final i = hallItem(s, m.of(s));
       if (i != null && (i.hours * 3600 > _total || _needsPremium(i))) m = m.wear(s, widget.initial.of(s));
     }
+    // Big hair tried on took the hat off; it goes back with the hair.
+    if (m.hat == 'none' && m.hair != _m.hair) m = m.copyWith(hat: widget.initial.hat);
     // Taking hair, outfit… back off a skin-free look may have taken the
     // skin off; the saved look decides.
     if (hallItem(HallSlot.skin, widget.initial.skin) case final i? when !_needsPremium(i)) m = m.copyWith(skin: widget.initial.skin);
@@ -176,7 +192,18 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                     const SizedBox(height: 12),
                     _tabs(),
                     const SizedBox(height: 12),
-                    _grid(_tab, _ordered(hallWardrobe[_tab]!)),
+                    if (_tab == HallSlot.wrist && _m.armsCovered) ...[
+                      const ReText('این لباس دست‌ها رو می‌پوشونه. دستبند با لباس‌های دیگه دیده می‌شه.',
+                          key: ValueKey('wardrobe-arms-covered'),
+                          fontSize: 12.5,
+                          fontWeight: 700,
+                          color: _muted,
+                          textAlign: TextAlign.right,
+                          maxLines: 2,
+                          overflow: TextOverflow.visible),
+                      const SizedBox(height: 10),
+                    ],
+                    _grid(_tab, _mixed(hallWardrobe[_tab]!)),
                     if (_tab == HallSlot.hair) ...[
                       const SizedBox(height: 14),
                       const ReText('رنگ مو', fontSize: 14, fontWeight: 1000, color: AppColors.black1, textAlign: TextAlign.right),
@@ -233,7 +260,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
             Positioned.fill(
               top: 10,
               child: SvgPicture.string(
-                hallMochiSvg(_m, viewBox: '-84 -198 168 196', mood: tryOn ? 'normal' : 'happy'),
+                hallMochiSvg(_m, viewBox: '-150 -198 300 196', mood: tryOn ? 'normal' : 'happy', pet: true),
                 key: const ValueKey('wardrobe-preview'),
                 alignment: Alignment.bottomCenter,
               ),
@@ -341,15 +368,18 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
   /// The thumbnail look for [item] in [slot]: your Mochi wearing it.
   String _thumb(HallSlot slot, String id) {
     // Other tabs show your Mochi without its skin, or nothing would change.
+    final premium = hallItem(slot, id)?.premium == true;
     final m = (_covered.contains(slot) || slot == HallSlot.tattoo ? _m.copyWith(skin: 'none') : _m).wear(slot, id);
     return switch (slot) {
       HallSlot.skin => hallMochiSvg(m, viewBox: _vbSkin),
       // Tattoos are small: the face only, without anything on the head.
       HallSlot.tattoo => hallMochiSvg(m.copyWith(hair: 'none', acc: 'none', hat: 'none'), viewBox: '-52 -112 104 96'),
-      HallSlot.hair => hallMochiSvg(m.copyWith(acc: 'none', hat: 'none'), viewBox: _vbTall),
-      HallSlot.wrist => hallMochiSvg(m, viewBox: _vbArms),
-      HallSlot.hat => hallMochiSvg(m, viewBox: _vbTall),
-      _ => hallMochiSvg(m, viewBox: _vbWhole),
+      HallSlot.hair => hallMochiSvg(m.copyWith(acc: 'none', hat: 'none'), viewBox: premium ? _vbRoomy : _vbTall),
+      // A sleeve over the hands would hide every one of them.
+      HallSlot.wrist => hallMochiSvg(m.armsCovered ? m.copyWith(outfit: 'hoodie') : m, viewBox: premium ? _vbArm : _vbArms),
+      HallSlot.hat => hallMochiSvg(m, viewBox: premium ? _vbRoomy : _vbTall),
+      HallSlot.pet => hallMochiSvg(m, viewBox: premium ? _vbPet : _vbWhole, pet: true),
+      _ => hallMochiSvg(m, viewBox: premium ? _vbRoomy : _vbWhole),
     };
   }
 
@@ -362,6 +392,23 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     final locked = [for (final i in items) if (i.hours * 3600 > _total) i]
       ..sort((a, b) => a.hours != b.hours ? a.hours.compareTo(b.hours) : pos[a]!.compareTo(pos[b]!));
     return [...open, ...locked];
+  }
+
+  /// One free item, one premium, in turn (after «هیچی»); what is left of
+  /// either kind follows. Premium ones show only while premium is on sale,
+  /// or when worn.
+  List<HallItem> _mixed(List<HallItem> items) {
+    if (_tab == HallSlot.skin) return _ordered(items);
+    final free = _ordered([for (final i in items) if (!i.premium) i]);
+    final paid = [for (final i in items) if (i.premium && (_premiumOn || _m.of(_tab) == i.id)) i];
+    final first = free.isNotEmpty && free.first.id == 'none' ? 1 : 0;
+    return [
+      ...free.take(first),
+      for (var k = 0; k < math.max(free.length - first, paid.length); k++) ...[
+        if (first + k < free.length) free[first + k],
+        if (k < paid.length) paid[k],
+      ],
+    ];
   }
 
   Widget _grid(HallSlot slot, List<HallItem> items) => GridView.count(
@@ -379,7 +426,8 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
               name: i.name,
               selected: _m.of(slot) == i.id,
               hours: i.hours * 3600 > _total && !_needsPremium(i) ? i.hours : null,
-              premium: _needsPremium(i),
+              // In the mixed tabs the mark stays for subscribers too.
+              premium: _needsPremium(i) || (i.premium && slot != HallSlot.skin),
               legend: i.premium && i.hours > 0,
               progress: i.hours == 0 ? 1 : (_total / (i.hours * 3600)).clamp(0, 1).toDouble(),
               onTap: () => _wear(slot, i),
@@ -466,7 +514,9 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     );
   }
 
-  /// A premium skin tried on without premium: keep it with اشتراک ویژه.
+  bool _isSkin(HallItem item) => identical(item, _m.skinItem);
+
+  /// A premium item tried on without premium: keep it with اشتراک ویژه.
   Widget _premiumBar(HallItem item) => Container(
         key: const ValueKey('wardrobe-premium'),
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
@@ -479,10 +529,10 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(color: _gold, borderRadius: BorderRadius.circular(100)),
-                child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.workspace_premium_rounded, size: 13, color: Color(0xFF4A3200)),
-                  SizedBox(width: 3),
-                  ReText('اسکین ویژه', fontSize: 11, fontWeight: 900, color: Color(0xFF4A3200)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.workspace_premium_rounded, size: 13, color: Color(0xFF4A3200)),
+                  const SizedBox(width: 3),
+                  ReText(_isSkin(item) ? 'اسکین ویژه' : 'آیتم ویژه', fontSize: 11, fontWeight: 900, color: const Color(0xFF4A3200)),
                 ]),
               ),
               const SizedBox(width: 8),
@@ -492,7 +542,9 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
             ReText(
               item.hours > 0
                   ? 'این نسخهٔ افسانه‌ای با اشتراک ویژه و ${item.hours} ساعت مطالعه باز می‌شود.'
-                  : 'این اسکین مخصوص اشتراک ویژه است. با فعال کردن اشتراک، آن را نگه می‌دارید و بقیهٔ اسکین‌های ویژه هم برایتان باز می‌شود.',
+                  : !_isSkin(item)
+                      ? 'این آیتم مخصوص اشتراک ویژه است. با فعال کردن اشتراک، آن را نگه می‌دارید و بقیهٔ آیتم‌ها و اسکین‌های ویژه هم برایتان باز می‌شود.'
+                      : 'این اسکین مخصوص اشتراک ویژه است. با فعال کردن اشتراک، آن را نگه می‌دارید و بقیهٔ اسکین‌های ویژه هم برایتان باز می‌شود.',
               fontSize: 12.5,
               fontWeight: 700,
               color: _muted,

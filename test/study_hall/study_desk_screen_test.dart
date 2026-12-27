@@ -14,6 +14,8 @@ import 'package:simo_learn/data/graphql/graphql_console_logger.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/features/focus/focus_mode.dart';
 import 'package:simo_learn/features/free_study/free_study.dart';
+import 'package:simo_learn/features/study_hall/hall_avatar.dart';
+import 'package:simo_learn/features/study_hall/hall_mochi.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar_store.dart';
 import 'package:simo_learn/features/study_hall/hall_sounds.dart';
 import 'package:simo_learn/features/study_hall/study_hall_api.dart';
@@ -773,6 +775,47 @@ void main() {
       return data!.buffer.asUint8List();
     });
     File('$shotDir/desk_free_sheet.png').writeAsBytesSync(png2!);
+    await close(tester);
+  });
+
+  testWidgets('your companion stands on the desk', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await HallAvatarStore.instance.save(HallAvatar.fallback.copyWith(mochi: const HallMochi(pet: 'owl')));
+    await open(tester, saver: true);
+    expect(find.byKey(const ValueKey('desk-pet')), findsOneWidget);
+    // It never takes the books' taps.
+    await tester.tap(find.byKey(const ValueKey('desk-obj-tasks')));
+    await settle(tester);
+    expect(find.text('استوکیومتری'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('premium looks on the desk screenshot', skip: shotDir == null, (tester) async {
+    final looks = [
+      const HallMochi(color: 5, hair: 'fire', outfit: 'phoenix', acc: 'none', tattoo: 'wildfire', pet: 'fox', wrist: 'blueflame'),
+      const HallMochi(color: 4, hair: 'galaxy', hat: 'mooncrown', outfit: 'cosmos', acc: 'none', tattoo: 'galaxyface', pet: 'owl'),
+      const HallMochi(color: 2, hair: 'neon', outfit: 'neonjacket', acc: 'none', tattoo: 'circuit', pet: 'robot', wrist: 'plasma'),
+      const HallMochi(color: 0, hair: 'blossom', outfit: 'garden', acc: 'butterfly', tattoo: 'blossomface', pet: 'moonbunny'),
+      for (final p in ['nightcat', 'penguin', 'panda', 'axolotl', 'cactus', 'ghost', 'simurgh', 'cheetah']) HallMochi(color: p.length % 8, pet: p, acc: 'none'),
+    ];
+    for (final (i, look) in looks.indexed) {
+      timer.clear();
+      HallAvatarStore.instance.reset();
+      await tester.pumpWidget(const SizedBox());
+      SharedPreferences.setMockInitialValues({});
+      await HallAvatarStore.instance.save(HallAvatar.fallback.copyWith(mochi: look));
+      await open(tester, saver: true, clock: i.isEven ? _night : _day);
+      await settle(tester);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 400)));
+      await settle(tester);
+      final b = tester.renderObject<RenderRepaintBoundary>(find.byKey(const ValueKey('shot')));
+      final png = await tester.runAsync(() async {
+        final image = await b.toImage(pixelRatio: 2);
+        final data = await image.toByteData(format: ui.ImageByteFormat.png);
+        return data!.buffer.asUint8List();
+      });
+      File('$shotDir/desk_premium_$i.png').writeAsBytesSync(png!);
+    }
     await close(tester);
   });
 

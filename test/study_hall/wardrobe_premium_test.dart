@@ -127,6 +127,73 @@ void main() {
     expect(find.byKey(const ValueKey('wardrobe-locked')), findsOneWidget);
   });
 
+  /// Item ids of [slot] in the order the grid shows them.
+  List<String> order(WidgetTester tester, String slot) => [
+        for (final w in tester.widgetList(find.byWidgetPredicate(
+            (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('wardrobe-item-$slot-'))))
+          (w.key! as ValueKey<String>).value.substring('wardrobe-item-$slot-'.length),
+      ];
+
+  Future<void> tapKey(WidgetTester tester, String key) async {
+    await tester.ensureVisible(find.byKey(ValueKey(key)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey(key)));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('one free item, one premium, in turn', (tester) async {
+    await pump(tester, _status());
+    final hair = order(tester, 'hair');
+    expect(hair.first, 'none');
+    bool paid(String id) => hallItem(HallSlot.hair, id)!.premium;
+    for (var k = 1; k <= 24; k++) {
+      expect(paid(hair[k]), k.isEven, reason: hair[k]);
+    }
+    expect(hair.length, 30);
+    expect(hair.toSet().length, 30);
+    for (final s in ['hair', 'outfit', 'hat', 'acc', 'pet', 'wrist', 'tattoo']) {
+      await tapKey(tester, 'wardrobe-tab-$s');
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await tester.pumpAndSettle();
+      await _shot(tester, 'wardrobe_mix_$s');
+    }
+  });
+
+  testWidgets('off sale there are no premium items and no companions', (tester) async {
+    await pump(tester, _status(enabled: false));
+    expect(order(tester, 'hair').length, 18);
+    expect(find.byKey(const ValueKey('wardrobe-tab-pet')), findsNothing);
+  });
+
+  testWidgets('premium hair is tried on, asks for premium, and gives the hat back', (tester) async {
+    await pump(tester, _status(), initial: const HallMochi(hat: 'cap'));
+    await tapKey(tester, 'wardrobe-item-hair-fire');
+    expect(find.byKey(const ValueKey('wardrobe-premium')), findsOneWidget);
+    expect(find.text('آیتم ویژه'), findsOneWidget);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pumpAndSettle();
+    await _shot(tester, 'wardrobe_item_gate');
+    await tapKey(tester, 'wardrobe-undo');
+    expect(find.byKey(const ValueKey('wardrobe-premium')), findsNothing);
+    // Back to the saved look: nothing to save.
+    expect(tester.widget<FilledButton>(find.byKey(const ValueKey('wardrobe-save'))).onPressed, isNull);
+  });
+
+  testWidgets('with premium a companion and a bracelet are saved, and covered arms are explained', (tester) async {
+    final results = await pump(tester, _status(active: true), initial: const HallMochi(outfit: 'teacup'));
+    await tapKey(tester, 'wardrobe-tab-pet');
+    await tapKey(tester, 'wardrobe-item-pet-fox');
+    await tapKey(tester, 'wardrobe-tab-wrist');
+    expect(find.byKey(const ValueKey('wardrobe-arms-covered')), findsOneWidget);
+    await tapKey(tester, 'wardrobe-item-wrist-rune');
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pumpAndSettle();
+    await _shot(tester, 'wardrobe_pet_saved');
+    await tapKey(tester, 'wardrobe-save');
+    expect(results.single!.look!.pet, 'fox');
+    expect(results.single!.look!.wrist, 'rune');
+  });
+
   test('the phone drops a premium skin the server no longer serves', () async {
     SharedPreferences.setMockInitialValues({});
     final store = HallAvatarStore.instance..reset();

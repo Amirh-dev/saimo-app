@@ -372,7 +372,14 @@ mutation SetHallAvatar($avatar: String!) {
 
   static const _wardrobe = r'''
 query HallWardrobe {
-  hallWardrobe { version items { slot id name hours wear face top phones premium back color } }
+  hallWardrobe(premiumItems: true) { version items { slot id name hours wear face top phones premium back color big coversArms } }
+}
+''';
+
+  /// Asked first: the list is large and seldom changes.
+  static const _wardrobeVersion = r'''
+query HallWardrobeVersion {
+  hallWardrobe(premiumItems: true) { version }
 }
 ''';
 
@@ -381,8 +388,9 @@ query HallWardrobe {
   /// Marks a copy saved as the server sent it. Copies without it were saved
   /// after parsing, so a build that did not know a slot (skins before
   /// 1.0.53) dropped those items, under the server's own version; such a
-  /// copy is not trusted.
-  static const _wardrobeFormat = 2;
+  /// copy is not trusted. Format 2 (before 1.0.72) lacks the premium hair,
+  /// hats… and the companions: this build's own first batch is fuller.
+  static const _wardrobeFormat = 3;
   static bool _wardrobeTried = false;
 
   /// Puts the server's wardrobe in use: the copy kept from last time at once,
@@ -405,6 +413,8 @@ query HallWardrobe {
       }
     } catch (_) {}
     try {
+      final now = (await _request(query: _wardrobeVersion))['hallWardrobe'] as Map<String, dynamic>;
+      if (now['version'] == hallCatalog.version) return;
       final w = (await _request(query: _wardrobe))['hallWardrobe'] as Map<String, dynamic>;
       final items = w['items'] as List;
       final fresh = HallCatalog.parse(w['version'] as String, items);

@@ -70,8 +70,65 @@ void main() {
 
   test('the first batch is the backend copy and keeps the 70-hour jobs', () {
     expect(hallCatalog.version, 'bundled');
-    expect([for (final s in HallSlot.values) hallWardrobe[s]!.length], [18, 21, 17, 15, 13, 16, 53]);
+    expect([for (final s in HallSlot.values) hallWardrobe[s]!.length], [30, 33, 28, 24, 13, 23, 26, 53]);
     expect(hallItem(HallSlot.acc, 'goldphones')!.phones, isTrue);
+  });
+
+  group('premium items', () {
+    test('all 76 are premium, need no hours, and are there with their backs', () {
+      final paid = [
+        for (final s in HallSlot.values)
+          if (s != HallSlot.skin)
+            for (final i in hallWardrobe[s]!)
+              if (i.premium) i,
+      ];
+      expect(paid.length, 76);
+      expect(paid.every((i) => i.hours == 0), isTrue);
+      final cape = hallItem(HallSlot.outfit, 'cosmos')!;
+      expect(cape.back, isNotEmpty);
+      expect(hallMochiElements(const HallMochi(outfit: 'cosmos')), startsWith(cape.back.substring(0, 20)));
+    });
+
+    test('the bodies under sleeves take the body colour', () {
+      final svg = hallMochiSvg(const HallMochi(color: 2, outfit: 'velvet'));
+      expect(svg, isNot(contains('#FEDCBA')));
+    });
+
+    test('a hat hides big hair and gives it back; big hair takes the hat off', () {
+      final fire = hallItem(HallSlot.hair, 'fire')!;
+      expect(fire.big, isTrue);
+      final hatted = const HallMochi().wear(HallSlot.hair, 'fire').wear(HallSlot.hat, 'crown');
+      expect(hatted.hair, 'fire');
+      expect(hallMochiElements(hatted), isNot(contains(fire.top)));
+      expect(hallMochiElements(hatted.wear(HallSlot.hat, 'none')), contains(fire.top));
+      expect(hatted.wear(HallSlot.hair, 'octopus').hat, 'none');
+      // Hair that fits keeps the hat.
+      expect(hatted.wear(HallSlot.hair, 'gold').hat, 'crown');
+      expect(hatted.wear(HallSlot.hair, 'bun').hat, 'crown');
+    });
+
+    test('an outfit over the arms hides the bracelet, a skin does not', () {
+      final rune = hallItem(HallSlot.wrist, 'rune')!.top;
+      expect(hallMochiElements(const HallMochi(wrist: 'rune')), contains(rune));
+      expect(hallMochiElements(const HallMochi(wrist: 'rune', outfit: 'teacup')), isNot(contains(rune)));
+      expect(const HallMochi(outfit: 'teacup', skin: 'wizard').armsCovered, isFalse);
+    });
+
+    test('a companion is drawn only where there is room, and a skin leaves it', () {
+      final fox = hallItem(HallSlot.pet, 'fox')!.top;
+      final m = const HallMochi().wear(HallSlot.pet, 'fox').wear(HallSlot.skin, 'wizard');
+      expect(m.pet, 'fox');
+      expect(hallMochiSvg(m), isNot(contains(fox)));
+      expect(hallMochiSvg(m, pet: true), contains(fox));
+      expect(HallMochi.fromJson(jsonDecode(jsonEncode(m.toJson())) as Map<String, dynamic>), m);
+    });
+
+    test('without premium they are locked, and come off to a free look', () {
+      const m = HallMochi(hair: 'fire', outfit: 'termeh', hat: 'crown', acc: 'diamond', wrist: 'beads', tattoo: 'kitsune', pet: 'owl');
+      expect(m.lockedItems(200 * 3600).length, 5);
+      expect(m.lockedItems(200 * 3600, premium: true), isEmpty);
+      expect(m.withoutPremium, const HallMochi(hair: 'quiff', outfit: 'hoodie', hat: 'crown', acc: 'none', wrist: 'beads'));
+    });
   });
 
   group('a wardrobe from the server', () {
@@ -133,6 +190,25 @@ void main() {
       expect([for (final i in kept['items'] as List) i['id']], contains('boots'));
     });
 
+    test('the whole list is asked for only when its version changed', () async {
+      SharedPreferences.setMockInitialValues({});
+      final asked = <String>[];
+      Future<Map<String, dynamic>> answer({required String query, Map<String, dynamic> variables = const {}, bool requiresAuth = true}) async {
+        asked.add(query);
+        return server('v5', [cape]);
+      }
+
+      await StudyHallRepository.withRequest(answer).refreshWardrobe();
+      expect(asked.length, 2);
+      expect(asked.last, contains('premiumItems: true'));
+      StudyHallRepository.resetWardrobe();
+      asked.clear();
+      await StudyHallRepository.withRequest(answer).refreshWardrobe();
+      expect(asked.length, 1);
+      expect(asked.single, isNot(contains('items {')));
+      expect(hallItem(HallSlot.outfit, 'cape'), isNotNull);
+    });
+
     test('a broken list leaves the first batch', () async {
       SharedPreferences.setMockInitialValues({});
       await StudyHallRepository.withRequest(({required query, variables = const {}, requiresAuth = true}) async => {
@@ -144,9 +220,9 @@ void main() {
     test('headphones from the server count as headphones', () async {
       SharedPreferences.setMockInitialValues({});
       await StudyHallRepository.withRequest(({required query, variables = const {}, requiresAuth = true}) async => server('v3', [
-            {'slot': 'acc', 'id': 'catphones', 'name': 'هدفون گربه‌ای', 'hours': 3, 'top': '<circle r="3" fill="#FFAA00"/>', 'phones': true},
+            {'slot': 'acc', 'id': 'newphones', 'name': 'هدفون تازه', 'hours': 3, 'top': '<circle r="3" fill="#FFAA00"/>', 'phones': true},
           ])).refreshWardrobe();
-      const m = HallMochi(acc: 'catphones');
+      const m = HallMochi(acc: 'newphones');
       expect(hallMochiHasPhones(m), isTrue);
       // A playing sound adds no second pair.
       expect(hallMochiSvg(m, phones: true), isNot(contains('#F14922')));

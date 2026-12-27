@@ -26,6 +26,9 @@ enum HallSlot {
   outfit('لباس'),
   hat('کلاه'),
   acc('اکسسوری'),
+
+  /// A companion beside Mochi (Dec 2026); on the desk it stands on the books.
+  pet('همراه'),
   wrist('دستبند'),
   tattoo('تتو'),
 
@@ -40,7 +43,7 @@ enum HallSlot {
 /// start). Its drawing comes in up to three SVG layers (see [hallMochiElements]).
 class HallItem {
   const HallItem(this.id, this.name,
-      {this.hours = 0, this.wear = '', this.face = '', this.top = '', this.phones = false, this.premium = false, this.back = '', this.color});
+      {this.hours = 0, this.wear = '', this.face = '', this.top = '', this.phones = false, this.premium = false, this.back = '', this.color, this.big = false, this.coversArms = false});
   final String id;
   final String name;
   final int hours;
@@ -57,14 +60,20 @@ class HallItem {
   /// Headphones: a playing sound adds no second pair.
   final bool phones;
 
-  /// Needs اشتراک ویژه (skins); with [hours] too, a legendary skin.
+  /// Needs اشتراک ویژه; with [hours] too, a legendary skin.
   final bool premium;
 
-  /// Behind the body (a skin's cape, wings or sword).
+  /// Behind the body (capes, wings, long hair).
   final String back;
 
   /// The body colour a skin sets, #RRGGBB.
   final String? color;
+
+  /// Big hair: any hat hides it.
+  final bool big;
+
+  /// An outfit that hides what is on the wrist.
+  final bool coversArms;
 
   static HallItem fromJson(Map<String, dynamic> j) => HallItem(
         j['id'] as String,
@@ -77,6 +86,8 @@ class HallItem {
         premium: j['premium'] == true,
         back: j['back'] as String? ?? '',
         color: j['color'] is String ? j['color'] as String : null,
+        big: j['big'] == true,
+        coversArms: j['coversArms'] == true,
       );
 
   Map<String, dynamic> toJson(HallSlot slot) => {
@@ -86,6 +97,8 @@ class HallItem {
         if (premium) 'premium': true,
         if (back.isNotEmpty) 'back': back,
         if (color != null) 'color': color,
+        if (big) 'big': true,
+        if (coversArms) 'coversArms': true,
       };
 }
 
@@ -107,7 +120,7 @@ class HallCatalog {
       if (slot == null || j['id'] is! String || j['name'] is! String) continue;
       slots[slot]!.add(HallItem.fromJson(j));
     }
-    for (final s in const [HallSlot.hat, HallSlot.wrist, HallSlot.skin]) {
+    for (final s in const [HallSlot.hat, HallSlot.pet, HallSlot.wrist, HallSlot.skin]) {
       if (slots[s]!.isEmpty) slots[s]!.add(const HallItem('none', 'هیچی'));
     }
     if (slots.values.any((l) => l.isEmpty)) throw const FormatException('a wardrobe slot is empty');
@@ -215,6 +228,7 @@ class HallMochi {
     this.wrist = 'none',
     this.hairColor = 0,
     this.skin = 'none',
+    this.pet = 'none',
   });
 
   final int color;
@@ -230,6 +244,9 @@ class HallMochi {
 
   /// A premium costume, or none. It covers hair, outfit, hat and acc.
   final String skin;
+
+  /// A companion beside Mochi, or none; a skin does not cover it.
+  final String pet;
 
   /// Ids from [hallFaceAddons], at most one per [hallFaceGroups] group.
   final Set<String> face;
@@ -250,6 +267,7 @@ class HallMochi {
         HallSlot.hat => hat,
         HallSlot.wrist => wrist,
         HallSlot.skin => skin,
+        HallSlot.pet => pet,
       };
 
   HallMochi copyWith({
@@ -263,6 +281,7 @@ class HallMochi {
     String? wrist,
     int? hairColor,
     String? skin,
+    String? pet,
   }) =>
       HallMochi(
         color: color ?? this.color,
@@ -275,22 +294,36 @@ class HallMochi {
         wrist: wrist ?? this.wrist,
         hairColor: hairColor ?? this.hairColor,
         skin: skin ?? this.skin,
+        pet: pet ?? this.pet,
       );
 
   /// Putting on hair, an outfit, a hat or an accessory takes a skin off
-  /// (it covers them).
+  /// (it covers them). Big hair takes the hat off, or it would not show.
   HallMochi wear(HallSlot slot, String id) => switch (slot) {
-        HallSlot.hair => copyWith(hair: id, skin: 'none'),
+        HallSlot.hair => copyWith(hair: id, skin: 'none', hat: hallItem(HallSlot.hair, id)?.big == true ? 'none' : null),
         HallSlot.outfit => copyWith(outfit: id, skin: 'none'),
         HallSlot.acc => copyWith(acc: id, skin: 'none'),
         HallSlot.tattoo => copyWith(tattoo: id),
         HallSlot.hat => copyWith(hat: id, skin: 'none'),
         HallSlot.wrist => copyWith(wrist: id),
         HallSlot.skin => copyWith(skin: id),
+        HallSlot.pet => copyWith(pet: id),
       };
 
   /// The premium costume worn, if any.
   HallItem? get skinItem => skin == 'none' ? null : hallItem(HallSlot.skin, skin);
+
+  /// The companion, if any.
+  HallItem? get petItem => pet == 'none' ? null : hallItem(HallSlot.pet, pet);
+
+  /// The outfit seen now hides the wrist.
+  bool get armsCovered => skin == 'none' && hallItem(HallSlot.outfit, outfit)?.coversArms == true;
+
+  /// Wears a premium item that may reach past the usual frame (tall hair,
+  /// big hats, wings).
+  bool get needsRoom =>
+      skin == 'none' &&
+      [HallSlot.hair, HallSlot.outfit, HallSlot.hat, HallSlot.acc].any((s) => hallItem(s, of(s))?.premium == true);
 
   /// Items worn now that [totalSeconds] of study has not unlocked yet, or
   /// that need premium the user has not got.
@@ -299,8 +332,21 @@ class HallMochi {
           if (hallItem(s, of(s)) case final i? when i.hours * 3600 > totalSeconds || (i.premium && !premium)) i,
       ];
 
-  /// Without a premium skin (premium ended).
-  HallMochi get withoutPremium => skinItem?.premium == true ? copyWith(skin: 'none') : this;
+  /// Without premium items (premium ended): a free look takes their place.
+  HallMochi get withoutPremium {
+    bool paid(HallSlot s) => hallItem(s, of(s))?.premium == true;
+    String? off(HallSlot s, [String free = 'none']) => paid(s) ? free : null;
+    return copyWith(
+      hair: off(HallSlot.hair, 'quiff'),
+      outfit: off(HallSlot.outfit, 'hoodie'),
+      hat: off(HallSlot.hat),
+      acc: off(HallSlot.acc),
+      wrist: off(HallSlot.wrist),
+      tattoo: off(HallSlot.tattoo),
+      pet: off(HallSlot.pet),
+      skin: off(HallSlot.skin),
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         'color': color, 'hair': hair, 'outfit': outfit, 'acc': acc, 'tattoo': tattoo,
@@ -312,7 +358,7 @@ class HallMochi {
         'hat': hat, 'wrist': wrist, 'hairColor': hairColor,
         // Always sent, so taking a skin off reaches the server (which keeps
         // keys a build leaves out); servers before skins ignore it.
-        'skin': skin,
+        'skin': skin, 'pet': pet,
       };
 
   /// Unknown items (from a newer app) fall back to the defaults.
@@ -329,6 +375,7 @@ class HallMochi {
       hairColor: ((j['hairColor'] as num?)?.toInt() ?? 0).clamp(0, hallMochiHairColors.length - 1),
       face: _faceFrom(j['face']),
       skin: pick(HallSlot.skin, 'skin', 'none'),
+      pet: pick(HallSlot.pet, 'pet', 'none'),
     );
   }
 
@@ -388,11 +435,12 @@ class HallMochi {
       other.wrist == wrist &&
       other.hairColor == hairColor &&
       other.skin == skin &&
+      other.pet == pet &&
       other.face.length == face.length &&
       other.face.containsAll(face);
 
   @override
-  int get hashCode => Object.hash(color, hair, outfit, acc, tattoo, hat, wrist, hairColor, skin, Object.hashAllUnordered(face));
+  int get hashCode => Object.hash(color, hair, outfit, acc, tattoo, hat, wrist, hairColor, skin, pet, Object.hashAllUnordered(face));
 }
 
 // ---------------------------------------------------------------- drawing
@@ -423,6 +471,9 @@ String _hairPainted(String svg, int colorIndex) {
   return svg.replaceAll(hallMochiHairColors[0], c).replaceAll(_hairShine, shine);
 }
 
+/// Stands for the body colour in items (hands out of sleeves).
+const _bodyInk = '#FEDCBA';
+
 /// Where each kind of item sits in the body's 200×200 box, for drawing it
 /// on its own.
 const hallItemViewBoxes = {
@@ -432,14 +483,15 @@ const hallItemViewBoxes = {
   HallSlot.acc: '22 30 156 170',
   HallSlot.wrist: '26 132 148 60',
   HallSlot.tattoo: '50 104 100 56',
+  HallSlot.pet: '40 90 120 116',
   HallSlot.skin: '0 -10 200 210',
 };
 
 /// [item] alone, without Mochi: its layers in the body's box, the parts worn
 /// on the body cut to its shape; hair in hair colour [hairColor].
 String hallItemSvg(HallSlot slot, HallItem item, {int hairColor = 0, String? viewBox}) {
-  String paint(String svg) => slot == HallSlot.hair ? _hairPainted(svg, hairColor) : svg;
-  final b = StringBuffer();
+  String paint(String svg) => (slot == HallSlot.hair ? _hairPainted(svg, hairColor) : svg).replaceAll(_bodyInk, hallMochiColors[5]);
+  final b = StringBuffer(item.premium && slot != HallSlot.skin ? paint(item.back) : '');
   if (item.wear.isNotEmpty) {
     final id = 'ib${_clipIds++ % 100000}';
     b.write('<clipPath id="$id"><path d="$_bodyPath"/></clipPath><g clip-path="url(#$id)">${paint(item.wear)}</g>');
@@ -450,6 +502,9 @@ String hallItemSvg(HallSlot slot, HallItem item, {int hairColor = 0, String? vie
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox ?? hallItemViewBoxes[slot]}">$b</svg>';
 }
 
+/// How far left of Mochi's middle a companion stands, in the 200 box.
+const hallPetBeside = -124;
+
 /// Whether [m] has headphones on (its own or gold ones); a skin has its own
 /// head, so no headphones go on it.
 bool hallMochiHasPhones(HallMochi m) => m.skinItem != null || (hallItem(HallSlot.acc, m.acc)?.phones ?? false);
@@ -457,27 +512,40 @@ bool hallMochiHasPhones(HallMochi m) => m.skinItem != null || (hallItem(HallSlot
 /// The SVG elements for [m] in its 200×200 box. [mood] is normal, focus or
 /// happy; [phones] puts headphones on (a sound is playing).
 ///
-/// Layers, bottom up: a skin's back, body, items' wear (clipped to the body),
-/// arms, eyes, cheeks, items' face, beard, mouth, moustache, items' top
+/// Layers, bottom up: items' back (hat, acc, hair, outfit, or a skin's),
+/// body, items' wear (clipped to the body, a tattoo under the clothes), arms,
+/// eyes, cheeks, items' face, beard, mouth, moustache, items' top
 /// (hair, outfit, tattoo, acc, hat, wrist). A skin stands in for hair,
-/// outfit, hat and acc, and may set the body colour.
-String hallMochiElements(HallMochi m, {String mood = 'normal', bool phones = false}) {
+/// outfit, hat and acc, and may set the body colour. A hat hides big hair,
+/// and some outfits hide the wrist. [pet] draws the companion beside Mochi
+/// (the desk puts it on the books itself).
+String hallMochiElements(HallMochi m, {String mood = 'normal', bool phones = false, bool pet = false}) {
   final skin = m.skinItem;
   if (skin != null) phones = false;
   final color = skin?.color ?? hallMochiColors[m.color.clamp(0, hallMochiColors.length - 1)];
   final shade = _mix(color, '#000000', .07), rim = _mix(color, '#7A4A5A', .18);
   final face = m.face;
-  final hairItem = hallItem(HallSlot.hair, m.hair);
+  var hairItem = hallItem(HallSlot.hair, m.hair);
+  if (m.hat != 'none' && hairItem?.big == true) hairItem = null;
+  final tattoo = hallItem(HallSlot.tattoo, m.tattoo);
   final worn = [
-    if (skin != null) ...[skin, hallItem(HallSlot.tattoo, m.tattoo), hallItem(HallSlot.wrist, m.wrist)]
-    else
-      for (final slot in const [HallSlot.hair, HallSlot.outfit, HallSlot.tattoo, HallSlot.acc, HallSlot.hat, HallSlot.wrist])
-        hallItem(slot, m.of(slot)),
+    if (skin != null) ...[skin, tattoo, hallItem(HallSlot.wrist, m.wrist)]
+    else ...[
+      hairItem,
+      hallItem(HallSlot.outfit, m.outfit),
+      tattoo,
+      hallItem(HallSlot.acc, m.acc),
+      hallItem(HallSlot.hat, m.hat),
+      if (!m.armsCovered) hallItem(HallSlot.wrist, m.wrist),
+    ],
   ].nonNulls.toList();
+  final back = skin != null
+      ? skin.back
+      : [hallItem(HallSlot.hat, m.hat), hallItem(HallSlot.acc, m.acc), hairItem, hallItem(HallSlot.outfit, m.outfit)].nonNulls.map((i) => i.back).join();
   final hairColor = hallMochiHairColors[m.hairColor.clamp(0, hallMochiHairColors.length - 1)];
-  final wear = worn.map((i) => i.wear).join();
+  final wear = [tattoo, ...worn.where((i) => !identical(i, tattoo))].nonNulls.map((i) => i.wear).join();
   final b = StringBuffer()
-    ..write(skin?.back ?? '')
+    ..write(back)
     ..write('<path d="$_bodyPath" fill="$color"/>')
     ..write('<path d="M162 200 C170 128 140 66 100 66 C132 80 150 130 146 200Z" fill="$shade"/>')
     ..write('<ellipse cx="78" cy="90" rx="13" ry="6.5" fill="#FFFFFF" opacity=".55" transform="rotate(-28 78 90)"/>');
@@ -566,6 +634,9 @@ String hallMochiElements(HallMochi m, {String mood = 'normal', bool phones = fal
     b.write(identical(i, hairItem) ? _hairPainted(i.top, m.hairColor) : i.top);
   }
   if (phones && acc == null && skin == null) b.write(_phones);
-  return b.toString();
+  if (pet) {
+    if (m.petItem case final p?) b.write('<g transform="translate($hallPetBeside 0)">${p.top}</g>');
+  }
+  return b.toString().replaceAll(_bodyInk, color);
 }
 
