@@ -191,6 +191,9 @@ class TagSelection extends ChangeNotifier {
   /// Tags the user turned off.
   final Set<String> _off = {};
 
+  /// Those of [_extra] that came with a past task's title, not picked here.
+  final Set<String> _adopted = {};
+
   /// A tag being typed but not added yet; it still counts when the task is
   /// saved.
   String _draft = '';
@@ -516,9 +519,32 @@ class TagSelection extends ChangeNotifier {
     return [for (final entry in scored.take(_maxSuggested)) entry.tag];
   }
 
+  /// Turns on the tags of the past task whose title the user took. They go
+  /// with that title: [dropAdopted] takes them back once it is gone.
+  void adopt(Iterable<String> tags) {
+    // «مطالعه» is what shows by default; a kind already on is the user's.
+    final kinds = kindsOfTags(tags.toList());
+    final keepKind = selected.any(isKindTag) ||
+        (kinds.length == 1 && kinds.single == TaskKind.study);
+    for (final tag in _unique(tags)) {
+      if (_extra.contains(tag) || (keepKind && isKindTag(tag))) continue;
+      _pick(tag);
+      _adopted.add(tag);
+    }
+    notifyListeners();
+  }
+
+  void dropAdopted() {
+    if (_adopted.isEmpty) return;
+    _extra.removeWhere(_adopted.contains);
+    _adopted.clear();
+    notifyListeners();
+  }
+
   /// Back to no tags, for the next task.
   void reset() {
     _extra.clear();
+    _adopted.clear();
     _off.clear();
     _draft = '';
     _searchTimer?.cancel();

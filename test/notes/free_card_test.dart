@@ -10,6 +10,7 @@ import 'package:simo_learn/features/notes/notes_repository.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
 import 'package:simo_learn/presentation/screens/notes/box_art.dart';
+import 'package:simo_learn/presentation/screens/notes/deck_picker.dart';
 import 'package:simo_learn/presentation/screens/notes/free_card_sheet.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_tab.dart';
 import 'package:simo_learn/presentation/screens/notes/own/formula_sheet.dart';
@@ -36,6 +37,16 @@ class _FakeRepo implements NotesRepository {
     deleted.addAll(ids);
     return ids.length;
   }
+
+  @override
+  Future<List<ReviewItem>> reviewCards({String? noteId}) async => [
+        for (final (i, (deck, q, a)) in const [
+          ('زیست', 'گویچه‌های قرمز کجا ساخته می‌شوند؟', 'مغز استخوان'),
+          ('زیست', 'کدام هورمون ساخت گویچهٔ قرمز را زیاد می‌کند؟', 'اریتروپویتین'),
+          ('فیزیک', 'یکای نیرو چیست؟', 'نیوتون'),
+        ].indexed)
+          ReviewItem.fromJson({'id': 'k$i', 'noteID': freeDeckId, 'source': 'FREE', 'subject': deck, 'front': q, 'back': a}),
+      ];
 
   @override
   Future<List<String>> subjects() async => ['فیزیک', 'زیست', 'شیمی', 'ریاضی'];
@@ -188,31 +199,57 @@ void main() {
     await tester.tap(find.text('تموم'));
     await tester.pumpAndSettle();
     expect(find.text('کارت تازه'), findsNothing);
-    expect((await SharedPreferences.getInstance()).getString(FreeCardSheet.subjectKey), 'فیزیک');
+    expect((await SharedPreferences.getInstance()).getStringList(RecentDecks.key), ['فیزیک']);
   });
 
-  testWidgets('«دستهٔ تازه»: cancelling the name dialog keeps the sheet; «باشه» adds the subject', (tester) async {
-    await openSheet(tester);
-    await tester.tap(find.text('دستهٔ تازه'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), 'عر');
-    await tester.tap(find.text('بی‌خیال'));
-    // Rebuild the sheet while the dialog animates out (this used to break the tree).
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    expect(find.text('اسم دسته'), findsNothing);
-    expect(find.text('کارت تازه'), findsOneWidget);
-    expect(find.text('عر'), findsNothing);
+  testWidgets('the deck field: decks show while typing, look-alikes come first, a new name makes a deck', (tester) async {
+    final repo = await openSheet(tester);
+    final field = find.descendant(of: find.byType(DeckPicker), matching: find.byType(TextField));
+    Future<void> type(String s) async {
+      await tester.enterText(field, s);
+      await tester.pumpAndSettle();
+    }
 
-    await tester.tap(find.text('دستهٔ تازه'));
+    await tester.tap(find.byKey(const ValueKey('deck-field')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), 'عربی');
-    await tester.tap(find.text('باشه'));
+    await type('زی');
+    expect(find.descendant(of: find.byType(DeckPicker), matching: find.text('۵ کارت')), findsOneWidget);
+    expect(find.text('ساختن دستهٔ «زی»'), findsOneWidget);
+    await shoot(tester, 'deck-live');
+    await type('فیزیگ');
+    expect(find.text('شاید منظورت اینه'), findsOneWidget);
+    expect(find.text('نه، دستهٔ «فیزیگ» رو بساز'), findsOneWidget);
+    await shoot(tester, 'deck-similar');
+    await type('فیزیک');
+    expect(find.byKey(const ValueKey('deck-new')), findsNothing); // it is there already
+    await tester.tap(find.bySemanticsLabel('بستن').last);
     await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
+    expect(find.byType(DeckPicker), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('deck-field')));
+    await tester.pumpAndSettle();
+    await type('عربی');
+    await tester.tap(find.byKey(const ValueKey('deck-new')));
+    await tester.pumpAndSettle();
     expect(find.text('عربی'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).at(0), 'کتاب');
+    await tester.enterText(find.byType(TextField).at(1), 'کتاب‌ها');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('بذارش تو جعبه'));
+    await tester.pumpAndSettle();
+    expect(repo.made.single['subject'], 'عربی');
+  });
+
+  testWidgets('the card itself suggests its deck', (tester) async {
+    await openSheet(tester);
+    await tester.enterText(find.byType(TextField).at(0), 'هماتوکریت یعنی چه؟');
+    await tester.enterText(find.byType(TextField).at(1), 'نسبت حجم گویچه‌های قرمز به حجم خون');
+    await tester.pumpAndSettle();
+    expect(find.text('۲ کارت شبیه این داره'), findsOneWidget);
+    await shoot(tester, 'deck-suggested');
+    await tester.tap(find.text('همین'));
+    await tester.pumpAndSettle();
+    expect(find.text('۲ کارت شبیه این داره'), findsNothing);
   });
 
   test('a formula is one word when picking blanks', () {

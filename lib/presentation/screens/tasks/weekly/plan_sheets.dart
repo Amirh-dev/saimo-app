@@ -7,6 +7,7 @@ import 'package:simo_learn/presentation/screens/tasks/tag_selection.dart';
 import 'package:simo_learn/presentation/screens/tasks/task_form_widgets.dart';
 import 'package:simo_learn/presentation/screens/tasks/task_mapping.dart';
 import 'package:simo_learn/presentation/screens/tasks/tasks_api.dart';
+import 'package:simo_learn/presentation/screens/tasks/title_history.dart';
 import 'package:simo_learn/presentation/screens/tasks/weekly/plan_widgets.dart';
 import 'package:simo_learn/presentation/screens/tasks/weekly/week_plan.dart';
 import 'package:simo_learn/presentation/screens/tasks/weekly_repeat.dart';
@@ -319,7 +320,12 @@ class _CrossedOutPainter extends CustomPainter {
 TagCatalog _noTags() =>
     (names: const [], aliases: const {}, children: const {});
 
-/// Quick add: a title, a day, a type and tags, then the next task.
+/// Quick add: a title, a day, a type and tags. The sheet closes once the task
+/// is in, so the student sees it land; the screen behind says so and offers
+/// the next one, which opens [like] the last: same type, length and days.
+/// [completeTitle] finds the student's past task whose title goes on from
+/// what is typed; the field offers the rest of it, and taking it brings its
+/// length and tags.
 /// [onSubmit] returns null when the task was created, otherwise the message
 /// to show. "Advanced settings" closes the sheet and hands everything chosen
 /// so far to [onMoreOptions], which opens the full form with it.
@@ -341,6 +347,8 @@ Future<void> showQuickAddSheet(
   TagCatalog Function() tagCatalog = _noTags,
   bool initialTimed = true,
   bool firstTask = false,
+  QuickTaskDraft? like,
+  PastTask? Function(String typed)? completeTitle,
 }) {
   return _showPlanSheet<void>(
     context,
@@ -351,6 +359,8 @@ Future<void> showQuickAddSheet(
       tagCatalog: tagCatalog,
       initialTimed: initialTimed,
       firstTask: firstTask,
+      like: like,
+      completeTitle: completeTitle,
       onSubmit: onSubmit,
       onMoreOptions: onMoreOptions,
     ),
@@ -365,6 +375,8 @@ class _QuickAddSheet extends StatefulWidget {
     required this.tagCatalog,
     required this.initialTimed,
     required this.firstTask,
+    required this.like,
+    required this.completeTitle,
     required this.onSubmit,
     required this.onMoreOptions,
   });
@@ -376,8 +388,12 @@ class _QuickAddSheet extends StatefulWidget {
   final bool initialTimed;
 
   /// A new student's first task: only a title and a duration, the rest
-  /// behind «بیشتر», and the sheet closes once the task is in.
+  /// behind «بیشتر».
   final bool firstTask;
+
+  /// The task added just before this one, to start from its choices.
+  final QuickTaskDraft? like;
+  final PastTask? Function(String typed)? completeTitle;
   final Future<String?> Function(QuickTaskDraft draft) onSubmit;
   final ValueChanged<QuickTaskDraft> onMoreOptions;
 
@@ -389,16 +405,22 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
   final List<int> _minuteOptions = taskDurationOptions;
 
   late Jalali _day = widget.initialDay;
-  late bool _timed = widget.initialTimed;
+  late bool _timed = widget.like?.isTimed ?? widget.initialTimed;
   late bool _simple = widget.firstTask;
-  int _minutes = kDefaultTaskMinutes;
-  bool _weekly = false;
-  final Set<String> _weekdays = {};
+  late int _minutes = widget.like?.timedMinutes ?? kDefaultTaskMinutes;
+  late bool _weekly = widget.like?.isWeekly ?? false;
+  late final Set<String> _weekdays = {...?widget.like?.weekdays};
+
+  /// Whether the user chose a length; a completed title then keeps it.
+  bool _minutesChosen = false;
+
+  /// The past task offered for the title so far, and the title last taken.
+  PastTask? _completion;
+  String? _taken;
   bool _submitting = false;
   String? _error;
   String? _titleError;
   int _titleErrorTick = 0;
-  final List<String> _added = [];
   final TextEditingController _title = TextEditingController();
   final FocusNode _titleFocus = FocusNode();
   late final TagSelection _tags = TagSelection(
@@ -429,6 +451,51 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
       });
     }
     _tags.titleChanged(_title.text);
+    _updateCompletion();
+  }
+
+  void _updateCompletion() {
+    final text = _title.text;
+    final taken = _taken;
+    // Another title now: what came with the one taken goes too.
+    if (taken != null &&
+        text.trim().split(' ').first != taken.split(' ').first) {
+      _taken = null;
+      _tags.dropAdopted();
+    }
+    final caret = _title.selection;
+    // Only while typing at the end; a title being fixed is left alone.
+    final atEnd = !caret.isValid ||
+        (caret.isCollapsed && caret.extentOffset == text.length);
+    final next = atEnd ? widget.completeTitle?.call(text) : null;
+    if (next?.title != _completion?.title || next != null) {
+      setState(() => _completion = next);
+    }
+  }
+
+  /// The rest of the offered title after what is typed.
+  String? get _completionRest {
+    final title = _completion?.title;
+    final typed = _title.text.trimLeft().length;
+    return title == null || typed >= title.length
+        ? null
+        : title.substring(typed);
+  }
+
+  void _takeCompletion() {
+    final past = _completion;
+    if (past == null) return;
+    HapticFeedback.selectionClick();
+    _taken = past.title;
+    _title.value = TextEditingValue(
+      text: past.title,
+      selection: TextSelection.collapsed(offset: past.title.length),
+    );
+    _tags.adopt(past.tags);
+    setState(() {
+      final minutes = past.minutes;
+      if (minutes != null && !_minutesChosen) _minutes = minutes;
+    });
   }
 
   Future<void> _submit() async {
@@ -453,7 +520,7 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
     });
     final error = await widget.onSubmit(_draft(title));
     if (!mounted) return;
-    if (error == null && widget.firstTask) {
+    if (error == null) {
       HapticFeedback.lightImpact();
       Navigator.of(context).pop();
       return;
@@ -461,21 +528,9 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
 
     setState(() {
       _submitting = false;
-      if (error == null) {
-        _added.insert(0, title);
-        // The next task starts clean; its title brings its own tags.
-        _tags.reset();
-        _title.clear();
-      } else {
-        _error = error;
-      }
+      _error = error;
     });
-    if (error == null) {
-      HapticFeedback.lightImpact();
-      _titleFocus.requestFocus();
-    } else {
-      HapticFeedback.heavyImpact();
-    }
+    HapticFeedback.heavyImpact();
   }
 
   QuickTaskDraft _draft(String title) => QuickTaskDraft(
@@ -490,6 +545,11 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
               ]
             : const [],
       );
+
+  void _chooseMinutes(int minutes) => setState(() {
+        _minutes = minutes;
+        _minutesChosen = true;
+      });
 
   void _setWeekly(bool weekly) {
     if (weekly == _weekly) return;
@@ -546,18 +606,6 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          // On top, where the eye is after «ثبت تسک».
-          AnimatedSize(
-            duration: const Duration(milliseconds: 260),
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.topCenter,
-            child: _added.isEmpty
-                ? const SizedBox(width: double.infinity)
-                : Padding(
-                    padding: const EdgeInsets.only(bottom: 14),
-                    child: _AddedTasks(titles: _added),
-                  ),
-          ),
           enter(
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -572,6 +620,8 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
                   error: _titleError,
                   errorTick: _titleErrorTick,
                   onSubmitted: (_) => _submit(),
+                  completion: _completionRest,
+                  onComplete: _takeCompletion,
                 ),
                 TagTitleHint(selection: _tags, keyPrefix: 'quick-add'),
               ],
@@ -666,8 +716,7 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
                               options: _minuteOptions,
                               selected: _minutes,
                               keyPrefix: 'quick-add',
-                              onChanged: (minutes) =>
-                                  setState(() => _minutes = minutes),
+                              onChanged: _chooseMinutes,
                             ),
                           ),
                   ),
@@ -768,7 +817,7 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
                   options: _minuteOptions,
                   selected: _minutes,
                   keyPrefix: 'quick-add',
-                  onChanged: (minutes) => setState(() => _minutes = minutes),
+                  onChanged: _chooseMinutes,
                 ),
                 const _PlayNote(),
               ],
@@ -1068,100 +1117,6 @@ class _Segmented extends StatelessWidget {
               ),
             ),
         ],
-      ),
-    );
-  }
-}
-
-/// What was added from this sheet so far, newest first; each new title
-/// slides in at the front.
-class _AddedTasks extends StatelessWidget {
-  const _AddedTasks({required this.titles});
-
-  final List<String> titles;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.gray1,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              // Saved: the one place green belongs.
-              const Icon(Icons.check_circle_rounded,
-                  size: 16, color: AppColors.done),
-              const SizedBox(width: 6),
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 200),
-                transitionBuilder: (child, animation) => FadeTransition(
-                  opacity: animation,
-                  child: ScaleTransition(scale: animation, child: child),
-                ),
-                child: ReText(
-                  '${convertToPersianNumbers(titles.length.toString())} تسک ثبت شد',
-                  key: ValueKey(titles.length),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.black1,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              // Keyed from the oldest, so only the new one animates in.
-              for (var index = 0; index < titles.length; index++)
-                _AddedTitle(
-                  key: ValueKey('added-${titles.length - index}'),
-                  title: titles[index],
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AddedTitle extends StatelessWidget {
-  const _AddedTitle({super.key, required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    final chip = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(100),
-      ),
-      child: ReText(
-        title,
-        fontSize: 11.5,
-        fontWeight: FontWeight.w700,
-        color: AppColors.black1,
-        maxLines: 1,
-      ),
-    );
-    if (reduceMotion(context)) return chip;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 320),
-      curve: Curves.easeOutBack,
-      child: chip,
-      builder: (context, t, child) => Opacity(
-        opacity: t.clamp(0.0, 1.0),
-        child: Transform.scale(scale: 0.8 + 0.2 * t, child: child),
       ),
     );
   }

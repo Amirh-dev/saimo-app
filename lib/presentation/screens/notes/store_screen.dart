@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
+import 'package:simo_learn/features/notes/notes_search.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/presentation/screens/notes/note_detail_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
@@ -46,6 +47,10 @@ class _StoreScreenState extends State<StoreScreen> {
   String? _subject;
   Map<StoreKind, List<StoreNote>>? _lists;
   List<StoreNote> _newest = const [];
+
+  /// The card decks bought: one thin row that opens on a tap.
+  List<StoreNote> _bought = const [];
+  bool _boughtOpen = false;
   List<String> _subjects = const [];
 
   /// The tags in [_subject] that can be filtered by, and the ones picked.
@@ -108,15 +113,27 @@ class _StoreScreenState extends State<StoreScreen> {
     bool want(StoreKind k) => kind == StoreKind.all || kind == k;
     const none = <StoreNote>[];
     try {
-      final (notes, exams, packages, decks) = await (
+      final (notes, exams, packages, decks, bought) = await (
         want(StoreKind.notes) ? repo.store(subject: subject, search: search, tags: tags) : Future.value(none),
         want(StoreKind.exams) ? repo.store(subject: subject, search: search, tags: tags, exams: true) : Future.value(none),
         want(StoreKind.packages) ? _safe(() => repo.packages(subject: subject, search: search, tags: tags)) : Future.value(none),
         want(StoreKind.decks) ? _safe(() => repo.decks(subject: subject, search: search, tags: tags)) : Future.value(none),
+        want(StoreKind.decks) ? _safe(repo.myDecks) : Future.value(none),
       ).wait;
       if (!mounted || request != _request) return;
       setState(() {
-        _lists = {StoreKind.notes: notes, StoreKind.exams: exams, StoreKind.packages: packages, StoreKind.decks: decks};
+        final mine = {for (final d in bought) d.id};
+        _bought = [
+          for (final d in bought)
+            if ((subject == null || d.subject == subject) && (search == null || searchMatch('${d.title} ${d.subject}', search) != null)) d
+        ];
+        _lists = {
+          StoreKind.notes: notes,
+          StoreKind.exams: exams,
+          StoreKind.packages: packages,
+          // Bought ones have their own row.
+          StoreKind.decks: [for (final d in decks) if (!mine.contains(d.id)) d],
+        };
         if (kind == StoreKind.all && subject == null && search == null && tags.isEmpty) _newest = notes.where((n) => !n.owned).take(3).toList();
       });
     } catch (_) {
@@ -277,10 +294,13 @@ class _StoreScreenState extends State<StoreScreen> {
                   const Padding(padding: EdgeInsets.all(40), child: Center(child: ReDotsLoader(color: AppColors.black1)))
                 else if (_kind == StoreKind.all)
                   ..._all(lists, searching)
-                else if (lists[_kind]!.isEmpty)
-                  _empty(searching)
-                else
-                  ..._kindList(_kind, lists[_kind]!),
+                else ...[
+                  if (_kind == StoreKind.decks && _bought.isNotEmpty) ...[_boughtRow(), const SizedBox(height: 12)],
+                  if (lists[_kind]!.isNotEmpty)
+                    ..._kindList(_kind, lists[_kind]!)
+                  else if (_kind != StoreKind.decks || _bought.isEmpty)
+                    _empty(searching),
+                ],
               ],
             ),
           ),
@@ -301,7 +321,7 @@ class _StoreScreenState extends State<StoreScreen> {
 
   /// «همه»: the banner, then a few of each kind that has any.
   List<Widget> _all(Map<StoreKind, List<StoreNote>> lists, bool searching) {
-    final kinds = [StoreKind.packages, StoreKind.notes, StoreKind.exams, StoreKind.decks].where((k) => lists[k]!.isNotEmpty).toList();
+    final kinds = [StoreKind.packages, StoreKind.notes, StoreKind.exams, StoreKind.decks].where((k) => lists[k]!.isNotEmpty || (k == StoreKind.decks && _bought.isNotEmpty)).toList();
     if (kinds.isEmpty) return [_empty(searching)];
     return [
       if (_newest.isNotEmpty && !_searching && _picked.isEmpty) ...[
@@ -314,11 +334,14 @@ class _StoreScreenState extends State<StoreScreen> {
           more: lists[k]!.length > (k == StoreKind.packages ? 2 : _peek) ? 'همه رو ببین' : null,
           onMore: () => _setKind(k),
         ),
+        if (k == StoreKind.decks && _bought.isNotEmpty) ...[_boughtRow(), const SizedBox(height: 12)],
         ..._kindList(k, lists[k]!.take(k == StoreKind.packages ? 2 : _peek).toList()),
         const SizedBox(height: 8),
       ],
     ];
   }
+
+  Widget _boughtRow() => _BoughtDecks(decks: _bought, open: _boughtOpen, onToggle: () => setState(() => _boughtOpen = !_boughtOpen), onOpen: _open);
 
   List<Widget> _kindList(StoreKind k, List<StoreNote> items) {
     if (k == StoreKind.packages) {
@@ -335,6 +358,81 @@ class _StoreScreenState extends State<StoreScreen> {
       const SizedBox(height: 12),
     ];
   }
+}
+
+/// «خریدهای من»: closed it is one thin row; a tap lists the bought decks.
+class _BoughtDecks extends StatelessWidget {
+  const _BoughtDecks({required this.decks, required this.open, required this.onToggle, required this.onOpen});
+  final List<StoreNote> decks;
+  final bool open;
+  final VoidCallback onToggle;
+  final ValueChanged<StoreNote> onOpen;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(22), boxShadow: notesSoftShadow),
+        child: AnimatedSize(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Semantics(
+              button: true,
+              expanded: open,
+              label: 'خریدهای من، ${faNum(decks.length)} دسته',
+              excludeSemantics: true,
+              child: GestureDetector(
+                key: const ValueKey('bought-decks'),
+                behavior: HitTestBehavior.opaque,
+                onTap: onToggle,
+                child: SizedBox(
+                  height: 44,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: Row(children: [
+                      const Icon(SolarIconsBold.checkCircle, size: 18, color: kRightInk),
+                      const SizedBox(width: 8),
+                      const Expanded(child: NText('خریدهای من', size: 13.5, weight: 900, maxLines: 1)),
+                      NText('${faNum(decks.length)} دسته', size: 12, weight: 700, color: AppColors.gray, maxLines: 1),
+                      const SizedBox(width: 4),
+                      AnimatedRotation(
+                        turns: open ? 0.5 : 0,
+                        duration: const Duration(milliseconds: 200),
+                        child: const Icon(Icons.expand_more_rounded, size: 20, color: AppColors.gray),
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+            if (open)
+              for (final d in decks)
+                Semantics(
+                  button: true,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onOpen(d),
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 14),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      decoration: const BoxDecoration(border: Border(top: BorderSide(color: ThemeColor(0xFFF0F0F4, 0xFF2A3152)))),
+                      child: Row(children: [
+                        BookCover(cover: d.coverUrl, title: d.title, subject: d.subject, width: 30, showLabel: false),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            NText(d.title, size: 13.5, weight: 900, maxLines: 1),
+                            NText('${faNum(d.cardCount)} کارت', size: 11.5, weight: 600, color: AppColors.gray, maxLines: 1),
+                          ]),
+                        ),
+                        const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.gray),
+                      ]),
+                    ),
+                  ),
+                ),
+          ]),
+        ),
+      );
 }
 
 class _SectionHead extends StatelessWidget {

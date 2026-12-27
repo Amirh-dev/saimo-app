@@ -619,7 +619,7 @@ class _MadeCards extends StatelessWidget {
                       widthFactor: 1,
                       child: removed.contains(c.id)
                           ? const NText('برگردون', size: 12, weight: 900, maxLines: 1)
-                          : const Icon(Icons.close_rounded, size: 18, color: Color(0xFF9A9AA3)),
+                          : const Icon(Icons.close_rounded, size: 18, color: ThemeColor(0xFF9A9AA3, 0xFF7F87A8)),
                     ),
                   ),
                 ),
@@ -1192,7 +1192,7 @@ Future<BinderAction?> showBinderActionsSheet(BuildContext context, {required Str
     );
 
 /// What a long press on a card deck can do.
-enum DeckAction { rename, delete }
+enum DeckAction { cards, rename, delete }
 
 /// A deck's long press in «فلش‌کارت‌ها». Decks of the student's own cards
 /// ([free]) can be renamed and deleted; a note's deck goes by the note's
@@ -1207,6 +1207,12 @@ Future<DeckAction?> showDeckActionsSheet(BuildContext context, {required String 
           NText(title, size: 18, weight: 1000, maxLines: 2, height: 1.5),
           NText('${faNum(total)} کارت', size: 12.5, weight: 600, color: AppColors.gray, maxLines: 1),
           const SizedBox(height: 12),
+          _ActionRow(
+            key: const ValueKey('deck-cards'),
+            icon: Icons.style_outlined,
+            label: 'دیدن کارت‌هاش',
+            onTap: () => Navigator.of(context).pop(DeckAction.cards),
+          ),
           if (free)
             _ActionRow(
               key: const ValueKey('deck-rename'),

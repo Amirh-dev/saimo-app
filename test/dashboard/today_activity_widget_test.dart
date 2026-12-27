@@ -64,6 +64,20 @@ Future<_Taps> _pump(
 void main() {
   setUpAll(loadAppFonts);
 
+  testWidgets('the day in words: studied of planned, and tasks done',
+      (tester) async {
+    await _pump(tester, [
+      _item('ریاضی', isDone: true, max: 45),
+      _item('فیزیک', done: 20),
+      _item('زیست', max: 30),
+    ]);
+    expect(find.text('۱ ساعت و ۵ دقیقه از ۲ ساعت و ۱۵ دقیقه'), findsOneWidget);
+    expect(find.text('۱ از ۳ تسک'), findsOneWidget);
+
+    await _pump(tester, [_item('زیست', max: 30)]);
+    expect(find.text('برنامه‌ی امروز ۳۰ دقیقه'), findsOneWidget);
+  });
+
   testWidgets('the strip offers to continue the paused task nearest the end',
       (tester) async {
     final taps = await _pump(tester, [
@@ -90,7 +104,8 @@ void main() {
 
   testWidgets('a running timer is offered as it is, a fresh task to start',
       (tester) async {
-    await _pump(tester, [_item('شیمی'), _item('ادبیات', done: 10, isRunning: true)]);
+    await _pump(
+        tester, [_item('شیمی'), _item('ادبیات', done: 10, isRunning: true)]);
     expect(find.text('تایمر'), findsOneWidget);
     expect(find.text('در حال اجرا، ۵۰ دقیقه مانده'), findsOneWidget);
 

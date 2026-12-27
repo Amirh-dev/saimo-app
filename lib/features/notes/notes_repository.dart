@@ -58,6 +58,7 @@ class NotesRepository {
   /// Something about note [noteId] changed here (progress, box, owning it).
   static void _noteChanged(String noteId) {
     _cache.stale('detail:$noteId');
+    _cache.stale('sections:$noteId');
     _cache.stale(_myKey(false));
     _cache.stale(_myKey(true));
     _cache.stale(_myDecksKey);
@@ -166,7 +167,36 @@ query NoteStore(\$subject: String, \$search: String${tagged ? ', \$tags: [NoteTa
   Future<NoteDetail> detail(String id) async {
     final data = await _newestOf([NoteDetail.queryV4, NoteDetail.queryV3, NoteDetail.queryV2, NoteDetail.query], {'id': id});
     _cache.put('detail:$id', data);
-    return NoteDetail.fromJson(data['noteDetail'] as Map<String, dynamic>);
+    final detail = data['noteDetail'] as Map<String, dynamic>;
+    _cache.put('sections:$id', {'sections': detail['sections']});
+    return NoteDetail.fromJson(detail);
+  }
+
+  /// Section titles change only when the author publishes again, and opening
+  /// the note brings the new ones anyway.
+  static bool sectionsFresh(String id) => _cache.isFresh('sections:$id', const Duration(days: 3));
+
+  static List<NoteSection>? cachedSections(String id) {
+    final data = _cache.get('sections:$id') ?? _cache.get('detail:$id')?['noteDetail'];
+    return data is! Map<String, dynamic>
+        ? null
+        : [
+            for (final s in (data['sections'] as List? ?? const []))
+              if (s is Map<String, dynamic>) NoteSection.fromJson(s),
+          ];
+  }
+
+  /// Fetches the section titles of several bought notes in one request and
+  /// keeps them (see [cachedSections]).
+  Future<void> loadSections(List<String> ids) async {
+    final data = await _q(
+      'query SearchSections(${[for (var i = 0; i < ids.length; i++) '\$i$i: ID!'].join(', ')}) '
+      '{ ${[for (var i = 0; i < ids.length; i++) 'n$i: noteDetail(id: \$i$i) { sections { key title free read locked } }'].join(' ')} }',
+      {for (final (i, id) in ids.indexed) 'i$i': id},
+    );
+    for (final (i, id) in ids.indexed) {
+      if (data['n$i'] case final Map<String, dynamic> d) _cache.put('sections:$id', {'sections': d['sections']}, slow: true);
+    }
   }
 
   Future<NoteTest> test(String noteId, NoteTestKind kind) async {
@@ -211,7 +241,7 @@ mutation SubmitNoteTest(\$noteID: ID!, \$kind: NoteRunKind!, \$answers: [NoteAns
       data = await _q(query(NoteQuestion.fields), vars);
     }
     _noteChanged(noteId);
-    _cache.stale('box');
+    _cardsChanged();
     final result = NoteRunResult.fromJson(data['submitNoteTest'] as Map<String, dynamic>);
     AppAnalytics.instance.noteTestSubmitted(
       noteId: noteId,
@@ -264,7 +294,7 @@ mutation SetNoteReviewItem($noteID: ID!, $source: ReviewSource!, $key: String!, 
   setNoteReviewItem(noteID: $noteID, source: $source, key: $key, inBox: $inBox)
 }''', {'noteID': noteId, 'source': source == ReviewSource.card ? 'CARD' : 'QUESTION', 'key': key, 'inBox': inBox});
     _noteChanged(noteId);
-    _cache.stale('box');
+    _cardsChanged();
     AppAnalytics.instance.reviewItemToggled(
         source: source == ReviewSource.card ? 'card' : 'question', added: inBox);
   }
@@ -354,17 +384,84 @@ query ReviewQueue(\$noteID: ID, \$limit: Int) {
       ];
 
   /// Every card in the box, or one deck's, for the deck pages and search.
+  /// Ask only when [cardsFresh] says so: the box can hold 5000 cards.
   Future<List<ReviewItem>> reviewCards({String? noteId}) async {
+    final ratedBefore = _rated();
     final data = await _q('query ReviewCards(\$noteID: ID) { reviewCards(noteID: \$noteID) { ${ReviewItem.fieldsV2} } }', {'noteID': noteId});
-    if (noteId == null) _cache.put('cards', data);
+    if (noteId == null) {
+      // Answers given while this was on its way aren't in it.
+      final rated = {
+        for (final e in _rated().entries)
+          if (ratedBefore[e.key] != e.value) e.key: e.value
+      };
+      _cache.put('cards', data);
+      _cache.put(_ratedKey, rated);
+      _cache.put(_gapKey, {'gap': _boxGap()});
+    }
     return _items(data['reviewCards']);
   }
 
-  /// The whole box's cards as fetched last time.
+  /// The whole box's cards as last fetched, with what changed here since.
   static List<ReviewItem>? cachedCards() {
-    final data = _cache.get('cards');
-    return data == null ? null : _items(data['reviewCards']);
+    if (_cache.get('cards') == null) return null;
+    final rated = _rated();
+    return [for (final c in cachedCardsRead()) _now(c, rated)];
   }
+
+  /// [cachedCards] read one by one, and without today's answers (see
+  /// [cardNow]).
+  static Iterable<ReviewItem> cachedCardsRead() => [
+        for (final i in (_cache.get('cards')?['reviewCards'] as List? ?? const []))
+          if (i is Map<String, dynamic>) i,
+      ].map(ReviewItem.fromJson);
+
+  /// The kept cards are what the server has: fetched today (what is due
+  /// changes at midnight in Tehran) and at most [_cardsFor] ago. What the
+  /// student does on this phone is put into them as it happens.
+  static bool cardsFresh() {
+    final at = _cache.fetchedAt('cards');
+    if (at == null || !_cache.isFresh('cards', _cardsFor) || _tehranDay(at) != _tehranDay(DateTime.now())) return false;
+    // The box summary, which the shelf keeps up to date, counts other cards
+    // than before: some were added or removed on another device.
+    final gap = _boxGap();
+    return gap == null || gap == (_cache.get(_gapKey)?['gap'] ?? gap);
+  }
+
+  static const _gapKey = 'cardsGap';
+
+  /// How many more cards the box summary counts than the kept ones; null
+  /// while the summary is out of date.
+  static int? _boxGap() {
+    if (_cache.fetchedAt('box') == null) return null;
+    final total = cachedBox()?.total;
+    return total == null ? null : total - (_cache.get('cards')?['reviewCards'] as List? ?? const []).length;
+  }
+
+  static const _cardsFor = Duration(hours: 6);
+
+  static String _tehranDay(DateTime t) => t.toUtc().add(const Duration(hours: 3, minutes: 30)).toIso8601String().substring(0, 10);
+
+  /// Cards rated here since the box was fetched, with their new compartment.
+  /// Kept apart, so a review doesn't write the whole box after every card.
+  static const _ratedKey = 'rated';
+
+  static Map<String, dynamic> _rated() => _cache.get(_ratedKey) ?? const {};
+
+  /// [c], from the kept cards, as it is after today's answers.
+  static ReviewItem cardNow(ReviewItem c) => _now(c, _rated());
+
+  static ReviewItem _now(ReviewItem c, Map<String, dynamic> rated) => switch (rated[c.id]) {
+        final int level => c.answered(level),
+        _ => c,
+      };
+
+  /// The kept cards changed the way the server's just did.
+  void _patchCards(List<Object?> Function(List<Object?> cards) change) {
+    _cache.stale('box');
+    _cache.patch('cards', (data) => {...data, 'reviewCards': change([...?data['reviewCards'] as List?])});
+  }
+
+  static bool _isFree(Object? c, String subject) => c is Map && c['source'] == 'FREE' && '${c['subject'] ?? ''}'.trim() == subject.trim();
 
   void _cardsChanged() {
     _cache.stale('box');
@@ -405,7 +502,7 @@ query ReviewQueue(\$noteID: ID, \$limit: Int) {
   /// A card without a note; it goes to «کارت‌های آزاد».
   Future<ReviewItem> createFreeCard(CardDraft draft) async {
     final data = await _q('mutation CreateFreeCard(\$input: ReviewCardInput!) { createFreeCard(input: \$input) { ${ReviewItem.fieldsV2} } }', {'input': draft.toJson()});
-    _cardsChanged();
+    _patchCards((cards) => cards..add(data['createFreeCard']));
     AppAnalytics.instance.reviewItemToggled(source: 'free', added: true);
     return ReviewItem.fromJson(data['createFreeCard'] as Map<String, dynamic>);
   }
@@ -416,14 +513,16 @@ query ReviewQueue(\$noteID: ID, \$limit: Int) {
     final data = await _q(
         'mutation EditReviewCard(\$id: ID!, \$input: ReviewCardInput!, \$startOver: Boolean) { editReviewCard(id: \$id, input: \$input, startOver: \$startOver) { ${ReviewItem.fieldsV2} } }',
         {'id': id, 'input': draft.toJson(), 'startOver': startOver});
-    _cardsChanged();
+    _patchCards((cards) => [for (final c in cards) c is Map && c['id'] == id ? data['editReviewCard'] : c]);
+    if (_rated().containsKey(id)) _cache.put(_ratedKey, {..._rated()}..remove(id));
     return ReviewItem.fromJson(data['editReviewCard'] as Map<String, dynamic>);
   }
 
   /// Takes cards out of the box; returns how many went.
   Future<int> deleteReviewCards(List<String> ids) async {
     final data = await _q(r'mutation DeleteReviewCards($ids: [ID!]!) { deleteReviewCards(ids: $ids) }', {'ids': ids});
-    _cardsChanged();
+    final gone = ids.toSet();
+    _patchCards((cards) => cards..removeWhere((c) => c is Map && gone.contains(c['id'])));
     for (final _ in ids) {
       AppAnalytics.instance.reviewItemToggled(source: 'box', added: false);
     }
@@ -435,8 +534,21 @@ query ReviewQueue(\$noteID: ID, \$limit: Int) {
   Future<int> renameFreeDeck(String subject, String name) async {
     final data = await _q(r'mutation RenameFreeDeck($subject: String!, $name: String!) { renameFreeDeck(subject: $subject, name: $name) }',
         {'subject': subject, 'name': name});
-    _cardsChanged();
+    _patchCards((cards) => [for (final c in cards) _isFree(c, subject) ? {...c! as Map<String, dynamic>, 'subject': name.trim()} : c]);
     return (data['renameFreeDeck'] as num?)?.toInt() ?? 0;
+  }
+
+  /// Moves the student's own cards [ids] to the deck [subject] (made when it
+  /// isn't there); returns how many moved.
+  Future<int> moveFreeCards(List<String> ids, String subject) async {
+    final data = await _q(r'mutation MoveFreeCards($ids: [ID!]!, $subject: String!) { moveFreeCards(ids: $ids, subject: $subject) }',
+        {'ids': ids, 'subject': subject});
+    final moved = ids.toSet();
+    _patchCards((cards) => [
+          for (final c in cards)
+            if (c is Map<String, dynamic> && c['source'] == 'FREE' && moved.contains(c['id'])) {...c, 'subject': subject.trim()} else c
+        ]);
+    return (data['moveFreeCards'] as num?)?.toInt() ?? 0;
   }
 
   /// Takes a whole deck out of the box: a note's cards (the note stays), or
@@ -445,7 +557,7 @@ query ReviewQueue(\$noteID: ID, \$limit: Int) {
     try {
       final data = await _q(r'mutation RemoveReviewDeck($noteID: ID, $subject: String) { removeReviewDeck(noteID: $noteID, subject: $subject) }',
           {'noteID': deck.free ? null : deck.noteId, 'subject': deck.free ? deck.subject : null});
-      _cardsChanged();
+      _patchCards((cards) => cards..removeWhere((c) => deck.free ? _isFree(c, deck.subject) : c is Map && c['noteID'] == deck.noteId));
       if (!deck.free) _noteChanged(deck.noteId);
       return (data['removeReviewDeck'] as num?)?.toInt() ?? 0;
     } on GraphQLRawException catch (e) {
@@ -469,6 +581,7 @@ query ReviewQueue(\$noteID: ID, \$limit: Int) {
         r'mutation RateReviewItem($id: ID!, $rating: Int!) { rateReviewItem(id: $id, rating: $rating) { level dueCount } }', {'id': id, 'rating': rating});
     _cache.stale('box');
     final level = ((data['rateReviewItem'] as Map<String, dynamic>?)?['level'] as num?)?.toInt() ?? 1;
+    if (_cache.get('cards') != null) _cache.put(_ratedKey, {..._rated(), id: level});
     AppAnalytics.instance.reviewRated(rating: rating, level: level);
     return level;
   }
@@ -517,7 +630,10 @@ mutation PurchaseNote($noteID: ID!, $key: String!) {
 }''', {'noteID': noteId, 'key': idempotencyKey});
     }
     final result = NotePurchaseResult.fromJson(data['purchaseNote'] as Map<String, dynamic>);
-    if (result.owned) _noteChanged(noteId);
+    if (result.owned) {
+      _noteChanged(noteId);
+      _cardsChanged();
+    }
     return result;
   }
 
@@ -528,6 +644,7 @@ mutation PurchaseNote($noteID: ID!, $key: String!) {
     if (result.owned) {
       _cache.stale(_myKey(false));
       _cache.stale(_myKey(true));
+      _cardsChanged();
     }
     return result;
   }

@@ -18,6 +18,7 @@ import 'package:simo_learn/presentation/screens/notes/box_art.dart';
 import 'package:simo_learn/presentation/screens/notes/box_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/note_detail_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/free_card_sheet.dart';
+import 'package:simo_learn/presentation/screens/notes/deck_cards_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_search_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_note_screen.dart';
@@ -489,6 +490,8 @@ class _ShelfViewState extends State<_ShelfView> {
     if (action == null || !mounted) return;
     final repo = NotesStore.instance.repository;
     switch (action) {
+      case DeckAction.cards:
+        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => DeckCardsScreen(deck: deck)));
       case DeckAction.rename:
         final others = [
           for (final d in NotesStore.instance.box.notes)
