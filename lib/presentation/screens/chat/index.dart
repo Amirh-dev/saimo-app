@@ -17,6 +17,10 @@ import 'package:simo_learn/presentation/screens/consultants/consultant_models.da
 import 'package:simo_learn/presentation/screens/consultants/consultant_repository.dart';
 import 'package:simo_learn/presentation/screens/consultants/counseling_screen.dart';
 import 'package:simo_learn/presentation/screens/consultants/my_review.dart';
+import 'package:simo_learn/features/calls/call_store.dart';
+import 'package:simo_learn/presentation/screens/calls/call_actions.dart';
+import 'package:simo_learn/presentation/screens/calls/call_host.dart';
+import 'package:simo_learn/presentation/screens/calls/call_peer.dart';
 import 'package:simo_learn/presentation/widgets/_widgets.dart';
 import 'package:simo_learn/presentation/widgets/app_page_transitions.dart';
 import 'package:simo_learn/utils/_utils.dart';
@@ -1748,6 +1752,46 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     });
   }
 
+  /// During a call with this advisor, the header is where the call lives.
+  Widget _buildHeader(UserActivity? targetActivity) {
+    return ListenableBuilder(
+      listenable: CallStore.instance,
+      builder: (context, _) {
+        final inCall = CallStore.instance.isWith(widget.targetUserID);
+        final header = _ChatRoomHeader(
+          call: inCall ? CallStore.instance : null,
+          title: widget.title ?? 'گفتگو',
+          subtitle: _otherTyping &&
+                  _displayConnectionStatus ==
+                      InboxConnectionStatus.connected
+              ? 'در حال نوشتن...'
+              : _roomSubtitle(
+                  targetActivity,
+                  isTargetViewingChat: _isTargetViewingChat,
+                ),
+          isTyping: _otherTyping,
+          isOnline: _isTargetViewingChat ||
+              (widget.extras?.online ?? false),
+          verified: widget.extras?.verified ?? false,
+          avatar: widget.advisor?.avatar,
+          avatarWidget: widget.extras?.avatar,
+          onBack: () => Navigator.of(context).pop(),
+          onAdvisor:
+              widget.advisor == null ? null : _openAdvisorSheet,
+          onSearch: _openSearch,
+          connectionStatus: _displayConnectionStatus,
+          action: _myReview == null
+              ? null
+              : MyReviewHeaderButton(
+                  controller: _myReview!,
+                  counselorName: _advisorShortName,
+                ),
+        );
+        return inCall ? CallHost(child: header) : header;
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final targetActivity = widget.targetUserID == null
@@ -1778,34 +1822,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
                       onNewer: _searchIndex > 0 ? () => _stepSearch(-1) : null,
                     )
                   else
-                    _ChatRoomHeader(
-                      title: widget.title ?? 'گفتگو',
-                      subtitle: _otherTyping &&
-                              _displayConnectionStatus ==
-                                  InboxConnectionStatus.connected
-                          ? 'در حال نوشتن...'
-                          : _roomSubtitle(
-                              targetActivity,
-                              isTargetViewingChat: _isTargetViewingChat,
-                            ),
-                      isTyping: _otherTyping,
-                      isOnline: _isTargetViewingChat ||
-                          (widget.extras?.online ?? false),
-                      verified: widget.extras?.verified ?? false,
-                      avatar: widget.advisor?.avatar,
-                      avatarWidget: widget.extras?.avatar,
-                      onBack: () => Navigator.of(context).pop(),
-                      onAdvisor:
-                          widget.advisor == null ? null : _openAdvisorSheet,
-                      onSearch: _openSearch,
-                      connectionStatus: _displayConnectionStatus,
-                      action: _myReview == null
-                          ? null
-                          : MyReviewHeaderButton(
-                              controller: _myReview!,
-                              counselorName: _advisorShortName,
-                            ),
-                    ),
+                    _buildHeader(targetActivity),
                   if (_pinned != null && !_searching)
                     ChatPinnedBar(
                       message: _withAttachment(_pinned!),
@@ -2114,7 +2131,11 @@ class _ChatRoomHeader extends StatelessWidget {
     this.isTyping = false,
     this.verified = false,
     this.action,
+    this.call,
   });
+
+  /// The call to show in place of presence and the header's buttons.
+  final CallStore? call;
 
   /// A small pill at the header's left end (the advisor review button).
   final Widget? action;
@@ -2165,34 +2186,39 @@ class _ChatRoomHeader extends StatelessWidget {
           Row(
             textDirection: TextDirection.ltr,
             children: [
-              if (action != null) ...[action!, const SizedBox(width: 4)],
-              if (onSearch != null)
-                _CircleIconButton(
-                  key: const ValueKey('chat-search'),
-                  icon: SolarIconsOutline.magnifier,
-                  onTap: onSearch!,
-                  iconColor: AppColors.black1.withOpacity(0.78),
-                  backgroundColor: AppColors.gray1,
-                  showShadow: false,
-                  size: 38,
-                ),
-              // With the review pill the name alone opens the advisor sheet.
-              if (onAdvisor != null && action == null)
-                _CircleIconButton(
-                  key: const ValueKey('chat-advisor-info'),
-                  icon: SolarIconsOutline.infoCircle,
-                  onTap: onAdvisor!,
-                  iconColor: AppColors.black1.withOpacity(0.78),
-                  backgroundColor: Colors.transparent,
-                  showShadow: false,
-                  size: 38,
-                )
-              else if (onSearch == null)
-                const SizedBox(width: 38),
+              if (call != null)
+                CallActions(store: call!, size: 40)
+              else ...[
+                if (action != null) ...[action!, const SizedBox(width: 4)],
+                if (onSearch != null)
+                  _CircleIconButton(
+                    key: const ValueKey('chat-search'),
+                    icon: SolarIconsOutline.magnifier,
+                    onTap: onSearch!,
+                    iconColor: AppColors.black1.withOpacity(0.78),
+                    backgroundColor: AppColors.gray1,
+                    showShadow: false,
+                    size: 38,
+                  ),
+                // With the review pill the name alone opens the advisor sheet.
+                if (onAdvisor != null && action == null)
+                  _CircleIconButton(
+                    key: const ValueKey('chat-advisor-info'),
+                    icon: SolarIconsOutline.infoCircle,
+                    onTap: onAdvisor!,
+                    iconColor: AppColors.black1.withOpacity(0.78),
+                    backgroundColor: Colors.transparent,
+                    showShadow: false,
+                    size: 38,
+                  )
+                else if (onSearch == null)
+                  const SizedBox(width: 38),
+              ],
               const SizedBox(width: 8),
               Expanded(
                 child: GestureDetector(
-                  onTap: onAdvisor,
+                  key: const ValueKey('chat-title'),
+                  onTap: call?.open ?? onAdvisor,
                   behavior: HitTestBehavior.opaque,
                   child: Row(
                     textDirection: TextDirection.ltr,
@@ -2228,22 +2254,32 @@ class _ChatRoomHeader extends StatelessWidget {
                                         size: 11, color: AppColors.onDark),
                                   ),
                                 ],
+                                if (call != null)
+                                  CallPeerMicrophone(store: call!, size: 16),
                               ],
                             ),
-                            Row(
-                              key: const ValueKey('chat-status'),
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                // The dot first: at the right, before the word.
-                                Container(
-                                  width: 6,
-                                  height: 6,
-                                  decoration: BoxDecoration(
-                                    color: isOnline
-                                        ? AppColors.done
-                                        : AppColors.gray2,
-                                    shape: BoxShape.circle,
-                                  ),
+                            if (call != null &&
+                                CallStateLine.hasContent(call!))
+                              CallStateLine(
+                                store: call!,
+                                fontSize: 11.5,
+                                color: AppColors.done,
+                              )
+                            else
+                              Row(
+                                key: const ValueKey('chat-status'),
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  // The dot first: at the right, before the word.
+                                  Container(
+                                    width: 6,
+                                    height: 6,
+                                    decoration: BoxDecoration(
+                                      color: isOnline
+                                          ? AppColors.done
+                                          : AppColors.gray2,
+                                      shape: BoxShape.circle,
+                                    ),
                                 ),
                                 const SizedBox(width: 5),
                                 Flexible(

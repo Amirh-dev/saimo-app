@@ -165,6 +165,14 @@ class HallSoundMixer extends ChangeNotifier {
     }
   }
 
+  /// Silences the sounds that are on during a voice call, then brings them
+  /// back as they were.
+  Future<void> hush(bool quiet) async {
+    for (final s in hallSounds.where(isOn)) {
+      await _player.setVolume(s, quiet ? 0 : volumeOf(s));
+    }
+  }
+
   /// Saved when a drag ends, not on every frame of it.
   Future<void> commit() => _save();
 

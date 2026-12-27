@@ -9,6 +9,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import 'active_chat_tracker.dart';
 import 'announcement_push.dart';
+import 'call_notification.dart';
 import 'notification_channels.dart';
 import 'task_reminder_service.dart';
 
@@ -87,7 +88,7 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   final data = message.data;
   final title = _titleFromData(data);
   final body = _bodyFromData(data);
-  if (body == null) return;
+  if (body == null && !isCallPush(data)) return;
 
   final plugin = FlutterLocalNotificationsPlugin();
   const androidInit = AndroidInitializationSettings('@mipmap/launcher_icon');
@@ -95,6 +96,8 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await plugin.initialize(
     const InitializationSettings(android: androidInit, iOS: darwinInit),
   );
+  if (isCallPush(data)) return showCallPush(plugin, data);
+  if (body == null) return;
   // The channels usually already exist (created by the main isolate on a prior
   // run), but recreate them here so a data-only push in a cold isolate still
   // lands in a high-importance channel.
@@ -175,6 +178,10 @@ class NotificationService {
   /// Called when a message from the team arrives while the app is open, so
   /// the bell and the home row can refresh.
   void Function()? onAnnouncement;
+
+  /// Called when a push says a call started or stopped ringing while the app
+  /// is open.
+  void Function()? onCall;
 
   Future<bool>? _localReady;
 
@@ -329,6 +336,10 @@ class NotificationService {
 
   void _onForegroundMessage(RemoteMessage message) {
     final data = message.data;
+    if (isCallPush(data)) {
+      onCall?.call();
+      return;
+    }
     if (!_isChatPush(data)) {
       if (isAnnouncementPush(data)) {
         unawaited(reportAnnouncementReceived(data));
@@ -382,8 +393,8 @@ class NotificationService {
         unawaited(TaskReminderService.instance.snooze(alarm));
         return;
       }
-      if (response.actionId != null) data['action'] = response.actionId!;
     }
+    if (response.actionId != null) data['action'] = response.actionId!;
     _dispatchOpen(data);
   }
 
@@ -483,6 +494,18 @@ class NotificationService {
     } catch (error) {
       _log('clear conversation failed: $error');
     }
+  }
+
+  /// Rings with a notification for a call that came in over the live
+  /// connection while the app is in the background; [data] is as in its push.
+  Future<void> showIncomingCall(Map<String, String> data) async {
+    if (!await ensureLocalNotificationsReady()) return;
+    await showCallPush(_localNotifications, data);
+  }
+
+  Future<void> clearIncomingCall() async {
+    if (!await ensureLocalNotificationsReady()) return;
+    await stopCallNotification(_localNotifications);
   }
 
   void _log(String message) {
@@ -652,6 +675,7 @@ Future<void> _createChannels(FlutterLocalNotificationsPlugin plugin) async {
       importance: Importance.high,
     ),
   );
+  await createCallChannel(android);
 }
 
 /// Whether a push carries a chat message rather than another kind of alert.

@@ -5,8 +5,13 @@
          Chromebooks and XR. It is not required. -->
     <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />
 <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Chat voice notes. -->
+    <!-- Chat voice notes and voice calls. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Voice calls: speaker and headset, and staying on in the background. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- Required to show notifications on Android 13 (API 33) and above. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Lets scheduled task reminders be re-registered after a reboot. -->
@@ -90,6 +95,11 @@
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
             </intent-filter>
         </receiver>
+        <!-- Runs during a voice call (calls/CallService.kt). -->
+        <service
+            android:name=".calls.CallService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
         <!-- Focus mode (focus/FocusSession.kt). -->
         <service
             android:name=".focus.FocusLockService"

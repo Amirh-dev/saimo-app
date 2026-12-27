@@ -23,6 +23,20 @@ const messaging = firebase.messaging();
 // `notification` block are shown by the browser automatically.
 messaging.onBackgroundMessage((payload) => {
   const data = payload.data || {};
+  if (data.type === 'INCOMING_CALL') {
+    return self.registration.showNotification(data.counselorName || 'مشاور', {
+      body: 'داره بهت زنگ می‌زنه…',
+      icon: '/icons/Icon-192.png',
+      tag: 'call',
+      requireInteraction: true,
+      data,
+    });
+  }
+  if (data.type === 'CALL_STOPPED_RINGING') {
+    return self.registration
+      .getNotifications({ tag: 'call' })
+      .then((shown) => shown.forEach((n) => n.close()));
+  }
   const title = data.title || 'پیام جدید';
   self.registration.showNotification(title, {
     body: data.body || '',

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:simo_learn/data/auth/token_storage.dart';
 import 'package:simo_learn/data/graphql/graphql_endpoints.dart';
 import 'package:simo_learn/data/graphql/graphql_repository.dart';
+import 'package:simo_learn/features/calls/calls_repository.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'chat_models.dart';
@@ -423,7 +424,7 @@ InboxEvent? _inboxEventFromPayload(Object? payload) {
   return InboxEvent.fromJson(inbox);
 }
 
-const String _inboxSubscriptionQuery = r'''
+const String _inboxSubscriptionQuery = '''
 subscription Inbox {
   inbox {
     __typename
@@ -477,6 +478,9 @@ subscription Inbox {
       chatID
       userID
       readAt
+    }
+    ... on CallUpdatedEvent {
+      call { $kCallFields }
     }
     ... on UserActivityEvent {
       userID

@@ -252,6 +252,7 @@ ChatRoomEventResult applyInboxEventToRoom({
       break;
     case ChatTypingInboxEvent():
     case ChatPinnedInboxEvent():
+    case CallUpdatedInboxEvent():
     case UnknownInboxEvent():
       break;
   }
