@@ -577,6 +577,22 @@ class OwnNotesRepository {
     return note;
   }
 
+  /// Fetches several notes with their blocks in one request and keeps them.
+  /// A note changed on the phone meanwhile stays as it is here.
+  Future<void> loadMany(List<String> ids) async {
+    final before = {for (final id in ids) id: _cache.get('own:$id')};
+    final vars = [for (var i = 0; i < ids.length; i++) '\$i$i: ID!'].join(', ');
+    final data = await _withOlder((f) => _q(
+          'query SearchOwnNotes($vars) { ${[for (var i = 0; i < ids.length; i++) 'n$i: ownNote(id: \$i$i) { $f blocksJSON }'].join(' ')} }',
+          {for (final (i, id) in ids.indexed) 'i$i': id},
+        ));
+    for (final (i, id) in ids.indexed) {
+      final note = data['n$i'];
+      if (note is! Map<String, dynamic> || hasDraft(id) || !identical(before[id], _cache.get('own:$id'))) continue;
+      _cache.put('own:$id', OwnNote.fromJson(note).toJson(), slow: true);
+    }
+  }
+
   /// Where each card of a note stands in the box, by card id. Older servers
   /// don't have it: the flashcards tab then shows no filters.
   Future<Map<String, OwnCardState>> cardStates(String id) async {

@@ -1,14 +1,17 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simo_learn/features/notes/card_limits.dart';
+import 'package:simo_learn/features/notes/deck_suggest.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
+import 'package:simo_learn/features/notes/notes_repository.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/features/notes/own_card_formats.dart' show wordsOf;
 import 'package:simo_learn/presentation/screens/notes/card_limit_sheet.dart';
 import 'package:simo_learn/presentation/screens/notes/card_sheet_parts.dart';
+import 'package:simo_learn/presentation/screens/notes/deck_picker.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/own/box_draw_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/own/formula_sheet.dart';
@@ -132,9 +135,6 @@ List<List<ReviewClozePart>> blankCards(List<String> words, Set<int> picked, {boo
 class FreeCardSheet extends StatefulWidget {
   const FreeCardSheet({super.key});
 
-  /// Where the last chosen subject is kept.
-  static const subjectKey = 'free_card_subject';
-
   @override
   State<FreeCardSheet> createState() => _FreeCardSheetState();
 }
@@ -161,8 +161,15 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
   int _previewAt = 0;
   bool _saving = false;
 
+  /// The deck's name: a deck is only that, there is no subject to choose.
   String? _subject;
-  List<String> _subjects = const [];
+  List<DeckChoice> _decks = const [];
+
+  /// The student chose the deck here; until then the last one stands.
+  bool _chosen = false;
+
+  /// Guesses the deck from the cards already in the box.
+  DeckGuess? _guess;
 
   /// Free cards made and allowed, by server kind; empty = no limits (or not
   /// loaded yet: the server still refuses past the limit).
@@ -200,23 +207,100 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
   Future<void> _showLimit({int wanted = 1}) => showCardLimitSheet(context, kind: _kind, limits: _limits, wanted: wanted);
 
   Future<void> _loadSubjects() async {
-    final box = NotesStore.instance.box.notes.map((n) => n.subject).where((s) => s.isNotEmpty);
-    var store = <String>[];
-    try {
-      store = await NotesStore.instance.repository?.subjects() ?? const [];
-    } catch (_) {
-      // Only the subjects of the box, then.
-    }
-    String? last;
-    try {
-      last = (await SharedPreferences.getInstance()).getString(FreeCardSheet.subjectKey);
-    } catch (_) {}
+    final repo = NotesStore.instance.repository;
+    final recent = await RecentDecks.load();
     if (!mounted) return;
-    final all = <String>{...store, ...box, if (last != null && last.isNotEmpty) last}.toList();
-    setState(() {
-      _subjects = all;
-      _subject ??= last != null && all.contains(last) ? last : null;
-    });
+    void show(List<String> extra) => setState(() {
+          _decks = deckChoices(NotesStore.instance.box.notes, recent: recent, extra: extra);
+          _subject ??= recent.isEmpty ? null : recent.first;
+        });
+    show(const []);
+    unawaited(_loadGuess());
+    try {
+      final extra = await repo?.subjects() ?? const <String>[];
+      if (mounted) show(extra);
+    } catch (_) {
+      // Only the student's own decks, then.
+    }
+  }
+
+  Future<void> _loadGuess() async {
+    try {
+      final cards = NotesRepository.cachedCards() ?? await NotesStore.instance.repository?.reviewCards();
+      if (cards != null && mounted) setState(() => _guess = DeckGuess(cards));
+    } catch (_) {
+      // No suggestion, then.
+    }
+  }
+
+  void _setDeck(String? name) => setState(() {
+        _subject = name;
+        _chosen = true;
+        if (name != null && !_decks.any((d) => d.name == name)) _decks = [DeckChoice(name: name), ..._decks];
+      });
+
+  Future<void> _pickDeck() async {
+    final name = await showDeckPicker(context, decks: _decks, selected: _subject);
+    if (name != null && mounted) _setDeck(name);
+  }
+
+  /// What the card says so far, for the suggestion.
+  String get _said => switch (_kind) {
+        FreeCardKind.question => '${_front.text} ${_back.text}',
+        FreeCardKind.blank => _sentence.text,
+        FreeCardKind.picture => [_pictureQuestion.text, for (final m in _masks) m.label ?? ''].join(' '),
+      };
+
+  /// The deck this card seems to belong to, unless the student has chosen.
+  ({String deck, int alike})? get _suggested {
+    if (_chosen) return null;
+    final g = _guess?.of(_said);
+    return g == null || g.deck == _subject ? null : g;
+  }
+
+  /// «تو کدوم دسته؟»: the field, a deck that fits the card, and the decks
+  /// used last.
+  List<Widget> _deckChoice() {
+    final suggested = _suggested;
+    final chips = _decks.take(5).toList();
+    // The chosen one always shows.
+    if (_subject != null && !chips.any((d) => d.name == _subject)) chips.insert(0, DeckChoice(name: _subject!));
+    return [
+      const Padding(padding: EdgeInsets.fromLTRB(6, 0, 6, 8), child: NText('تو کدوم دسته؟', size: 12.5, weight: 800, color: AppColors.gray, maxLines: 1)),
+      Semantics(
+        button: true,
+        label: 'انتخاب دسته',
+        excludeSemantics: true,
+        child: GestureDetector(
+          key: const ValueKey('deck-field'),
+          onTap: _pickDeck,
+          child: Container(
+            height: 48,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFDADDE3), width: 1.3)),
+            child: const Row(children: [
+              Icon(Icons.search_rounded, size: 20, color: AppColors.gray),
+              SizedBox(width: 8),
+              Expanded(child: NText('اسم دسته رو بنویس', size: 14, weight: 600, color: AppColors.gray, maxLines: 1)),
+            ]),
+          ),
+        ),
+      ),
+      if (suggested != null) ...[
+        const SizedBox(height: 8),
+        DeckSuggestion(
+          name: suggested.deck,
+          sub: '${faNum(suggested.alike)} کارت شبیه این داره',
+          onTap: () => _setDeck(suggested.deck),
+        ),
+      ],
+      if (chips.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final d in chips) _SubjectChip(label: d.name, on: _subject == d.name, onTap: () => _setDeck(_subject == d.name ? null : d.name)),
+        ]),
+      ],
+    ];
   }
 
   @override
@@ -308,11 +392,7 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
       for (final d in drafts) {
         ids.add((await repo.createFreeCard(d)).id);
       }
-      if (_subject != null) {
-        try {
-          (await SharedPreferences.getInstance()).setString(FreeCardSheet.subjectKey, _subject!);
-        } catch (_) {}
-      }
+      if (_subject != null) await RecentDecks.used(_subject!);
       if (!mounted) return true;
       setState(() {
         _made += ids.length;
@@ -421,15 +501,6 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
     }
   }
 
-  Future<void> _otherSubject() async {
-    final s = await showDialog<String>(context: context, builder: (_) => const _SubjectNameDialog());
-    if (s == null || s.isEmpty || !mounted) return;
-    setState(() {
-      if (!_subjects.contains(s)) _subjects = [..._subjects, s];
-      _subject = s;
-    });
-  }
-
   // ---------------- build
 
   @override
@@ -505,11 +576,7 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
           ),
         ],
         const SizedBox(height: 16),
-        const Padding(padding: EdgeInsets.fromLTRB(6, 0, 6, 8), child: NText('تو کدوم دسته؟', size: 12.5, weight: 800, color: AppColors.gray, maxLines: 1)),
-        Wrap(spacing: 6, runSpacing: 6, children: [
-          for (final s in _subjects) _SubjectChip(label: s, on: _subject == s, onTap: () => setState(() => _subject = _subject == s ? null : s)),
-          _SubjectChip(label: 'دستهٔ تازه', icon: Icons.add_rounded, on: false, onTap: _otherSubject),
-        ]),
+        ..._deckChoice(),
         const SizedBox(height: 18),
         if (!ready && !(_empty && _made > 0) && _missing != null)
           Padding(
@@ -843,11 +910,10 @@ class _Field extends StatelessWidget {
 
 
 class _SubjectChip extends StatelessWidget {
-  const _SubjectChip({required this.label, required this.on, required this.onTap, this.icon});
+  const _SubjectChip({required this.label, required this.on, required this.onTap});
   final String label;
   final bool on;
   final VoidCallback onTap;
-  final IconData? icon;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -864,7 +930,6 @@ class _SubjectChip extends StatelessWidget {
               border: on ? null : Border.all(color: const Color(0xFFDADDE3), width: 1.3),
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (icon != null) ...[Icon(icon, size: 16, color: AppColors.gray), const SizedBox(width: 3)],
               NText(label, size: 13, weight: 900, color: on ? Colors.white : AppColors.gray, maxLines: 1),
             ]),
           ),
@@ -928,52 +993,6 @@ class _Link extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: NText(label, size: 13, weight: gray ? 700 : 900, color: gray ? AppColors.gray : AppColors.black1, maxLines: 1),
           ),
-        ),
-      );
-}
-
-
-
-
-
-/// «اسم درس» for a subject not in the list. It owns its text controller, so
-/// the controller lives until the dialog has finished closing (disposing it
-/// when showDialog returns broke the tree while the dialog still animated out).
-class _SubjectNameDialog extends StatefulWidget {
-  const _SubjectNameDialog();
-
-  @override
-  State<_SubjectNameDialog> createState() => _SubjectNameDialogState();
-}
-
-class _SubjectNameDialogState extends State<_SubjectNameDialog> {
-  final _c = TextEditingController();
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          backgroundColor: AppColors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
-          title: const NText('اسم دسته', size: 17, weight: 900),
-          content: TextField(
-            controller: _c,
-            autofocus: true,
-            maxLength: 40,
-            textDirection: TextDirection.rtl,
-            decoration: const InputDecoration(hintText: 'مثلاً لغت‌های زبان'),
-            onSubmitted: (v) => Navigator.of(context).pop(v.trim()),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(context).pop(), child: const NText('بی‌خیال', size: 14, weight: 800, color: AppColors.gray)),
-            TextButton(onPressed: () => Navigator.of(context).pop(_c.text.trim()), child: const NText('باشه', size: 14, weight: 900)),
-          ],
         ),
       );
 }

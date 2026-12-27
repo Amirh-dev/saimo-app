@@ -29,7 +29,7 @@ import 'package:simo_learn/utils/_utils.dart';
 /// A self-graded answer («یادم بود» / «یادم نبود») is sent a few seconds late,
 /// so «برگردون» can take it back without the server ever seeing it.
 class ReviewScreen extends StatefulWidget {
-  const ReviewScreen({super.key, this.noteId, this.subject, this.initialItems});
+  const ReviewScreen({super.key, this.noteId, this.subject, this.initialItems, this.cards});
 
   /// Only this note's cards; all due cards when null.
   final String? noteId;
@@ -39,6 +39,10 @@ class ReviewScreen extends StatefulWidget {
 
   /// Cards to show instead of loading the queue (tests and previews).
   final List<ReviewItem>? initialItems;
+
+  /// Just these cards (from the search). The ones due today are graded as
+  /// always; the others are only practice, so their turn doesn't move.
+  final List<ReviewItem>? cards;
 
   /// How long «برگردون» stays.
   static Duration undoWindow = const Duration(seconds: 4);
@@ -86,6 +90,9 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
   // Cards forgotten in this session come back once at its end, as practice:
   // they are not graded again (the server already moved them to tomorrow).
   final Set<int> _practice = {};
+
+  /// Practice cards that aren't due yet (see [ReviewScreen.cards]).
+  final Set<int> _early = {};
   bool _revealed = false;
   bool _failed = false;
   _Pending? _pending;
@@ -111,6 +118,13 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
     if (given != null) {
       _items = [...given];
       _total = given.length;
+    } else if (widget.cards case final cards?) {
+      _items = [...cards.where((c) => c.due), ...cards.where((c) => !c.due)];
+      _total = cards.length;
+      for (var i = cards.where((c) => c.due).length; i < cards.length; i++) {
+        _practice.add(i);
+        _early.add(i);
+      }
     } else {
       _load();
     }
@@ -428,7 +442,8 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
     final active = items != null && !done && items.isNotEmpty;
     if (done) {
       return _Done(
-        reviewed: _reviewed,
+        reviewed: widget.cards == null ? _reviewed : _total,
+        title: widget.cards == null ? null : 'این کارت‌ها تموم شد',
         remembered: _remembered,
         forgotten: _forgotten,
         movedUp: _movedUp,
@@ -490,8 +505,9 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
   }
 
   Widget _topBar() {
-    final left = (_reviewed / (_total == 0 ? 1 : _total)).clamp(0.0, 1.0);
-    final at = math.min(_reviewed + 1, _total);
+    final seen = widget.cards == null ? _reviewed : _index;
+    final left = (seen / (_total == 0 ? 1 : _total)).clamp(0.0, 1.0);
+    final at = math.min(seen + 1, _total);
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
       child: Row(children: [
@@ -658,7 +674,7 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
             Flexible(child: NPill(item.noteTitle)),
             const SizedBox(width: 8),
             _LevelDots(level: item.level),
-            if (practice) ...[const SizedBox(width: 8), const NPill('یه بار دیگه، برای تمرین')],
+            if (practice) ...[const SizedBox(width: 8), NPill(_early.contains(_index) ? 'فقط تمرین' : 'یه بار دیگه، برای تمرین')],
             const Spacer(),
             Semantics(
               container: true,
@@ -1016,7 +1032,10 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
               child: NText(
                 right
                     ? (practice ? 'آفرین، درست بود.' : 'آفرین، درست بود؛ ${dueLabel(item.intervals[2])} میاد.')
-                    : (practice ? 'اشکال نداره؛ فردا دوباره می‌پرسیم.' : 'اشکال نداره؛ آخر همین مرور دوباره می‌پرسیم.'),
+                    : (_early.contains(_index)
+                        ? 'اشکال نداره؛ به نوبتش دوباره می‌پرسیم.'
+                        : practice
+                            ? 'اشکال نداره؛ فردا دوباره می‌پرسیم.' : 'اشکال نداره؛ آخر همین مرور دوباره می‌پرسیم.'),
                 size: 13,
                 weight: 700,
                 color: right ? kRightInk : AppColors.dark9Color,
@@ -1029,14 +1048,14 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
         ]),
       );
     }
-    final practice = _practice.contains(_index);
+    final practice = _practice.contains(_index), early = _early.contains(_index);
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 4, 24, 16),
       child: Row(children: [
         Expanded(
           child: _RateButton(
             yes: false,
-            sub: practice ? 'فردا دوباره' : 'فردا، و یه بار آخر همین مرور',
+            sub: early ? 'نوبتش عوض نمی‌شه' : practice ? 'فردا دوباره' : 'فردا، و یه بار آخر همین مرور',
             onTap: () => _rate(false),
           ),
         ),
@@ -1044,7 +1063,7 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
         Expanded(
           child: _RateButton(
             yes: true,
-            sub: practice ? 'فردا هم میاد' : dueLabel(item.intervals[2]),
+            sub: early ? 'نوبتش عوض نمی‌شه' : practice ? 'فردا هم میاد' : dueLabel(item.intervals[2]),
             onTap: () => _rate(true),
           ),
         ),
@@ -1257,8 +1276,11 @@ class _Done extends StatefulWidget {
     required this.minutes,
     required this.noteTitle,
     required this.onlyOneNote,
+    this.title,
   });
 
+  /// Instead of «مرور … تموم شد».
+  final String? title;
   final int reviewed, remembered, forgotten, movedUp, learnedNow, minutes;
   final String? noteTitle;
   final bool onlyOneNote;
@@ -1335,11 +1357,11 @@ class _DoneState extends State<_Done> {
             const SizedBox(height: 18),
             const Center(child: SizedBox(height: 170, child: BoxArt(state: BoxArtState.done))),
             const SizedBox(height: 8),
-            NText(widget.noteTitle != null ? 'مرور ${widget.noteTitle} تموم شد' : 'مرور امروز تموم شد', size: 21, weight: 1000, align: TextAlign.center),
+            NText(widget.title ?? (widget.noteTitle != null ? 'مرور ${widget.noteTitle} تموم شد' : 'مرور امروز تموم شد'), size: 21, weight: 1000, align: TextAlign.center),
             const SizedBox(height: 4),
             NText('${faNum(widget.reviewed)} کارت، ${faNum(widget.minutes)} دقیقه', size: 13, weight: 600, color: AppColors.gray, align: TextAlign.center),
             const SizedBox(height: 22),
-            Row(children: [
+            if (widget.title == null || graded > 0) Row(children: [
               // A lone «۰» reads as a dot, so nothing shows as «-».
               stat(widget.remembered == 0 ? '-' : faNum(widget.remembered), 'یادت بود', kRightInk),
               const SizedBox(width: 10),

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:simo_learn/features/notes/backpack_search.dart';
 import 'package:simo_learn/features/notes/notes_cache.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/notes_repository.dart';
@@ -116,6 +117,7 @@ class NotesStore extends ChangeNotifier {
     _loaded = false;
     _checkedAt = null;
     _offline = false;
+    BackpackSearch.instance.clear();
     unawaited(NotesCache.instance.clear());
     notifyListeners();
   }

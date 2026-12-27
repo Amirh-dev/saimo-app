@@ -103,24 +103,24 @@ void main() {
     await tester.pumpAndSettle();
     // Own: heading, definition, paragraph (and the title? no); bought: one section; cards: one (the own card is left out).
     expect(find.text('همه ۵'), findsOneWidget);
-    expect(find.text('جزوه‌های من ۳'), findsOneWidget);
-    expect(find.text('خریدها ۱'), findsOneWidget);
-    expect(find.text('کارت‌ها ۱'), findsOneWidget);
+    expect(find.text('جزوه‌ها ۴'), findsOneWidget);
+    expect(find.text('خریدهای من ۱'), findsOneWidget);
     await shoot(tester, '2-results');
 
-    await tester.tap(find.text('کارت‌ها ۱'));
+    await tester.tap(find.text('خریدهای من ۱'));
     await tester.pumpAndSettle();
     expect(find.textContaining('مجذور'), findsOneWidget);
     expect(find.textContaining('تندشونده'), findsNothing);
+    expect(find.text('مرور همین ۱ کارت'), findsOneWidget);
     await tester.tap(find.textContaining('مجذور'));
     await tester.pumpAndSettle();
     expect(find.text('برو سر درسش'), findsOneWidget);
-    expect(find.text('متر بر مجذور ثانیه'), findsOneWidget);
+    expect(find.text('متر بر مجذور ثانیه'), findsWidgets);
     await shoot(tester, '3-card');
     Navigator.of(tester.element(find.text('برو سر درسش'))).pop();
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('کارت‌ها ۱')); // back to all
+    await tester.tap(find.text('خریدهای من ۱')); // back to all
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'تندشونده');
     await tester.pump(const Duration(milliseconds: 300));

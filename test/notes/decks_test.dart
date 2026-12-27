@@ -162,7 +162,9 @@ void main() {
     expect(find.text('آزمون مبحثی ۵'), findsNothing);
     expect(find.text('آزمون مبحثی ۴'), findsWidgets);
     expect(find.text('همه رو ببین'), findsOneWidget);
-    expect(find.text('۱۲۰ کارت'), findsOneWidget);
+    // The bought deck is only in its closed row.
+    expect(find.text('خریدهای من'), findsOneWidget);
+    expect(find.text('۱۲۰ کارت فرمول حرکت'), findsNothing);
     await shoot(tester, 'store-all');
 
     repo.kinds.clear();
@@ -178,6 +180,14 @@ void main() {
     expect(find.text('یکاها و تبدیل‌ها'), findsWidgets);
     expect(find.text('حرکت بر خط راست'), findsNothing);
     await shoot(tester, 'store-decks');
+    expect(tester.getSize(find.byKey(const ValueKey('bought-decks'))).height, 44);
+    await tester.tap(find.byKey(const ValueKey('bought-decks')));
+    await tester.pumpAndSettle();
+    expect(find.text('۱۲۰ کارت فرمول حرکت'), findsWidgets);
+    await shoot(tester, 'store-bought');
+    await tester.tap(find.byKey(const ValueKey('bought-decks')));
+    await tester.pumpAndSettle();
+    expect(find.text('۱۲۰ کارت فرمول حرکت'), findsNothing);
   });
 
   testWidgets('a deck before buying: fronts only, its package, the buy bar', (tester) async {

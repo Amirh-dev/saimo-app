@@ -933,6 +933,15 @@ class ReviewItem {
     );
   }
 
+  /// This card after an answer: it waits for another day, in compartment
+  /// [level].
+  ReviewItem answered(int level) => ReviewItem(
+        id: id, noteId: noteId, noteTitle: noteTitle, source: source, front: front, back: back, level: level.clamp(1, 5), intervals: intervals, //
+        kind: kind, frontImageUrl: frontImageUrl, backImageUrl: backImageUrl, backAudioUrl: backAudioUrl, backNote: backNote,
+        accepted: accepted, options: options, correctChoice: correctChoice, cloze: cloze, masks: masks, itemKey: itemKey, sectionKey: sectionKey,
+        ownNote: ownNote, free: free, subject: subject, edited: edited, due: false, hard: hard, linked: linked,
+      );
+
   /// Whether a typed answer matches one of [accepted], with the server's rules.
   bool checkTyped(String answer) {
     final n = normalizeAnswer(answer);
