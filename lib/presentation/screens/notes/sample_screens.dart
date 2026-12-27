@@ -9,11 +9,15 @@ import 'package:solar_icons/solar_icons.dart';
 
 // What can be looked at before buying a package or an exam set.
 
-/// «قبل از خرید ببین»: free sections, a few questions and a few card fronts.
+/// «قبل از خرید ببین»: free sections, a few questions and a few cards.
 class SamplesBlock extends StatelessWidget {
-  const SamplesBlock({super.key, required this.samples, required this.onSection, this.inPackage = true});
+  const SamplesBlock({super.key, required this.samples, this.cardSamples = const [], required this.onSection, this.inPackage = true});
 
   final List<NoteSample> samples;
+
+  /// Whole cards of each deck; without them (an older server) the card fronts
+  /// of [samples] are shown.
+  final List<NoteSample> cardSamples;
 
   /// Opens a free section of a lesson note.
   final void Function(NoteSample) onSection;
@@ -24,8 +28,8 @@ class SamplesBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rows = samples.where((s) => s.sectionKey != null || s.questions.isNotEmpty).toList();
-    final decks = samples.where((s) => s.cards.isNotEmpty).toList();
-    if (rows.isEmpty && decks.isEmpty) return const SizedBox.shrink();
+    final decks = cardSamples.isNotEmpty ? const <NoteSample>[] : samples.where((s) => s.cards.isNotEmpty).toList();
+    if (rows.isEmpty && decks.isEmpty && cardSamples.isEmpty) return const SizedBox.shrink();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const Padding(padding: EdgeInsets.fromLTRB(4, 22, 4, 10), child: NText('قبل از خرید ببین', size: 18, weight: 1000, maxLines: 1)),
       if (rows.isNotEmpty)
@@ -55,6 +59,10 @@ class SamplesBlock extends StatelessWidget {
                 ),
           ]),
         ),
+      if (cardSamples.isNotEmpty) ...[
+        if (rows.isNotEmpty) const SizedBox(height: 14),
+        CardSamples(samples: cardSamples),
+      ],
       for (final s in decks) ...[
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 14, 4, 10),
@@ -69,6 +77,108 @@ class SamplesBlock extends StatelessWidget {
           ]);
         }),
       ],
+    ]);
+  }
+}
+
+/// What tells the [samples] apart in their titles.
+List<String> sampleNames(List<NoteSample> samples) => distinctNames([for (final s in samples) s.title]);
+
+/// What tells [titles] like «… | فصل ۲ | …» apart: the parts between bars that
+/// the others don't share.
+List<String> distinctNames(List<String> titles) {
+  List<String> parts(String t) => [for (final p in t.split('|')) if (p.trim().isNotEmpty) p.trim()];
+  if (titles.length < 2) return titles;
+  final shared = titles.map((t) => parts(t).toSet()).reduce((a, b) => a.intersection(b));
+  return [
+    for (final t in titles)
+      if (parts(t).where((p) => !shared.contains(p)).join('، ') case final name) name.isEmpty ? t : name,
+  ];
+}
+
+/// A few whole cards of each deck (one deck per chapter, usually): pick a
+/// deck, swipe its cards, and tap one to turn it over in the gallery.
+class CardSamples extends StatefulWidget {
+  const CardSamples({super.key, required this.samples});
+
+  final List<NoteSample> samples;
+
+  @override
+  State<CardSamples> createState() => _CardSamplesState();
+}
+
+class _CardSamplesState extends State<CardSamples> {
+  int _deck = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final samples = widget.samples;
+    final names = sampleNames(samples);
+    final at = _deck.clamp(0, samples.length - 1);
+    // Every deck's cards in one run, so the gallery goes on to the next one.
+    final all = <PickedCard>[];
+    var start = 0;
+    for (var i = 0; i < samples.length; i++) {
+      if (i == at) start = all.length;
+      final (fill, ink) = packagePalette[i % packagePalette.length];
+      all.addAll([for (final c in samples[i].cards) PickedCard(samples[i].noteId, c, fill, ink)]);
+    }
+    final count = samples[at].cards.length;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+        child: NText(
+          samples.length > 1
+              ? 'از هر دسته چند تا کارت بازه. بزن روشون تا جوابشون رو هم ببینی.'
+              : '${faNum(count)} کارت از ${faNum(samples[at].total)} تا بازه. بزن روشون تا جوابشون رو هم ببینی.',
+          size: 12.5,
+          weight: 600,
+          color: Kit.muted,
+          maxLines: 2,
+          height: 1.8,
+        ),
+      ),
+      if (samples.length > 1)
+        SizedBox(
+          height: 38,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            itemCount: samples.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 6),
+            itemBuilder: (context, i) => Semantics(
+              button: true,
+              selected: i == at,
+              child: GestureDetector(
+                onTap: () => setState(() => _deck = i),
+                child: Container(
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(color: i == at ? AppColors.inverse : AppColors.whiteSec, borderRadius: BorderRadius.circular(100)),
+                  child: NText(names[i], size: 12.5, weight: i == at ? 900 : 700, color: i == at ? AppColors.onDark : AppColors.black1, maxLines: 1),
+                ),
+              ),
+            ),
+          ),
+        ),
+      const SizedBox(height: 12),
+      SizedBox(
+        height: 170,
+        child: ListView.separated(
+          key: ValueKey(at),
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
+          itemCount: count,
+          separatorBuilder: (_, __) => const SizedBox(width: 10),
+          itemBuilder: (context, i) => Semantics(
+            button: true,
+            child: GestureDetector(
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => CardGalleryScreen(cards: all, start: start + i, sample: true))),
+              child: CardThumb(card: all[start + i], width: 138, height: 170, toggle: false),
+            ),
+          ),
+        ),
+      ),
     ]);
   }
 }

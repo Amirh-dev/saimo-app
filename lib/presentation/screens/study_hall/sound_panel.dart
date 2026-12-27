@@ -278,6 +278,8 @@ final _icons = <String, String>{
   'piano': _svg('<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M9 12.5V19M15 12.5V19M7.5 5v7.5h3V5M13.5 5v7.5h3V5"/>'),
   'gentle_music': _svg('<circle cx="7" cy="17.5" r="2.5"/><circle cx="17" cy="15.5" r="2.5"/><path d="M9.5 17.5V6l10-2v11.5M9.5 9.5l10-2"/>'),
   'focus_music': _svg('<path d="M4 15v-2.5a8 8 0 0 1 16 0V15"/><rect x="3" y="14" width="4" height="6" rx="2"/><rect x="17" y="14" width="4" height="6" rx="2"/>'),
+  'yoga_music': _svg('<circle cx="12" cy="5" r="2.3"/><path d="M12 9.5c-2.5 0-3.5 1.5-4 3.5L5 16M12 9.5c2.5 0 3.5 1.5 4 3.5l3 3M9.5 12.5V16M14.5 12.5V16M4 20q8-6.5 16 0z"/>'),
+  'hair_dryer': _svg('<path d="M9 4.5h5a5 5 0 0 1 0 10H9L4.5 12.5v-6z"/><circle cx="14" cy="9.5" r="1.6"/><path d="M11 14.5l1 6h3.5l-.7-6M1.8 7.5v4"/>'),
   'leaves': _svg('<path d="M5 19C4 10 9 4 20 4c0 11-6 16-15 15z"/><path d="M3.5 20.5L14 10M9.5 14.5V10M9.5 14.5H14"/>'),
   'quiet_library': _svg('<path d="M12 7q-3.5-2.5-9-2v13q5.5-.5 9 2 3.5-2.5 9-2V5q-5.5-.5-9 2zM12 7v13"/>'),
   'classroom': _svg('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 8.5h6M7 11.5h3.5M8 16l-2 4.5M16 16l2 4.5"/>'),

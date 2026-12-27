@@ -355,9 +355,14 @@ class NoteDetail {
     this.items = const [],
     this.cardPreview = const [],
     this.samples = const [],
+    this.cardSamples = const [],
   });
 
   final StoreNote note;
+
+  /// For a deck, or a package with decks, not owned yet: a few whole cards of
+  /// each deck, answers and pictures included. Empty from an older server.
+  final List<NoteSample> cardSamples;
 
   /// For a package or exam set not owned yet: what to look at first.
   final List<NoteSample> samples;
@@ -425,6 +430,13 @@ query NoteDetail(\$id: ID!) {
     }
     cardPreview {''');
 
+  /// [queryV4] with whole sample cards; servers before 28 Dec 2026 refuse it.
+  static String queryV5 = queryV4.replaceFirst('cardPreview {', '''cardSamples {
+      noteID kind title total
+      cards { key sectionKey sectionTitle kind front back frontImageURL backImageURL masks { x y w h target label } }
+    }
+    cardPreview {''');
+
   /// A binder note: its sections grouped by chapter, in order. Null when no
   /// section has a chapter (a note of one topic).
   List<({String chapter, List<int> sections})>? get chapters {
@@ -463,6 +475,10 @@ query NoteDetail(\$id: ID!) {
       ],
       samples: [
         for (final s in (j['samples'] as List? ?? const []))
+          if (s is Map<String, dynamic>) NoteSample.fromJson(s),
+      ],
+      cardSamples: [
+        for (final s in (j['cardSamples'] as List? ?? const []))
           if (s is Map<String, dynamic>) NoteSample.fromJson(s),
       ],
     );

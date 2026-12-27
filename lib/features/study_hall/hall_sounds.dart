@@ -35,6 +35,8 @@ class HallSound {
 const hallSounds = <HallSound>[
   HallSound('piano', 'پیانو', HallSoundGroup.music, defaultVolume: .5),
   HallSound('gentle_music', 'آهنگ ملایم', HallSoundGroup.music, defaultVolume: .5),
+  // Slow harp over running water.
+  HallSound('yoga_music', 'آهنگ یوگا', HallSoundGroup.music, defaultVolume: .5),
   HallSound('focus_music', 'بی‌کلام تمرکز', HallSoundGroup.music, defaultVolume: .5),
   HallSound('rain', 'بارون', HallSoundGroup.nature),
   HallSound('thunder', 'رعد و بارون', HallSoundGroup.nature),
@@ -59,6 +61,7 @@ const hallSounds = <HallSound>[
   HallSound('writing', 'نوشتن با مداد', HallSoundGroup.rhythm, defaultVolume: .5),
   HallSound('keyboard', 'تایپ کیبورد', HallSoundGroup.rhythm, defaultVolume: .45),
   HallSound('clock', 'تیک‌تاک ساعت', HallSoundGroup.rhythm, defaultVolume: .4),
+  HallSound('hair_dryer', 'سشوار', HallSoundGroup.rhythm, defaultVolume: .45),
 ];
 
 /// Plays the loops. The real one uses just_audio; tests pass a fake.

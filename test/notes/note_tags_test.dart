@@ -48,7 +48,7 @@ void main() {
     final s = _Server();
     final d = await NotesRepository(s).detail('n1');
     expect(d.note.chapter, 'فصل ۱');
-    expect(s.queries.single, allOf(contains('tags { kind title }'), contains('samples {')));
+    expect(s.queries.single, allOf(contains('tags { kind title }'), contains('samples {'), contains('cardSamples {')));
     expect((await NotesRepository(s).myNotes(exams: true)).single.chapter, 'فصل ۱');
   });
 
@@ -56,7 +56,8 @@ void main() {
     final s = _Server(unknown: ['tags', 'samples', 'noteStoreTags']);
     final d = await NotesRepository(s).detail('n1');
     expect(d.samples, isEmpty);
-    expect(s.queries.length, 2);
+    // First with the whole sample cards, then without them, then without tags.
+    expect(s.queries.length, 3);
     expect(s.queries.last, NoteDetail.queryV3);
     s.queries.clear();
     await NotesRepository(s).myNotes();

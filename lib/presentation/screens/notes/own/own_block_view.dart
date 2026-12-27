@@ -606,7 +606,7 @@ class OwnBlockViewState extends State<OwnBlockView> {
           ));
         } else {
           out.add(TextSpan(
-              text: m.group(2), style: base.copyWith(fontVariations: AppFonts.fontVariations(800), background: Paint()..color = const ThemeColor(0xFFFFEFA8, 0xFF7A5A1E))));
+              text: m.group(2), style: base.copyWith(fontVariations: AppFonts.fontVariations(800), color: Kit.onHighlight(base.color), background: Paint()..color = Kit.highlight)));
         }
         k++;
       }
@@ -889,7 +889,7 @@ class OwnBlockViewState extends State<OwnBlockView> {
     ];
     final showWorked = !edit && b.sub.trim().isNotEmpty && (chosen != null || right == null);
     return Container(
-      decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(16), boxShadow: Kit.shadow),
+      decoration: BoxDecoration(color: Kit.box, borderRadius: BorderRadius.circular(16), boxShadow: Kit.shadow),
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
@@ -967,7 +967,7 @@ class OwnBlockViewState extends State<OwnBlockView> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Container(
         padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(16), boxShadow: Kit.shadow),
+        decoration: BoxDecoration(color: Kit.box, borderRadius: BorderRadius.circular(16), boxShadow: Kit.shadow),
         child: picture,
       ),
       if (widget.editing || b.sub.trim().isNotEmpty) ...[
@@ -985,7 +985,7 @@ class OwnBlockViewState extends State<OwnBlockView> {
       ];
     final cols = b.rows.fold<int>(0, (m, r) => r.length > m ? r.length : m);
     return Container(
-      decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(16), boxShadow: Kit.shadow),
+      decoration: BoxDecoration(color: Kit.box, borderRadius: BorderRadius.circular(16), boxShadow: Kit.shadow),
       clipBehavior: Clip.antiAlias,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Table(
@@ -1074,7 +1074,7 @@ class _Dashed extends StatelessWidget {
     return LayoutBuilder(builder: (context, c) {
       final n = (c.maxWidth / 8).floor();
       return Row(children: [
-        for (var i = 0; i < n; i++) Expanded(child: Container(height: 1.2, margin: const EdgeInsets.symmetric(horizontal: 2), color: const ThemeColor(0xFFC9C9D0, 0xFF2A3152))),
+        for (var i = 0; i < n; i++) Expanded(child: Container(height: 1.2, margin: const EdgeInsets.symmetric(horizontal: 2), color: const ThemeColor(0xFFC9C9D0, 0xFF465073))),
       ]);
     });
   }

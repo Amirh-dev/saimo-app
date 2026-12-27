@@ -2,12 +2,14 @@ import 'package:simo_learn/presentation/widgets/net_image.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:simo_learn/presentation/screens/notes/night_cover.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/utils/colors.dart';
 
 /// The ready-made pastel covers a student picks for a note they write. Each is
 /// a pastel fill with a light pattern and a paper label carrying the subject
-/// and title, like a school notebook. Stored as `preset:<key>`.
+/// and title, like a school notebook. Stored as `preset:<key>`. In dark mode
+/// each turns into a [NightScene] of its own colour.
 enum PastelDesign {
   dots('خال‌خالی', ThemeColor(0xFFFFD9E3, 0xFF3D2640), ThemeColor(0xFFD6457A, 0xFFE58AAB)),
   grid('شطرنجی', ThemeColor(0xFFD6E6FF, 0xFF213155), ThemeColor(0xFF3F6FD8, 0xFF88A6E7)),
@@ -45,9 +47,12 @@ enum PastelDesign {
   }
 }
 
+/// The night scene of [design] for a note or binder named [seed].
+NightScene nightScene(PastelDesign design, String seed) => NightScene.of(design.index, seed);
+
 /// A note cover: a picture when [url] is a real image, else a pastel design.
 class BookCover extends StatelessWidget {
-  const BookCover({super.key, this.cover, required this.title, this.subject = '', this.width = 96, this.showLabel = true});
+  const BookCover({super.key, this.cover, required this.title, this.subject = '', this.width = 96, this.showLabel = true, this.seed});
 
   /// An image URL, a `preset:` key, or null.
   final String? cover;
@@ -55,6 +60,9 @@ class BookCover extends StatelessWidget {
   final String subject;
   final double width;
   final bool showLabel;
+
+  /// Picks the night scene; [title] when null (give it where [title] is empty).
+  final String? seed;
 
   bool get _isImage => cover != null && !cover!.startsWith('preset:');
 
@@ -74,7 +82,13 @@ class BookCover extends StatelessWidget {
     return Container(
       width: width,
       height: height,
-      decoration: BoxDecoration(borderRadius: r, boxShadow: const [BoxShadow(color: Color(0x222B2A33), blurRadius: 18, offset: Offset(0, 8))]),
+      decoration: BoxDecoration(borderRadius: r, boxShadow: [
+        if (ThemeColor.isDark && !_isImage)
+          // The cover's own colour glows a little on the dark shelf.
+          BoxShadow(color: nightScene(design, seed ?? title).sky[1].withValues(alpha: 0.5), blurRadius: width * 0.2, offset: Offset(0, width * 0.07), spreadRadius: -width * 0.04)
+        else
+          const BoxShadow(color: Color(0x222B2A33), blurRadius: 18, offset: Offset(0, 8)),
+      ]),
       child: ClipRRect(
         borderRadius: r,
         child: Stack(fit: StackFit.expand, children: [
@@ -102,23 +116,24 @@ class BookCover extends StatelessWidget {
   }
 
   Widget _pastel(PastelDesign d, double height) {
+    final night = ThemeColor.isDark ? nightScene(d, seed ?? title) : null;
     return Container(
       color: d.fill,
       child: Stack(fit: StackFit.expand, children: [
-        CustomPaint(painter: _PatternPainter(d)),
+        RepaintBoundary(child: CustomPaint(painter: night == null ? _PatternPainter(d) : NightCoverPainter(night))),
         if (showLabel && width >= 64)
           Center(
             child: Container(
               width: width * 0.78,
               padding: EdgeInsets.symmetric(horizontal: width * 0.06, vertical: width * 0.07),
               decoration: BoxDecoration(
-                color: const ThemeColor(0xFFFFFDF8, 0xFF1C2239),
+                color: const ThemeColor(0xFFFFFDF8, 0xFFFFF9EE),
                 borderRadius: BorderRadius.circular(width * 0.1),
                 boxShadow: const [BoxShadow(color: Color(0x122B2A33), offset: Offset(0, 3))],
               ),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                if (subject.isNotEmpty) NText(subject, size: width * 0.095, weight: 800, color: d.ink, align: TextAlign.center, maxLines: 1),
-                NText(title, size: width * 0.13, weight: 1000, color: const ThemeColor(0xFF2B2A33, 0xFFEEF0FA), align: TextAlign.center, maxLines: 2, height: 1.45),
+                if (subject.isNotEmpty) NText(subject, size: width * 0.095, weight: 800, color: night?.ink ?? d.ink, align: TextAlign.center, maxLines: 1),
+                NText(title, size: width * 0.13, weight: 1000, color: const Color(0xFF2B2A33), align: TextAlign.center, maxLines: 2, height: 1.45),
               ]),
             ),
           ),

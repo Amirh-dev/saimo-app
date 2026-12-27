@@ -112,7 +112,9 @@ class BinderCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final design = PastelDesign.of(null, seed: placeKey(label));
+    final key = placeKey(label);
+    final design = PastelDesign.of(null, seed: key);
+    final night = ThemeColor.isDark ? nightScene(design, key) : null;
     final tabW = width * 0.09, tabH = width * 0.15;
     final cover = loose
         ? Container(
@@ -126,7 +128,7 @@ class BinderCover extends StatelessWidget {
             ),
             child: Icon(SolarIconsOutline.folderOpen, size: width * 0.3, color: AppColors.gray),
           )
-        : BookCover(cover: design.preset, title: showLabel ? label : '', subject: showLabel ? 'دفتر' : '', width: width, showLabel: showLabel);
+        : BookCover(cover: design.preset, title: showLabel ? label : '', subject: showLabel ? 'دفتر' : '', width: width, showLabel: showLabel, seed: key);
     return Stack(clipBehavior: Clip.none, children: [
       cover,
       // Chapter tabs stick out of the page edge, fading down the stack.
@@ -138,7 +140,7 @@ class BinderCover extends StatelessWidget {
             width: tabW,
             height: tabH,
             decoration: BoxDecoration(
-              color: Color.lerp(design.ink, design.fill, i * 0.22),
+              color: night != null ? night.tab.withValues(alpha: 1 - i * 0.2) : Color.lerp(design.ink, design.fill, i * 0.22),
               borderRadius: BorderRadius.horizontal(left: Radius.circular(tabW * 0.5)),
             ),
           ),

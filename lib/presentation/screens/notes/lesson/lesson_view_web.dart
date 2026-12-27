@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:ui_web' as ui_web;
 
+import 'package:simo_learn/presentation/screens/notes/lesson/lesson_url.dart';
 import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
 
@@ -36,7 +37,7 @@ class _LessonFrameState extends State<_LessonFrame> {
   void initState() {
     super.initState();
     _frame = web.HTMLIFrameElement()
-      ..src = widget.url
+      ..src = lessonUrl(widget.url)
       ..style.border = '0'
       ..style.width = '100%'
       ..style.height = '100%'

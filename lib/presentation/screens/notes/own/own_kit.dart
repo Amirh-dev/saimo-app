@@ -12,18 +12,50 @@ import 'package:simo_learn/utils/_utils.dart';
 /// boxes. Colours and shapes come from the block type only; nothing here can
 /// be styled by the student.
 class Kit {
-  static const paper = ThemeColor(0xFFFFFDF8, 0xFF1C2239);
-  static const grid = ThemeColor(0xFFE9EDF5, 0xFF212F53);
+  static const paper = ThemeColor(0xFFFFFDF8, 0xFF141826);
+  static const grid = ThemeColor(0xFFE9EDF5, 0xFF1D2338);
   static const ink = ThemeColor(0xFF2B2A33, 0xFFEEF0FA);
   static const muted = ThemeColor(0xFF5D5B66, 0xFFB4BAD4);
   static const ghost = Color(0xFFA9A7B3);
 
-  static const pink = ThemeColor(0xFFFFD9E3, 0xFF3D2640), pinkInk = ThemeColor(0xFFD6457A, 0xFFE58AAB), pinkBrush = ThemeColor(0xFFFFC7D6, 0xFF402741);
-  static const blue = ThemeColor(0xFFD6E6FF, 0xFF213155), blueInk = ThemeColor(0xFF3F6FD8, 0xFF88A6E7), blueBrush = ThemeColor(0xFFC6DBFF, 0xFF223258);
-  static const yellow = ThemeColor(0xFFFFF1B8, 0xFF4F3F36), yellowInk = ThemeColor(0xFFB07F00, 0xFFF4D27B), yellowBrush = Color(0xFFFFE98F);
-  static const mint = ThemeColor(0xFFD2F3E3, 0xFF224549), mintInk = ThemeColor(0xFF1C9A62, 0xFF86E9BD), mintBrush = ThemeColor(0xFFBDEED5, 0xFF234A4A);
-  static const lilac = ThemeColor(0xFFE6DCFF, 0xFF292654), lilacInk = ThemeColor(0xFF7A55D6, 0xFFB9A2F2), lilacBrush = ThemeColor(0xFFDCCFFF, 0xFF292656);
-  static const peach = ThemeColor(0xFFFFE0CC, 0xFF3F3239);
+  static const pink = ThemeColor(0xFFFFD9E3, 0xFF53384B), pinkInk = ThemeColor(0xFFD6457A, 0xFFFF8DB0), pinkBrush = ThemeColor(0xFFFFC7D6, 0xFF8E556E);
+  static const blue = ThemeColor(0xFFD6E6FF, 0xFF314161), blueInk = ThemeColor(0xFF3F6FD8, 0xFF7FB0FF), blueBrush = ThemeColor(0xFFC6DBFF, 0xFF4C6797);
+  static const yellow = ThemeColor(0xFFFFF1B8, 0xFF534734), yellowInk = ThemeColor(0xFFB07F00, 0xFFFFC55A), yellowBrush = ThemeColor(0xFFFFE98F, 0xFF8E7241);
+  static const mint = ThemeColor(0xFFD2F3E3, 0xFF294F4A), mintInk = ThemeColor(0xFF1C9A62, 0xFF63E2AC), mintBrush = ThemeColor(0xFFBDEED5, 0xFF3D816C);
+  static const lilac = ThemeColor(0xFFE6DCFF, 0xFF413D61), lilacInk = ThemeColor(0xFF7A55D6, 0xFFBBA0FF), lilacBrush = ThemeColor(0xFFDCCFFF, 0xFF6B5F97);
+  static const peach = ThemeColor(0xFFFFE0CC, 0xFF533F3A);
+
+  static const peachInk = ThemeColor(0xFFD0662A, 0xFFFFA970);
+
+  /// The plain (white) box: a step above the paper at night.
+  static const box = ThemeColor(0xFFFFFFFF, 0xFF20273C);
+
+  /// Behind ==highlighted== words: yellow by day, orange at night.
+  static const highlight = ThemeColor(0xFFFFEFA8, 0xFFA84D0C);
+
+  /// Words on [highlight]: their own colour by day, white at night.
+  static Color? onHighlight(Color? own) => ThemeColor.isDark ? AppColors.onDark : own;
+
+  /// Line around labels, numbers and ticks. At night a bright outline glares,
+  /// so the fill alone carries them.
+  static const outline = ThemeColor(0xFF2B2A33, 0x00000000);
+
+  /// The text colour on a pastel [fill]: ink by day, the pastel's own bright
+  /// shade at night.
+  static Color onFill(Color fill) => ThemeColor.isDark
+      ? switch (fill) {
+          pink => pinkInk,
+          blue => blueInk,
+          yellow => yellowInk,
+          mint => mintInk,
+          lilac => lilacInk,
+          peach => peachInk,
+          _ => ink,
+        }
+      : ink;
+
+  /// A label's fill at night: its pastel over the box it sits on.
+  static Color chipFill(Color fill) => ThemeColor.isDark ? onFill(fill).withValues(alpha: 0.24) : fill;
 
   static const shadow = [
     BoxShadow(color: Color(0x0A000000), offset: Offset(0, 1)),
@@ -98,7 +130,7 @@ List<InlineSpan> kitSpans(String text, TextStyle base) {
       out.add(TextSpan(text: m.group(1), style: base.copyWith(fontVariations: AppFonts.fontVariations(900))));
     } else {
       out.add(
-          TextSpan(text: m.group(2), style: base.copyWith(fontVariations: AppFonts.fontVariations(800), background: Paint()..color = const ThemeColor(0xFFFFEFA8, 0xFF7A5A1E))));
+          TextSpan(text: m.group(2), style: base.copyWith(fontVariations: AppFonts.fontVariations(800), color: Kit.onHighlight(base.color), background: Paint()..color = Kit.highlight)));
     }
     at = m.end;
   }
@@ -451,7 +483,7 @@ class KitTextController extends TextEditingController {
       } else {
         children
           ..add(TextSpan(text: m.group(4), style: faint))
-          ..add(TextSpan(text: m.group(5), style: base.copyWith(background: Paint()..color = const ThemeColor(0xFFFFEFA8, 0xFF7A5A1E))))
+          ..add(TextSpan(text: m.group(5), style: base.copyWith(color: Kit.onHighlight(base.color), background: Paint()..color = Kit.highlight)))
           ..add(TextSpan(text: m.group(6), style: faint));
       }
       at = m.end;
@@ -547,20 +579,24 @@ TextRange? wordAt(String text, int offset) {
 
 /// The small rounded label on boxes («تعریف», «نکته» …).
 class KitLabel extends StatelessWidget {
-  const KitLabel(this.text, {super.key, this.fill = AppColors.whiteSec, this.icon});
+  const KitLabel(this.text, {super.key, this.fill = AppColors.whiteSec, this.tone, this.icon});
 
   final String text;
   final Color fill;
+
+  /// The pastel that colours the label at night; [fill] when null.
+  final Color? tone;
   final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
+    final tone = this.tone ?? fill, ink = Kit.onFill(tone);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 1),
-      decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(100), border: Border.all(color: Kit.ink, width: 1.5)),
+      decoration: BoxDecoration(color: ThemeColor.isDark ? Kit.chipFill(tone) : fill, borderRadius: BorderRadius.circular(100), border: Border.all(color: Kit.outline, width: 1.5)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        if (icon != null) ...[Icon(icon, size: 15, color: Kit.ink), const SizedBox(width: 4)],
-        Text(text, style: Kit.style(size: 13, weight: 900, height: 1.7)),
+        if (icon != null) ...[Icon(icon, size: 15, color: ink), const SizedBox(width: 4)],
+        Text(text, style: Kit.style(size: 13, weight: 900, color: ink, height: 1.7)),
       ]),
     );
   }
@@ -647,7 +683,7 @@ class _SquigglePainter extends CustomPainter {
 
 /// A sticky-note box: the frame for definition, tip, trap, formula, summary.
 class KitBox extends StatelessWidget {
-  const KitBox({super.key, required this.child, this.color = AppColors.whiteSec, this.label, this.labelFill = AppColors.whiteSec, this.labelIcon, this.stripe = false});
+  const KitBox({super.key, required this.child, this.color = Kit.box, this.label, this.labelFill = AppColors.whiteSec, this.labelIcon, this.stripe = false});
 
   final Widget child;
   final Color color;
@@ -664,12 +700,12 @@ class KitBox extends StatelessWidget {
       decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(16), boxShadow: Kit.shadow),
       clipBehavior: Clip.antiAlias,
       child: Stack(children: [
-        if (stripe) const PositionedDirectional(top: 0, bottom: 0, end: 22, child: SizedBox(width: 2, child: ColoredBox(color: ThemeColor(0xFFF0B3C4, 0xFF472743)))),
+        if (stripe) const PositionedDirectional(top: 0, bottom: 0, end: 22, child: SizedBox(width: 2, child: ColoredBox(color: ThemeColor(0xFFF0B3C4, 0xFF8A5470)))),
         Padding(
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (label != null && label!.isNotEmpty) ...[
-              Align(alignment: AlignmentDirectional.centerStart, child: KitLabel(label!, fill: labelFill, icon: labelIcon)),
+              Align(alignment: AlignmentDirectional.centerStart, child: KitLabel(label!, fill: labelFill, tone: identical(labelFill, AppColors.whiteSec) ? color : labelFill, icon: labelIcon)),
               const SizedBox(height: 6),
             ],
             child,
@@ -694,8 +730,8 @@ class KitStepDot extends StatelessWidget {
       width: 32,
       height: 32,
       alignment: Alignment.center,
-      decoration: BoxDecoration(color: fills[(n - 1) % 4], shape: BoxShape.circle, border: Border.all(color: Kit.ink, width: 1.5)),
-      child: NText(faNum(n), size: 13, weight: 900, color: Kit.ink, align: TextAlign.center, maxLines: 1),
+      decoration: BoxDecoration(color: Kit.chipFill(fills[(n - 1) % 4]), shape: BoxShape.circle, border: Border.all(color: Kit.outline, width: 1.5)),
+      child: NText(faNum(n), size: 13, weight: 900, color: Kit.onFill(fills[(n - 1) % 4]), align: TextAlign.center, maxLines: 1),
     );
   }
 }
@@ -713,7 +749,7 @@ class KitBullet extends StatelessWidget {
       width: 12,
       height: 12,
       margin: const EdgeInsets.only(top: 11),
-      decoration: BoxDecoration(color: fills[i % 3], shape: BoxShape.circle, border: Border.all(color: Kit.ink, width: 1.3)),
+      decoration: BoxDecoration(color: ThemeColor.isDark ? Kit.onFill(fills[i % 3]) : fills[i % 3], shape: BoxShape.circle, border: Border.all(color: Kit.outline, width: 1.3)),
     );
   }
 }
@@ -728,7 +764,7 @@ class KitTick extends StatelessWidget {
       width: 20,
       height: 20,
       margin: const EdgeInsets.only(top: 7),
-      decoration: BoxDecoration(color: Kit.mint, borderRadius: BorderRadius.circular(5), border: Border.all(color: Kit.ink, width: 1.3)),
+      decoration: BoxDecoration(color: Kit.chipFill(Kit.mint), borderRadius: BorderRadius.circular(5), border: Border.all(color: Kit.outline, width: 1.3)),
       child: const Icon(Icons.check_rounded, size: 15, color: Kit.mintInk),
     );
   }

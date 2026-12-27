@@ -936,7 +936,7 @@ class MiniFan extends StatelessWidget {
                   : OverflowBox(
                       maxHeight: 60,
                       alignment: Alignment.topCenter,
-                      child: BookCover(cover: d.preset, title: '', width: 34, showLabel: false),
+                      child: BookCover(cover: d.preset, title: '', width: 34, showLabel: false, seed: placeKey(label)),
                     ),
             ),
           ),

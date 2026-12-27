@@ -165,7 +165,7 @@ query NoteStore(\$subject: String, \$search: String${tagged ? ', \$tags: [NoteTa
   }
 
   Future<NoteDetail> detail(String id) async {
-    final data = await _newestOf([NoteDetail.queryV4, NoteDetail.queryV3, NoteDetail.queryV2, NoteDetail.query], {'id': id});
+    final data = await _newestOf([NoteDetail.queryV5, NoteDetail.queryV4, NoteDetail.queryV3, NoteDetail.queryV2, NoteDetail.query], {'id': id});
     _cache.put('detail:$id', data);
     final detail = data['noteDetail'] as Map<String, dynamic>;
     _cache.put('sections:$id', {'sections': detail['sections']});

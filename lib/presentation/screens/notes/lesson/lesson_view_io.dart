@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:simo_learn/presentation/screens/notes/lesson/lesson_url.dart';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:simo_learn/utils/colors.dart';
@@ -30,10 +31,10 @@ class _LessonWebViewState extends State<_LessonWebView> {
   @override
   void initState() {
     super.initState();
-    final page = Uri.parse(widget.url);
+    final page = Uri.parse(lessonUrl(widget.url));
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(const ThemeColor(0xFFF5F5F9, 0xFF141930))
+      ..setBackgroundColor(const ThemeColor(0xFFFFFDF8, 0xFF141826))
       ..addJavaScriptChannel('SaimoBridge', onMessageReceived: (message) {
         try {
           final data = jsonDecode(message.message);

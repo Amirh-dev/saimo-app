@@ -22,6 +22,9 @@ const packagePalette = [
   (Kit.yellow, Kit.yellowInk),
 ];
 
+/// A real cover is worth seeing; a pastel one only marks the page.
+double _heroCover(StoreNote n) => n.coverUrl != null && !n.coverUrl!.startsWith('preset:') ? 116 : 80;
+
 String _toman(int v) => '${faNum(v)} تومان';
 
 /// The chips under a package's title: what it holds.
@@ -86,6 +89,7 @@ class PackageBody extends StatelessWidget {
     final notes = detail.items.where((n) => !n.isExam && !n.isDeck).toList();
     final exams = detail.items.where((n) => n.isExam).toList();
     final decks = detail.items.where((n) => n.isDeck).toList();
+    final deckNames = distinctNames([for (final d in decks) d.title]);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Container(
         padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
@@ -94,13 +98,13 @@ class PackageBody extends StatelessWidget {
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                NText(note.title, size: 21, weight: 1000, maxLines: 2, height: 1.5),
+                NText(note.title, size: 21, weight: 1000, maxLines: 3, height: 1.5),
                 if (note.subtitle != null) NText(note.subtitle!, size: 13, weight: 600, color: Kit.muted, maxLines: 2, height: 1.8),
                 if (note.author != null) NText('از ${note.author!.displayName}', size: 12, weight: 600, color: Kit.muted, maxLines: 1),
               ]),
             ),
             const SizedBox(width: 8),
-            BookCover(title: note.title, subject: note.subject, cover: note.coverUrl, width: 80),
+            BookCover(title: note.title, subject: note.subject, cover: note.coverUrl, width: _heroCover(note)),
           ]),
           const SizedBox(height: 14),
           Wrap(spacing: 6, runSpacing: 6, children: [for (final c in packageChips(totals)) _chip(c, ink: Kit.blueInk)]),
@@ -110,7 +114,7 @@ class PackageBody extends StatelessWidget {
         const SizedBox(height: 14),
         NText(detail.description!, size: 13.5, weight: 500, height: 1.9),
       ],
-      if (!note.owned) SamplesBlock(samples: detail.samples, onSection: onSample),
+      if (!note.owned) SamplesBlock(samples: detail.samples, cardSamples: detail.cardSamples, onSection: onSample),
       const Padding(padding: EdgeInsets.fromLTRB(4, 22, 4, 10), child: NText('توی این بسته', size: 18, weight: 1000)),
       for (final n in notes)
         _Part(
@@ -127,10 +131,12 @@ class PackageBody extends StatelessWidget {
           sub: '${faNum(exams.fold<int>(0, (a, e) => a + e.questionCount))} سوال',
           extra: _ExamList(exams: exams, onOpen: onOpen),
         ),
-      for (final n in decks)
+      for (final (i, n) in decks.indexed)
         _Part(
-          art: _icon(Kit.yellow, Kit.yellowInk, Icons.style_rounded),
-          title: n.title,
+          art: n.coverUrl == null
+              ? _icon(Kit.yellow, Kit.yellowInk, Icons.style_rounded)
+              : BookCover(title: n.title, subject: n.subject, cover: n.coverUrl, width: 46, showLabel: false),
+          title: deckNames[i],
           sub: 'دستهٔ فلش‌کارت، ${faNum(n.cardCount)} کارت',
           price: _alone(n),
           onTap: () => onOpen(n),
@@ -179,7 +185,7 @@ class _Part extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  NText(title, size: 14.5, weight: 900, maxLines: 1),
+                  NText(title, size: 14.5, weight: 900, maxLines: 2, height: 1.5),
                   NText(sub, size: 12, weight: 600, color: AppColors.gray, maxLines: 1),
                 ]),
               ),
@@ -329,13 +335,13 @@ class DeckBody extends StatelessWidget {
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                NText(note.title, size: 21, weight: 1000, maxLines: 2, height: 1.5),
+                NText(note.title, size: 21, weight: 1000, maxLines: 3, height: 1.5),
                 if (note.subtitle != null) NText(note.subtitle!, size: 13, weight: 600, color: Kit.muted, maxLines: 2, height: 1.8),
                 if (note.author != null) NText('از ${note.author!.displayName}', size: 12, weight: 600, color: Kit.muted, maxLines: 1),
               ]),
             ),
             const SizedBox(width: 8),
-            BookCover(title: note.title, subject: note.subject, cover: note.coverUrl, width: 80),
+            BookCover(title: note.title, subject: note.subject, cover: note.coverUrl, width: _heroCover(note)),
           ]),
           const SizedBox(height: 14),
           Wrap(spacing: 6, runSpacing: 6, children: [
@@ -375,7 +381,10 @@ class DeckBody extends StatelessWidget {
           ),
         ],
       ],
-      if (detail.cardPreview.isNotEmpty) ...[
+      if (!note.owned && detail.cardSamples.isNotEmpty) ...[
+        const Padding(padding: EdgeInsets.fromLTRB(4, 22, 4, 2), child: NText('قبل از خرید ورق بزن', size: 18, weight: 1000, maxLines: 1)),
+        CardSamples(samples: detail.cardSamples),
+      ] else if (detail.cardPreview.isNotEmpty) ...[
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 22, 4, 2),
           child: NText(note.owned ? 'چند کارت اول' : 'نمونهٔ کارت‌ها', size: 18, weight: 1000, maxLines: 1),
@@ -710,8 +719,10 @@ class PickPicture extends StatelessWidget {
 
 /// Cards one at a time, like a photo gallery: swipe or use the arrows, tap to
 /// flip, and the middle button puts the card into the box or takes it out.
+/// Before buying ([sample]) there is no box yet: the middle button flips.
 class CardGalleryScreen extends StatefulWidget {
-  const CardGalleryScreen({super.key, required this.cards, this.start = 0});
+  const CardGalleryScreen({super.key, required this.cards, this.start = 0, this.sample = false});
+  final bool sample;
   final List<PickedCard> cards;
   final int start;
 
@@ -720,7 +731,9 @@ class CardGalleryScreen extends StatefulWidget {
 }
 
 class _CardGalleryScreenState extends State<CardGalleryScreen> {
-  static const _dark = Color(0xFF1C1C22);
+  /// A dark stage in both themes; deeper in the dark one, where the cards are
+  /// navy themselves.
+  static const _dark = ThemeColor(0xFF1C1C22, 0xFF080B18);
   late final PageController _pages = PageController(initialPage: widget.start, viewportFraction: 0.74);
   late int _index = widget.start;
   final _flipped = <int>{};
@@ -760,6 +773,8 @@ class _CardGalleryScreenState extends State<CardGalleryScreen> {
       if (mounted) setState(() => _busy.remove(i));
     }
   }
+
+  void _flip(int i) => setState(() => _flipped.contains(i) ? _flipped.remove(i) : _flipped.add(i));
 
   /// One side of a card: its picture, if it has one, and its text.
   Widget _face(NoteCardPick card, bool back) {
@@ -815,7 +830,7 @@ class _CardGalleryScreenState extends State<CardGalleryScreen> {
                 const Spacer(),
                 NText('${faNum(_index + 1)} از ${faNum(cards.length)}', size: 15, weight: 900, color: Colors.white, maxLines: 1),
                 const Spacer(),
-                _chip('${faNum(_inBox)} تا تو جعبه', fill: kRightFill, ink: Colors.white),
+                widget.sample ? _chip('نمونه', fill: AppColors.primary, ink: Colors.white) : _chip('${faNum(_inBox)} تا تو جعبه', fill: kRightFill, ink: Colors.white),
               ]),
             ),
             const SizedBox(height: 24),
@@ -837,7 +852,7 @@ class _CardGalleryScreenState extends State<CardGalleryScreen> {
                         child: AspectRatio(
                           aspectRatio: 0.76,
                           child: GestureDetector(
-                            onTap: () => setState(() => back ? _flipped.remove(i) : _flipped.add(i)),
+                            onTap: () => _flip(i),
                             child: Container(
                               margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                               padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
@@ -860,9 +875,9 @@ class _CardGalleryScreenState extends State<CardGalleryScreen> {
                                   ),
                                 ),
                                 Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                                  const Icon(Icons.touch_app_rounded, size: 17, color: AppColors.gray),
+                                  const Icon(Icons.touch_app_rounded, size: 17, color: Kit.muted),
                                   const SizedBox(width: 4),
-                                  NText(back ? 'بزن تا سوال رو ببینی' : 'بزن تا جوابش رو ببینی', size: 12, weight: 700, color: AppColors.gray, maxLines: 1),
+                                  NText(back ? 'بزن تا سوال رو ببینی' : 'بزن تا جوابش رو ببینی', size: 12, weight: 700, color: Kit.muted, maxLines: 1),
                                 ]),
                               ]),
                             ),
@@ -883,9 +898,16 @@ class _CardGalleryScreenState extends State<CardGalleryScreen> {
                 round(Icons.chevron_left_rounded, _index > 0 ? () => _go(-1) : null, 'کارت قبلی'),
                 const Spacer(),
                 GestureDetector(
-                  onTap: _toggle,
+                  onTap: widget.sample ? () => _flip(_index) : _toggle,
                   child: Column(children: [
-                    AnimatedContainer(
+                    if (widget.sample)
+                      Container(
+                        width: 76,
+                        height: 76,
+                        decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle),
+                        child: const Icon(Icons.flip_rounded, size: 34, color: Colors.white),
+                      )
+                    else AnimatedContainer(
                       duration: const Duration(milliseconds: 180),
                       width: 76,
                       height: 76,
@@ -897,7 +919,7 @@ class _CardGalleryScreenState extends State<CardGalleryScreen> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    NText(current.card.inBox ? 'تو جعبه‌ست؛ بزن تا برش داری' : 'بذارش تو جعبه', size: 13.5, weight: 900, color: Colors.white, maxLines: 1),
+                    NText(widget.sample ? (_flipped.contains(_index) ? 'سوالش رو ببین' : 'جوابش رو ببین') : current.card.inBox ? 'تو جعبه‌ست؛ بزن تا برش داری' : 'بذارش تو جعبه', size: 13.5, weight: 900, color: Colors.white, maxLines: 1),
                   ]),
                 ),
                 const Spacer(),

@@ -28,11 +28,18 @@ loudness-matched, mono AAC 64 kbps.
 | classroom.m4a | https://freesound.org/s/707510/ | Tallis0410 |
 | baby.m4a | https://freesound.org/s/321712/ | eguaus |
 | writing.m4a | https://freesound.org/s/571800/ | NachtmahrTV |
+| yoga_music.m4a | https://freesound.org/s/521947/ (its river is https://freesound.org/s/450628/ by kyles, also CC0) | ZHRØ |
+| hair_dryer.m4a | https://freesound.org/s/658321/ | Tom_Kaszuba |
 
-The last eight were added on 20 Dec 2026 from students' suggestions. The piano
+The eight from piano to writing were added on 20 Dec 2026 from students' suggestions. The piano
 (116 s) and focus music (96 s) are already seamless loops, kept whole; the
 gentle guitar is a 90 s cut that fades out before it starts again. The others
 are 36–55 s crossfaded loops.
+
+yoga_music and hair_dryer were added on 28 Dec 2026, also from students'
+suggestions. The yoga piece (harp over running water, 86 s) is kept whole; only
+the water crossfades at the seam. The hair dryer is a 48 s crossfaded loop,
+band-limited to 100 Hz–9 kHz to take off handling rumble and hiss.
 
 ## meow.m4a (a mix)
 

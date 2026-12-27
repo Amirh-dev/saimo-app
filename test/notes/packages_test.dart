@@ -9,6 +9,7 @@ import 'package:simo_learn/features/notes/notes_repository.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/package_screens.dart';
+import 'package:simo_learn/presentation/screens/notes/sample_screens.dart';
 import 'package:simo_learn/utils/_utils.dart';
 
 import '../tasks/support/app_fonts.dart';
@@ -247,6 +248,52 @@ void main() {
     await tester.tap(find.text('۱ آزمون دیگه رو ببین'));
     await tester.pumpAndSettle();
     expect(find.text('مبحثی: سرعت لحظه‌ای'), findsOneWidget);
+  });
+
+  testWidgets('whole sample cards of every deck: pick a deck, turn a card over, go on to the next deck', (tester) async {
+    Map<String, dynamic> deck(int n, String name) => {
+          'noteID': 'd$n',
+          'kind': 'DECK',
+          'title': 'زیست دهم | فصل ${faNum(n)} | $name',
+          'cards': [
+            {'key': 'a', 'kind': 'cloze', 'sectionTitle': 'بخش $name', 'front': 'سوال $name ……', 'back': 'جواب $name'},
+            {
+              'key': 'b',
+              'kind': 'occlusion',
+              'sectionTitle': 'شکل $name',
+              'front': 'کارت تصویری',
+              'back': 'آئورت',
+              'frontImageURL': 'http://127.0.0.1:${server.port}/sample.svg',
+              'masks': [{'x': 5, 'y': 11.5, 'w': 22.5, 'h': 10, 'target': true, 'label': 'آئورت'}],
+            },
+          ],
+          'total': 80,
+        };
+    final d = NoteDetail.fromJson({
+      'note': _json(_note('p1', 'زیست')),
+      'sections': [],
+      'samples': [{'noteID': 'd1', 'kind': 'DECK', 'title': 'قدیمی', 'cards': [{'key': 'a', 'kind': 'basic', 'front': 'فقط رو', 'back': ''}], 'total': 80}],
+      'cardSamples': [deck(1, 'غشا'), deck(2, 'گوارش')],
+    });
+    expect(sampleNames(d.cardSamples), ['فصل ۱، غشا', 'فصل ۲، گوارش']);
+    await show(tester, NotesPage(child: ListView(children: [SamplesBlock(samples: d.samples, cardSamples: d.cardSamples, onSection: (_) {})])));
+    // The whole cards replace the older fronts-only ones.
+    expect(find.text('فقط رو'), findsNothing);
+    expect(find.text('سوال غشا ……'), findsOneWidget);
+    await tester.tap(find.text('فصل ۲، گوارش'));
+    await tester.pumpAndSettle();
+    expect(find.text('سوال غشا ……'), findsNothing);
+    await tester.tap(find.text('سوال گوارش ……'));
+    await tester.pumpAndSettle();
+    expect(find.text('۳ از ۴'), findsOneWidget);
+    // Nothing to put into a box yet.
+    expect(find.text('بذارش تو جعبه'), findsNothing);
+    await tester.tap(find.text('جوابش رو ببین'));
+    await tester.pumpAndSettle();
+    expect(find.text('جواب گوارش'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('کارت بعدی'));
+    await tester.pumpAndSettle();
+    expect(find.text('اسم جاهای پوشیده چیه؟'), findsOneWidget);
   });
 
   testWidgets('after buying: one button puts every card in the box', (tester) async {
