@@ -10,6 +10,7 @@ import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/features/focus/focus_mode.dart';
 import 'package:simo_learn/features/focus/focus_sheets.dart';
 import 'package:simo_learn/features/free_study/free_study.dart';
+import 'package:simo_learn/features/premium/premium_state.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar_store.dart';
 import 'package:simo_learn/features/study_hall/hall_mochi.dart';
@@ -533,11 +534,12 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
       _unlockWaiting = true;
       return;
     }
+    final premium = PremiumState.instance.active;
     final fresh = [
       for (final e in hallWardrobe.entries)
         for (final i in e.value)
-          // Premium skins (legendary too) open with اشتراک ویژه, not hours alone.
-          if (!i.premium && i.hours > seen && i.hours <= hours) (slot: e.key, item: i),
+          // Premium items (legendary skins too) need اشتراک ویژه besides hours.
+          if ((!i.premium || premium) && i.hours > seen && i.hours <= hours) (slot: e.key, item: i),
     ];
     await prefs.setInt(_unlockSeenKey, math.max(seen, hours));
     if (fresh.isEmpty || !mounted) return;
@@ -546,7 +548,7 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
     _unlockOpen = true;
     HapticFeedback.heavyImpact();
     final wear = await showWardrobeUnlock(context,
-        look: _avatar.look, slot: top.slot, item: top.item, others: fresh.length - 1, totalSeconds: _total);
+        look: _avatar.look, slot: top.slot, item: top.item, others: fresh.length - 1, totalSeconds: _total, premium: premium);
     _unlockOpen = false;
     if (wear == true && mounted) await _saveAvatar(_avatar.copyWith(mochi: _avatar.look.wear(top.slot, top.item.id)));
   }

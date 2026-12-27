@@ -33,7 +33,7 @@ Future<void> _shot(WidgetTester tester, String name) async {
 void main() {
   setUpAll(loadAppFonts);
 
-  Future<List<WardrobeResult?>> pump(WidgetTester tester, PremiumStatus? status, {HallMochi initial = const HallMochi()}) async {
+  Future<List<WardrobeResult?>> pump(WidgetTester tester, PremiumStatus? status, {HallMochi initial = const HallMochi(), int hours = 3}) async {
     tester.view.physicalSize = const Size(390, 844) * 2;
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
@@ -47,7 +47,7 @@ void main() {
             body: Center(
               child: TextButton(
                 onPressed: () async => results.add(await Navigator.of(context).push<WardrobeResult>(MaterialPageRoute(
-                  builder: (_) => WardrobeScreen(initial: initial, totalSeconds: 3 * 3600, loadPremium: () async => status),
+                  builder: (_) => WardrobeScreen(initial: initial, totalSeconds: hours * 3600, loadPremium: () async => status),
                 ))),
                 child: const Text('open'),
               ),
@@ -159,7 +159,7 @@ void main() {
     }
   });
 
-  testWidgets('off sale there are no premium items and no companions', (tester) async {
+  testWidgets('off sale there are no premium items, no companions', (tester) async {
     await pump(tester, _status(enabled: false));
     expect(order(tester, 'hair').length, 18);
     expect(find.byKey(const ValueKey('wardrobe-tab-pet')), findsNothing);
@@ -170,6 +170,7 @@ void main() {
     await tapKey(tester, 'wardrobe-item-hair-fire');
     expect(find.byKey(const ValueKey('wardrobe-premium')), findsOneWidget);
     expect(find.text('آیتم ویژه'), findsOneWidget);
+    expect(find.textContaining('۸۰۰ ساعت مطالعه'), findsOneWidget);
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await tester.pumpAndSettle();
     await _shot(tester, 'wardrobe_item_gate');
@@ -180,7 +181,7 @@ void main() {
   });
 
   testWidgets('with premium a companion and a bracelet are saved, and covered arms are explained', (tester) async {
-    final results = await pump(tester, _status(active: true), initial: const HallMochi(outfit: 'teacup'));
+    final results = await pump(tester, _status(active: true), initial: const HallMochi(outfit: 'teacup'), hours: 400);
     await tapKey(tester, 'wardrobe-tab-pet');
     await tapKey(tester, 'wardrobe-item-pet-fox');
     await tapKey(tester, 'wardrobe-tab-wrist');
@@ -192,6 +193,25 @@ void main() {
     await tapKey(tester, 'wardrobe-save');
     expect(results.single!.look!.pet, 'fox');
     expect(results.single!.look!.wrist, 'rune');
+  });
+
+  testWidgets('with premium the hours still lock an item, and its tile shows both', (tester) async {
+    await pump(tester, _status(active: true), hours: 320);
+    for (final s in ['hair', 'pet', 'hat']) {
+      await tapKey(tester, 'wardrobe-tab-$s');
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await tester.pumpAndSettle();
+      await _shot(tester, 'wardrobe_hours_$s');
+    }
+    await tapKey(tester, 'wardrobe-item-hat-dragon');
+    expect(find.byKey(const ValueKey('wardrobe-locked')), findsOneWidget);
+    expect(find.byKey(const ValueKey('wardrobe-premium')), findsNothing);
+    expect(find.text('۶۸۰ ساعت دیگه باز می‌شه'), findsOneWidget);
+    final tile = find.byKey(const ValueKey('wardrobe-item-hat-dragon'));
+    final gold = tester.getRect(find.descendant(of: tile, matching: find.text('ویژه')));
+    final time = tester.getRect(find.descendant(of: tile, matching: find.text('۱۰۰۰ ساعت')));
+    expect(gold.overlaps(time), isFalse);
+    await _shot(tester, 'wardrobe_hours_locked');
   });
 
   test('the phone drops a premium skin the server no longer serves', () async {

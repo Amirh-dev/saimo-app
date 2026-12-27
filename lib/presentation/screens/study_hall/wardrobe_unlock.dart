@@ -8,7 +8,8 @@ import 'package:simo_learn/utils/colors.dart';
 
 /// The moment an item unlocks: the room goes dark, light turns slowly behind
 /// the item itself, and a bar shows how far the next item is. True =
-/// «بپوشش». [totalSeconds] is all study so far (for the next item).
+/// «بپوشش». [totalSeconds] is all study so far (for the next item);
+/// without [premium] the next one is never a premium item.
 Future<bool?> showWardrobeUnlock(
   BuildContext context, {
   required HallMochi look,
@@ -16,6 +17,7 @@ Future<bool?> showWardrobeUnlock(
   required HallItem item,
   required int others,
   int? totalSeconds,
+  bool premium = false,
 }) {
   final still = MediaQuery.disableAnimationsOf(context);
   return showGeneralDialog<bool>(
@@ -28,7 +30,7 @@ Future<bool?> showWardrobeUnlock(
       slot: slot,
       item: item,
       others: others,
-      next: _nextItem(totalSeconds ?? item.hours * 3600),
+      next: _nextItem(totalSeconds ?? item.hours * 3600, premium: premium),
       totalSeconds: totalSeconds ?? item.hours * 3600,
       still: still,
     ),
@@ -37,11 +39,11 @@ Future<bool?> showWardrobeUnlock(
 }
 
 /// The cheapest item still locked after [total] seconds of study.
-({HallSlot slot, HallItem item})? _nextItem(int total) {
+({HallSlot slot, HallItem item})? _nextItem(int total, {required bool premium}) {
   ({HallSlot slot, HallItem item})? best;
   for (final e in hallWardrobe.entries) {
     for (final i in e.value) {
-      if (i.hours * 3600 <= total) continue;
+      if (i.hours * 3600 <= total || (i.premium && !premium)) continue;
       if (best == null || i.hours < best.item.hours) best = (slot: e.key, item: i);
     }
   }

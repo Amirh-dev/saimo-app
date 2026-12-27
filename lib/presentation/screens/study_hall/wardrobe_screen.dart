@@ -73,6 +73,9 @@ const _vbSkin = '-92 -204 184 202';
 
 const _gold = Color(0xFFF0C040);
 
+/// The best premium item of each tab needs this many hours: a gold name.
+const hallTopHours = 1000;
+
 String _hoursLeft(int hours, int total) => '${((hours * 3600 - total) / 3600).ceil()}';
 
 /// The lock label used everywhere locked items show.
@@ -378,7 +381,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
       // A sleeve over the hands would hide every one of them.
       HallSlot.wrist => hallMochiSvg(m.armsCovered ? m.copyWith(outfit: 'hoodie') : m, viewBox: premium ? _vbArm : _vbArms),
       HallSlot.hat => hallMochiSvg(m, viewBox: premium ? _vbRoomy : _vbTall),
-      HallSlot.pet => hallMochiSvg(m, viewBox: premium ? _vbPet : _vbWhole, pet: true),
+      HallSlot.pet => hallMochiSvg(m, viewBox: id == 'none' ? _vbWhole : _vbPet, pet: true),
       _ => hallMochiSvg(m, viewBox: premium ? _vbRoomy : _vbWhole),
     };
   }
@@ -396,11 +399,11 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
 
   /// One free item, one premium, in turn (after «هیچی»); what is left of
   /// either kind follows. Premium ones show only while premium is on sale,
-  /// or when worn.
+  /// or when worn. Most premium ones need study hours too: the nearest first.
   List<HallItem> _mixed(List<HallItem> items) {
     if (_tab == HallSlot.skin) return _ordered(items);
     final free = _ordered([for (final i in items) if (!i.premium) i]);
-    final paid = [for (final i in items) if (i.premium && (_premiumOn || _m.of(_tab) == i.id)) i];
+    final paid = _ordered([for (final i in items) if (i.premium && (_premiumOn || _m.of(_tab) == i.id)) i]);
     final first = free.isNotEmpty && free.first.id == 'none' ? 1 : 0;
     return [
       ...free.take(first),
@@ -425,10 +428,13 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
               svg: _thumb(slot, i.id),
               name: i.name,
               selected: _m.of(slot) == i.id,
-              hours: i.hours * 3600 > _total && !_needsPremium(i) ? i.hours : null,
+              // Skins without premium show «ویژه» alone; the other premium items
+              // say their hours too, so nobody buys without knowing them.
+              hours: i.hours * 3600 > _total && (!_needsPremium(i) || slot != HallSlot.skin) ? i.hours : null,
+              dim: !_needsPremium(i),
               // In the mixed tabs the mark stays for subscribers too.
               premium: _needsPremium(i) || (i.premium && slot != HallSlot.skin),
-              legend: i.premium && i.hours > 0,
+              legend: i.premium && i.hours >= (slot == HallSlot.skin ? 1 : hallTopHours),
               progress: i.hours == 0 ? 1 : (_total / (i.hours * 3600)).clamp(0, 1).toDouble(),
               onTap: () => _wear(slot, i),
             ),
@@ -469,7 +475,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     HallItem? best;
     for (final items in hallWardrobe.values) {
       for (final i in items) {
-        if (!i.premium && i.hours * 3600 > _total && (best == null || i.hours < best.hours)) best = i;
+        if (!_needsPremium(i) && i.hours * 3600 > _total && (best == null || i.hours < best.hours)) best = i;
       }
     }
     return best;
@@ -540,10 +546,14 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
             ]),
             const SizedBox(height: 6),
             ReText(
-              item.hours > 0
+              item.hours > 0 && _isSkin(item)
                   ? 'این نسخهٔ افسانه‌ای با اشتراک ویژه و ${item.hours} ساعت مطالعه باز می‌شود.'
                   : !_isSkin(item)
-                      ? 'این آیتم مخصوص اشتراک ویژه است. با فعال کردن اشتراک، آن را نگه می‌دارید و بقیهٔ آیتم‌ها و اسکین‌های ویژه هم برایتان باز می‌شود.'
+                      ? item.hours * 3600 > _total
+                          ? 'این آیتم با اشتراک ویژه و ${item.hours} ساعت مطالعه باز می‌شود. شما تا الان ${_total ~/ 3600} ساعت مطالعه کرده‌اید.'
+                          : item.hours == 0
+                              ? 'این آیتم مخصوص اشتراک ویژه است و ساعت مطالعه لازم ندارد. با فعال کردن اشتراک، همین حالا باز می‌شود.'
+                              : 'شما ساعت مطالعهٔ لازم برای این آیتم را دارید و با فعال کردن اشتراک ویژه، همین حالا باز می‌شود.'
                       : 'این اسکین مخصوص اشتراک ویژه است. با فعال کردن اشتراک، آن را نگه می‌دارید و بقیهٔ اسکین‌های ویژه هم برایتان باز می‌شود.',
               fontSize: 12.5,
               fontWeight: 700,
@@ -653,6 +663,7 @@ class _Tile extends StatelessWidget {
       required this.onTap,
       this.hours,
       this.progress = 1,
+      this.dim = true,
       this.premium = false,
       this.legend = false});
 
@@ -664,6 +675,9 @@ class _Tile extends StatelessWidget {
   /// Set while locked: the hours it needs.
   final int? hours;
   final double progress;
+
+  /// A locked item is paler; one that also needs premium keeps its colours.
+  final bool dim;
 
   /// Needs اشتراک ویژه: a gold «ویژه» badge (tried on, not dimmed).
   final bool premium;
@@ -688,9 +702,9 @@ class _Tile extends StatelessWidget {
             Column(
               children: [
                 const SizedBox(height: 6),
-                Expanded(child: Opacity(opacity: locked ? .55 : 1, child: SvgPicture.string(svg))),
+                Expanded(child: Opacity(opacity: locked && dim ? .55 : 1, child: SvgPicture.string(svg))),
                 const SizedBox(height: 4),
-                _NamePlate(name, dim: locked, legend: legend, selected: selected),
+                _NamePlate(name, dim: locked && dim, legend: legend, selected: selected),
                 SizedBox(height: locked ? 15 : 8),
               ],
             ),
@@ -701,24 +715,31 @@ class _Tile extends StatelessWidget {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(color: _gold, borderRadius: BorderRadius.circular(100)),
-                  child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.workspace_premium_rounded, size: 11, color: Color(0xFF4A3200)),
-                    SizedBox(width: 2),
-                    ReText('ویژه', fontSize: 10, fontWeight: 900, color: Color(0xFF4A3200)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    // Beside the hours there is room for the word only.
+                    if (!locked) ...const [
+                      Icon(Icons.workspace_premium_rounded, size: 11, color: Color(0xFF4A3200)),
+                      SizedBox(width: 2),
+                    ],
+                    const ReText('ویژه', fontSize: 10, fontWeight: 900, color: Color(0xFF4A3200)),
                   ]),
                 ),
               ),
             if (locked) ...[
               Positioned(
                 top: 6,
-                left: 6,
+                left: premium ? null : 6,
+                right: premium ? 6 : null,
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                   decoration: BoxDecoration(color: AppColors.inverse, borderRadius: BorderRadius.circular(100)),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     ReText('$hours ساعت', fontSize: 10, fontWeight: 900, color: Colors.white),
-                    const SizedBox(width: 3),
-                    const Icon(Icons.lock_rounded, size: 10, color: Colors.white),
+                    // Beside «ویژه» there is no room for the lock.
+                    if (!premium) ...[
+                      const SizedBox(width: 3),
+                      const Icon(Icons.lock_rounded, size: 10, color: Colors.white),
+                    ],
                   ]),
                 ),
               ),

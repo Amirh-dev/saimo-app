@@ -70,20 +70,27 @@ void main() {
 
   test('the first batch is the backend copy and keeps the 70-hour jobs', () {
     expect(hallCatalog.version, 'bundled');
-    expect([for (final s in HallSlot.values) hallWardrobe[s]!.length], [30, 33, 28, 24, 13, 23, 26, 53]);
+    expect([for (final s in HallSlot.values) hallWardrobe[s]!.length], [30, 33, 28, 24, 17, 23, 26, 53]);
     expect(hallItem(HallSlot.acc, 'goldphones')!.phones, isTrue);
   });
 
   group('premium items', () {
-    test('all 76 are premium, need no hours, and are there with their backs', () {
+    test('all 80 need no hours (a few of each tab) or 50 to 1000, and are there with their backs', () {
       final paid = [
         for (final s in HallSlot.values)
           if (s != HallSlot.skin)
             for (final i in hallWardrobe[s]!)
               if (i.premium) i,
       ];
-      expect(paid.length, 76);
-      expect(paid.every((i) => i.hours == 0), isTrue);
+      expect(paid.length, 80);
+      for (final s in HallSlot.values) {
+        if (s == HallSlot.skin) continue;
+        final hours = [for (final i in hallWardrobe[s]!) if (i.premium && i.hours > 0) i.hours];
+        expect(hallWardrobe[s]!.where((i) => i.premium && i.hours == 0).length, s == HallSlot.pet ? 4 : 3, reason: s.name);
+        expect(hours.where((h) => h == 1000).length, 1, reason: s.name);
+        expect(hours.reduce((a, b) => a < b ? a : b), 50, reason: s.name);
+        expect(hours.toSet().length, hours.length, reason: s.name);
+      }
       final cape = hallItem(HallSlot.outfit, 'cosmos')!;
       expect(cape.back, isNotEmpty);
       expect(hallMochiElements(const HallMochi(outfit: 'cosmos')), startsWith(cape.back.substring(0, 20)));
@@ -126,7 +133,11 @@ void main() {
     test('without premium they are locked, and come off to a free look', () {
       const m = HallMochi(hair: 'fire', outfit: 'termeh', hat: 'crown', acc: 'diamond', wrist: 'beads', tattoo: 'kitsune', pet: 'owl');
       expect(m.lockedItems(200 * 3600).length, 5);
-      expect(m.lockedItems(200 * 3600, premium: true), isEmpty);
+      // With premium the hours still count.
+      expect(m.lockedItems(49 * 3600, premium: true).map((i) => i.id), containsAll(['fire', 'termeh', 'diamond', 'kitsune', 'owl']));
+      expect(m.lockedItems(1000 * 3600, premium: true), isEmpty);
+      expect(const HallMochi(pet: 'chick').lockedItems(0, premium: true), isEmpty);
+      expect(const HallMochi(pet: 'chick').lockedItems(0).single.id, 'chick');
       expect(m.withoutPremium, const HallMochi(hair: 'quiff', outfit: 'hoodie', hat: 'crown', acc: 'none', wrist: 'beads'));
     });
   });
