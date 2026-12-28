@@ -2,9 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-/// The covers at night: each pastel cover has three small night scenes in its
-/// own colour family, so a binder keeps its colour from day to night while a
-/// shelf stays varied. Drawn on a 300×400 sheet by [NightCoverPainter].
+/// The drawn covers, the same by day and by night: each cover design has three
+/// small night scenes in its own colour family, so a shelf stays varied. Drawn on a 300×400 sheet by [NightCoverPainter].
 enum NightScene {
   // pink
   lights(0xFF3A1147, 0xFF8E2560, 0xFFE2557F, 0xFFB3255F, 0xFFFF8FB4),
@@ -59,10 +58,10 @@ enum NightScene {
   /// The chapter tabs.
   Color get tab => Color(_tab);
 
-  /// How many scenes each pastel cover has.
+  /// How many scenes each cover design has.
   static const perCover = 3;
 
-  /// The scene of pastel cover number [cover] for [seed].
+  /// The scene of cover design number [cover] for [seed].
   static NightScene of(int cover, String seed) {
     var h = 7;
     for (final c in seed.codeUnits) {
@@ -191,32 +190,26 @@ class NightCoverPainter extends CustomPainter {
   void _draw(Canvas c) {
     switch (scene) {
       case NightScene.lights:
-        final r = math.Random(5);
-        for (var y = 0; y < 10; y++) {
-          for (var x = 0; x < 7; x++) {
-            final cx = 22 + x * 43.0, cy = 22 + y * 43.0;
-            if (r.nextDouble() < 0.3) {
-              _glow(c, cx, cy, 21, 0xFFB3CE);
-              _dot(c, cx, cy, 7, 0xFFFFE3EC);
-            } else {
-              _dot(c, cx, cy, 5.5, 0x73FFA9C6);
-            }
+        const lit = {1, 8, 15, 24, 27, 33};
+        for (var i = 0; i < 35; i++) {
+          final x = 30 + i % 5 * 60.0, y = 20 + i ~/ 5 * 60.0;
+          if (lit.contains(i)) {
+            _glow(c, x, y, 24, 0xFFB3CE);
+            _dot(c, x, y, 7.5, 0xFFFFE3EC);
+          } else {
+            _dot(c, x, y, 5, 0x59FFA9C6);
           }
         }
       case NightScene.blossom:
-        _stars(c, 24, 3, rgb: 0xFFE1EF, bottom: 260);
+        _stars(c, 12, 3, rgb: 0xFFE1EF, bottom: 260);
         _moon(c, 82, 78, 40, body: 0xFFFFE9EE, crater: 0xFFF6C9D6, glow: 0xFFC6DA);
         c.drawPath(
             Path()
               ..moveTo(310, 70)
               ..cubicTo(260, 84, 236, 60, 178, 86)
-              ..moveTo(252, 76)
-              ..cubicTo(232, 100, 226, 112, 200, 122)
               ..moveTo(310, 262)
               ..cubicTo(270, 286, 262, 326, 176, 340)
-              ..cubicTo(140, 346, 110, 340, 84, 356)
-              ..moveTo(246, 316)
-              ..cubicTo(236, 344, 226, 360, 206, 376),
+              ..cubicTo(140, 346, 110, 340, 84, 356),
             _line(0xFF43183F, 7));
         void flower(double x, double y, double s) {
           for (var i = 0; i < 5; i++) {
@@ -226,12 +219,11 @@ class NightCoverPainter extends CustomPainter {
           _dot(c, x, y, s * 0.28, 0xFFE4567F);
         }
         for (final f in const [
-          [178.0, 86.0, 17.0], [214.0, 70.0, 14.0], [262.0, 84.0, 18.0], [200.0, 122.0, 13.0], [290.0, 60.0, 13.0], //
-          [276.0, 292.0, 17.0], [236.0, 328.0, 19.0], [180.0, 338.0, 16.0], [128.0, 342.0, 14.0], [84.0, 356.0, 17.0], [206.0, 376.0, 15.0]
+          [178.0, 86.0, 17.0], [256.0, 76.0, 19.0], [272.0, 298.0, 18.0], [196.0, 337.0, 20.0], [84.0, 356.0, 17.0]
         ]) {
           flower(f[0], f[1], f[2]);
         }
-        for (final p in const [[40.0, 180.0], [28.0, 300.0], [140.0, 130.0], [58.0, 262.0], [272.0, 148.0], [36.0, 376.0]]) {
+        for (final p in const [[28.0, 300.0], [150.0, 118.0], [140.0, 384.0]]) {
           c.save();
           c.translate(p[0], p[1]);
           c.rotate(p[0]);
@@ -239,8 +231,8 @@ class NightCoverPainter extends CustomPainter {
           c.restore();
         }
       case NightScene.bulbs:
-        _stars(c, 26, 8, rgb: 0xFFE1EF);
-        for (final (i, y) in const [46.0, 122.0, 286.0, 352.0].indexed) {
+        _stars(c, 12, 8, rgb: 0xFFE1EF);
+        for (final (i, y) in const [42.0, 312.0].indexed) {
           final sag = i.isEven ? 62.0 : 46.0;
           c.drawPath(
               Path()
@@ -248,8 +240,8 @@ class NightCoverPainter extends CustomPainter {
                 ..quadraticBezierTo(150, y - 20 + sag * 2, 310, y - 30),
               _line(0xFF5E1A45, 3.5));
           const colors = [0xFFFFD27F, 0xFFFF9DBB, 0xFFA9E8FF, 0xFFFFF0C2];
-          for (var k = 0; k < 7; k++) {
-            final t = (k + 0.5) / 7;
+          for (var k = 0; k < 5; k++) {
+            final t = (k + 0.5) / 5;
             final x = (1 - t) * (1 - t) * -10 + 2 * t * (1 - t) * 150 + t * t * 310;
             final yy = (1 - t) * (1 - t) * (y - 20) + 2 * t * (1 - t) * (y - 20 + sag * 2) + t * t * (y - 30);
             final col = colors[(k + i) % 4];
@@ -296,7 +288,7 @@ class NightCoverPainter extends CustomPainter {
         planet(62, 262, 14, 0xFFFFE3A1, 0xFFE3B261);
       case NightScene.jellyfish:
         final r = math.Random(4);
-        for (var i = 0; i < 22; i++) {
+        for (var i = 0; i < 9; i++) {
           c.drawCircle(Offset(r.nextDouble() * 300, r.nextDouble() * 400), 2 + r.nextDouble() * 5, _line(0x66CBEBFF, 1.6));
         }
         void jelly(double x, double y, double s, int col, int light) {
@@ -324,7 +316,6 @@ class NightCoverPainter extends CustomPainter {
         }
         jelly(210, 66, 44, 0xFFFF9FC6, 0xFFFFC9DF);
         jelly(76, 306, 38, 0xFF9FD8FF, 0xFFD3EEFF);
-        jelly(238, 330, 24, 0xFFC7B1FF, 0xFFE3D8FF);
       case NightScene.sunset:
         for (var i = 0; i < 30; i += 2) {
           final a = i * math.pi / 15, b = a + math.pi / 15;
@@ -419,7 +410,7 @@ class NightCoverPainter extends CustomPainter {
           _pine(c, p[0], p[1], p[2], 0xFF04222C);
         }
       case NightScene.pond:
-        for (final (o, n) in const [(Offset(70, 70), 4), (Offset(236, 300), 5), (Offset(270, 60), 3), (Offset(40, 330), 3)]) {
+        for (final (o, n) in const [(Offset(64, 60), 3), (Offset(236, 340), 3)]) {
           for (var i = 1; i <= n; i++) {
             c.drawOval(Rect.fromCenter(center: o, width: i * 40, height: i * 24), _line(0xB3FFFFFF & 0x00FFFFFF | ((0x80 - i * 18) << 24), 2.2));
           }
@@ -428,10 +419,7 @@ class NightCoverPainter extends CustomPainter {
           c.drawArc(Rect.fromCenter(center: Offset(x, y), width: r * 2, height: r * 1.3), turn, math.pi * 1.8, true, _fill(col));
         }
         pad(212, 96, 44, 0.3, 0xFF2FB885);
-        pad(262, 128, 26, 2.2, 0xFF1F9A73);
-        pad(82, 290, 50, 3.6, 0xFF2FB885);
-        pad(140, 336, 32, 0.8, 0xFF52D39D);
-        pad(248, 366, 38, 2.6, 0xFF1F9A73);
+        pad(82, 344, 50, 3.6, 0xFF2FB885);
         void lotus(double x, double y, double s) {
           for (final (a, col) in const [(-1.1, 0xFFFFA9C6), (1.1, 0xFFFFA9C6), (-0.55, 0xFFFFC4D8), (0.55, 0xFFFFC4D8), (0.0, 0xFFFFE3EC)]) {
             c.save();
@@ -447,8 +435,8 @@ class NightCoverPainter extends CustomPainter {
           }
         }
         lotus(208, 98, 36);
-        lotus(80, 292, 42);
-        for (final p in const [[34.0, 150.0], [120.0, 40.0], [160.0, 128.0], [28.0, 246.0], [180.0, 288.0], [270.0, 262.0], [130.0, 382.0]]) {
+        lotus(80, 346, 42);
+        for (final p in const [[128.0, 34.0], [20.0, 250.0], [172.0, 300.0]]) {
           _glow(c, p[0], p[1], 15, 0xFFF3A0, 0.9);
           _dot(c, p[0], p[1], 2.8, 0xFFFFFBD6);
         }
@@ -491,7 +479,7 @@ class NightCoverPainter extends CustomPainter {
         _spark(c, 50, 60, 14);
         _spark(c, 164, 376, 11);
       case NightScene.galaxy:
-        _stars(c, 60, 27, rgb: 0xEDE5FF);
+        _stars(c, 22, 27, rgb: 0xEDE5FF);
         c.save();
         c.translate(150, 200);
         c.rotate(-0.5);
@@ -499,8 +487,8 @@ class NightCoverPainter extends CustomPainter {
         _glow(c, 0, 0, 210, 0xA57BFF, 0.5);
         final rnd = math.Random(6);
         for (var arm = 0; arm < 2; arm++) {
-          for (var i = 0; i < 210; i++) {
-            final t = i / 210, a = arm * math.pi + t * 7.2 + (rnd.nextDouble() - 0.5) * 0.5, r = 34 + t * 185;
+          for (var i = 0; i < 90; i++) {
+            final t = i / 90, a = arm * math.pi + t * 7.2 + (rnd.nextDouble() - 0.5) * 0.5, r = 34 + t * 185;
             const cols = [0xFFFFFFFF, 0xFFFFC7E6, 0xFFC9B2FF, 0xFF9FD8FF];
             _dot(c, math.cos(a) * r + (rnd.nextDouble() - 0.5) * 16, math.sin(a) * r + (rnd.nextDouble() - 0.5) * 16, 1.4 + rnd.nextDouble() * 3.6, cols[rnd.nextInt(4)]);
           }
@@ -508,8 +496,7 @@ class NightCoverPainter extends CustomPainter {
         c.restore();
       case NightScene.bubbles:
         for (final b in const [
-          [62.0, 78.0, 58.0], [246.0, 48.0, 34.0], [262.0, 176.0, 26.0], [36.0, 222.0, 28.0], //
-          [232.0, 322.0, 74.0], [74.0, 346.0, 40.0], [146.0, 26.0, 14.0], [150.0, 374.0, 14.0]
+          [60.0, 66.0, 46.0], [250.0, 52.0, 20.0], [234.0, 336.0, 58.0], [62.0, 352.0, 22.0]
         ]) {
           final x = b[0], y = b[1], r = b[2], o = Offset(x, y);
           _glow(c, x, y, r * 1.45, 0xFFD9B0, 0.4);
@@ -522,7 +509,7 @@ class NightCoverPainter extends CustomPainter {
           c.drawArc(Rect.fromCircle(center: o, radius: r * 0.68), math.pi * 1.08, math.pi * 0.34, false, _line(0xD9FFF3E4, r * 0.1));
         }
       case NightScene.lanterns:
-        _stars(c, 34, 41, rgb: 0xFFE7CF, bottom: 300);
+        _stars(c, 16, 41, rgb: 0xFFE7CF, bottom: 300);
         void lantern(double x, double y, double s) {
           _glow(c, x, y, s * 2.1, 0xFFC070, 0.7);
           final body = Path()
@@ -539,8 +526,7 @@ class NightCoverPainter extends CustomPainter {
           c.drawOval(Rect.fromCenter(center: Offset(x, y + s * 0.7), width: s, height: s * 0.2), _fill(0xFFB23F2C));
         }
         for (final l in const [
-          [206.0, 72.0, 46.0], [74.0, 48.0, 28.0], [270.0, 160.0, 18.0], [32.0, 134.0, 18.0], [82.0, 318.0, 48.0], //
-          [226.0, 312.0, 32.0], [158.0, 366.0, 20.0], [276.0, 366.0, 22.0], [138.0, 116.0, 13.0], [24.0, 244.0, 14.0]
+          [214.0, 70.0, 44.0], [70.0, 54.0, 24.0], [76.0, 336.0, 40.0], [232.0, 344.0, 24.0]
         ]) {
           lantern(l[0], l[1], l[2]);
         }
@@ -571,10 +557,9 @@ class NightCoverPainter extends CustomPainter {
           _dot(c, p[0], p[1], 2.6, 0xFFFFCF87);
         }
       case NightScene.meteors:
-        _stars(c, 30, 63, rgb: 0xFFE1EF);
+        _stars(c, 14, 63, rgb: 0xFFE1EF);
         for (final m in const [
-          [70.0, 120.0, 150.0, 7.0], [190.0, 70.0, 110.0, 5.0], [270.0, 190.0, 170.0, 8.0], [110.0, 300.0, 130.0, 6.0], //
-          [230.0, 350.0, 150.0, 7.0], [40.0, 372.0, 90.0, 4.0], [284.0, 52.0, 70.0, 4.0]
+          [70.0, 110.0, 150.0, 7.0], [214.0, 74.0, 110.0, 5.0], [206.0, 352.0, 150.0, 8.0], [48.0, 356.0, 90.0, 5.0]
         ]) {
           final l = m[2], w = m[3];
           c.save();
@@ -587,7 +572,7 @@ class NightCoverPainter extends CustomPainter {
           c.restore();
         }
       case NightScene.retroSun:
-        _stars(c, 34, 71, rgb: 0xFFE1F2, bottom: 200);
+        _stars(c, 14, 71, rgb: 0xFFE1F2, bottom: 200);
         _glow(c, 150, 120, 170, 0xFF7FB8, 0.6);
         c.save();
         c.clipPath(Path()..addOval(Rect.fromCircle(center: const Offset(150, 134), radius: 96)));
@@ -598,16 +583,14 @@ class NightCoverPainter extends CustomPainter {
         }
         c.restore();
         c.drawRect(const Rect.fromLTWH(0, 262, 300, 138), _fill(0xFF2A1160));
-        c.drawPath(_poly([0, 262, 0, 236, 40, 208, 78, 244, 104, 226, 140, 262]), _fill(0xFF4A1C7C));
-        c.drawPath(_poly([170, 262, 214, 216, 246, 246, 276, 204, 300, 228, 300, 262]), _fill(0xFF4A1C7C));
-        for (var i = -9; i <= 9; i++) {
-          c.drawLine(Offset(150 + i * 14, 262), Offset(150 + i * 74, 400), _line(0xFFFF7FC4, 1.8));
+        for (var i = -5; i <= 5; i++) {
+          c.drawLine(Offset(150 + i * 28, 262), Offset(150 + i * 120, 400), _line(0xB3FF7FC4, 1.8));
         }
-        for (final y in const [262.0, 270.0, 281.0, 297.0, 319.0, 349.0, 388.0]) {
-          c.drawLine(Offset(0, y), Offset(300, y), _line(0xFFFF7FC4, 1.8));
+        for (final y in const [262.0, 278.0, 305.0, 348.0]) {
+          c.drawLine(Offset(0, y), Offset(300, y), _line(0xB3FF7FC4, 1.8));
         }
       case NightScene.fireworks:
-        _stars(c, 30, 81, rgb: 0xFFE1F2);
+        _stars(c, 14, 81, rgb: 0xFFE1F2);
         void burst(double x, double y, double r, int col, int n) {
           _glow(c, x, y, r * 1.2, col & 0xFFFFFF, 0.45);
           for (var i = 0; i < n; i++) {
@@ -617,11 +600,9 @@ class NightCoverPainter extends CustomPainter {
             _dot(c, x + math.cos(a) * r * long, y + math.sin(a) * r * long, r * 0.055, 0xFFFFFFFF);
           }
         }
-        burst(84, 74, 66, 0xFFFFC46B, 18);
-        burst(232, 104, 48, 0xFFFF8FC4, 16);
-        burst(222, 330, 66, 0xFF8FE3FF, 18);
-        burst(66, 318, 42, 0xFFC7A6FF, 14);
-        burst(172, 34, 22, 0xFFFFF0C2, 12);
+        burst(88, 70, 58, 0xFFFFC46B, 12);
+        burst(218, 334, 58, 0xFF8FE3FF, 12);
+        burst(246, 64, 26, 0xFFFF8FC4, 10);
       case NightScene.paperPlane:
         for (var y = 44.0; y < 400; y += 33) {
           c.drawLine(Offset(0, y), Offset(300, y), _line(0x57B7EAFF, 2));
@@ -673,7 +654,7 @@ class NightCoverPainter extends CustomPainter {
         c.drawPath(_wave(376, 0, h: 8), _fill(0xCC0B3F70));
         _spark(c, 212, 62, 14);
       case NightScene.snowPeak:
-        _stars(c, 30, 99, rgb: 0xE9F7FF, bottom: 180);
+        _stars(c, 10, 99, rgb: 0xE9F7FF, bottom: 180);
         _dot(c, 226, 66, 28, 0xFFF2FAFF);
         _glow(c, 226, 66, 74, 0xDDF3FF, 0.6);
         c.drawPath(_poly([-20, 400, 90, 236, 190, 400]), _fill(0xFF3C78B4));
@@ -685,7 +666,7 @@ class NightCoverPainter extends CustomPainter {
           _pine(c, p[0], p[1], p[2], 0xFF1B4A7C);
         }
         final r = math.Random(17);
-        for (var i = 0; i < 34; i++) {
+        for (var i = 0; i < 14; i++) {
           _dot(c, r.nextDouble() * 300, r.nextDouble() * 380, 1.8 + r.nextDouble() * 2.6, 0xD9FFFFFF);
         }
         c.save();
@@ -697,7 +678,7 @@ class NightCoverPainter extends CustomPainter {
         }
         c.restore();
       case NightScene.city:
-        _stars(c, 26, 15, rgb: 0xDFFFF1, bottom: 150);
+        _stars(c, 14, 15, rgb: 0xDFFFF1, bottom: 150);
         _glow(c, 70, 62, 60, 0xFFE9A8);
         _dot(c, 70, 62, 20, 0xFFFFF3C9);
         final r = math.Random(12);
@@ -706,27 +687,28 @@ class NightCoverPainter extends CustomPainter {
           final n = ((w - 8) / 18).floor();
           for (var i = 0; i < n; i++) {
             for (var yy = y + 14; yy < 392; yy += 22) {
-              c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x + (w - n * 18) / 2 + i * 18 + 3, yy, 12, 13), const Radius.circular(2.5)),
-                  _fill(r.nextDouble() < lit ? 0xFFFFD977 : 0x21BFFFE2));
+              // Dark windows are left out: only the lit ones show.
+              if (r.nextDouble() >= lit) continue;
+              c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x + (w - n * 18) / 2 + i * 18 + 3, yy, 12, 13), const Radius.circular(2.5)), _fill(0xFFFFD977));
             }
           }
         }
-        tower(-6, 196, 72, 0xFF0D5A57, 0.3);
-        tower(150, 150, 64, 0xFF0D5A57, 0.3);
-        tower(56, 262, 84, 0xFF0A4349, 0.5);
-        tower(206, 226, 100, 0xFF0A4349, 0.45);
-        tower(128, 306, 86, 0xFF073139, 0.55);
+        tower(-6, 196, 72, 0xFF0D5A57, 0.12);
+        tower(150, 150, 64, 0xFF0D5A57, 0.12);
+        tower(56, 262, 84, 0xFF0A4349, 0.2);
+        tower(206, 226, 100, 0xFF0A4349, 0.2);
+        tower(128, 306, 86, 0xFF073139, 0.25);
       case NightScene.forest:
-        _stars(c, 34, 23, rgb: 0xDFFFF1, bottom: 200);
+        _stars(c, 16, 23, rgb: 0xDFFFF1, bottom: 200);
         _moon(c, 218, 72, 34, body: 0xFFF4FFE0, crater: 0xFFD3E8B4, glow: 0xE2FFC4);
-        for (var i = 0; i < 7; i++) {
-          _pine(c, 10 + i * 47.0, 340, 150 + (i * 37 % 50), 0xFF17705A);
+        for (var i = 0; i < 4; i++) {
+          _pine(c, 20 + i * 88.0, 340, 150 + (i * 37 % 50), 0xFF17705A);
         }
-        for (var i = 0; i < 6; i++) {
-          _pine(c, 34 + i * 50.0, 376, 128 + (i * 29 % 44), 0xFF0C4C43);
+        for (var i = 0; i < 3; i++) {
+          _pine(c, 62 + i * 90.0, 376, 128 + (i * 29 % 44), 0xFF0C4C43);
         }
         c.drawPath(_hill(364, 350, 370), _fill(0xFF06302F));
-        for (final p in const [[40.0, 300.0], [96.0, 352.0], [150.0, 312.0], [196.0, 366.0], [252.0, 322.0], [70.0, 382.0], [276.0, 378.0], [130.0, 372.0]]) {
+        for (final p in const [[40.0, 312.0], [112.0, 366.0], [196.0, 330.0], [264.0, 372.0]]) {
           _glow(c, p[0], p[1], 16, 0xFFF08A, 0.9);
           _dot(c, p[0], p[1], 3, 0xFFFFFBD0);
         }
@@ -750,13 +732,12 @@ class NightCoverPainter extends CustomPainter {
           c.restore();
         }
         for (final l in const [
-          [-10.0, 130.0, 110.0, 0.9, 0xFF14724F, 0xFF3DB483], [310.0, 90.0, 120.0, -1.1, 0xFF1C8F62, 0xFF5AD49E], //
-          [130.0, -20.0, 86.0, 2.9, 0xFF0F5C42, 0xFF2E9A70], [-14.0, 300.0, 112.0, 1.1, 0xFF23A06F, 0xFF76E3A8], //
-          [312.0, 300.0, 118.0, -1.0, 0xFF14724F, 0xFF3DB483], [70.0, 420.0, 104.0, 0.35, 0xFF0F5C42, 0xFF2E9A70], [230.0, 424.0, 110.0, -0.35, 0xFF2FB67F, 0xFF8FF0BD]
+          [310.0, 96.0, 124.0, -1.1, 0xFF1C8F62, 0xFF46BD8A], [-14.0, 60.0, 84.0, 1.3, 0xFF14724F, 0xFF2E9A70], //
+          [-14.0, 400.0, 124.0, 0.8, 0xFF23A06F, 0xFF5AD49E], [300.0, 424.0, 100.0, -0.6, 0xFF14724F, 0xFF2E9A70]
         ]) {
           leaf(l[0] as double, l[1] as double, l[2] as double, l[3] as double, l[4] as int, l[5] as int);
         }
-        for (final p in const [[150.0, 96.0], [92.0, 48.0], [196.0, 292.0], [118.0, 318.0], [262.0, 200.0]]) {
+        for (final p in const [[118.0, 84.0], [178.0, 324.0], [276.0, 236.0]]) {
           _glow(c, p[0], p[1], 17, 0xFFF3A0, 0.9);
           _dot(c, p[0], p[1], 3, 0xFFFFFBD6);
         }
@@ -808,12 +789,11 @@ class NightCoverPainter extends CustomPainter {
         _spark(c, 226, 54, 16);
         _spark(c, 262, 122, 9, 0xCCFFFFFF);
       case NightScene.observatory:
-        for (var i = 0; i < 15; i++) {
-          final r = 26 + i * 19.0, a = (i * 1.7) % (2 * math.pi);
+        for (var i = 0; i < 8; i++) {
+          final r = 30 + i * 36.0, a = (i * 1.7) % (2 * math.pi);
           final rect = Rect.fromCircle(center: const Offset(196, 86), radius: r);
           c.drawArc(rect, a, 1.5, false, _line(0x8CDDE2FF, 1.8));
           c.drawArc(rect, a + 2.4, 0.9, false, _line(0x66FFE9B8, 1.8));
-          c.drawArc(rect, a + 4.1, 1.2, false, _line(0x73B3BAFF, 1.8));
         }
         _glow(c, 196, 86, 20, 0xFFFFFF);
         _dot(c, 196, 86, 4, 0xFFFFFFFF);

@@ -16,7 +16,7 @@ void main() {
   setUp(() => ThemeColor.isDark = true);
   tearDown(() => ThemeColor.isDark = was);
 
-  test('every pastel cover has its own three scenes, and a name keeps its scene', () {
+  test('every cover design has its own three scenes, and a name keeps its scene', () {
     expect(NightScene.values.length, PastelDesign.values.length * NightScene.perCover);
     final all = <NightScene>{};
     for (final d in PastelDesign.values) {
@@ -28,37 +28,47 @@ void main() {
     expect(all, NightScene.values.toSet());
   });
 
-  testWidgets('every scene paints', (tester) async {
-    tester.view.physicalSize = const Size(1300, 1750);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(MaterialApp(
-      home: RepaintBoundary(
-        child: ColoredBox(
-          color: const Color(0xFF0E1222),
-          child: Wrap(spacing: 36, runSpacing: 34, children: [
-            for (final (i, d) in PastelDesign.values.indexed)
-              for (var k = 0; k < 3; k++)
-                BookCover(
-                  cover: d.preset,
-                  title: 'درس',
-                  subject: 'دفتر',
-                  width: 180,
-                  seed: [for (var n = 0; n < 60; n++) '$n'].firstWhere((s) => nightScene(d, s).index == i * 3 + k),
-                ),
-          ]),
+  for (final dark in [false, true]) {
+    testWidgets('every scene paints, ${dark ? 'night' : 'day'}', (tester) async {
+      ThemeColor.isDark = dark;
+      tester.view.physicalSize = const Size(1300, 1750);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RepaintBoundary(
+            child: ColoredBox(
+              color: dark ? const Color(0xFF0E1222) : const Color(0xFFF6F5F2),
+              child: Wrap(
+                spacing: 36,
+                runSpacing: 34,
+                children: [
+                  for (final (i, d) in PastelDesign.values.indexed)
+                    for (var k = 0; k < 3; k++)
+                      BookCover(
+                        cover: d.preset,
+                        title: 'درس',
+                        subject: 'دفتر',
+                        width: 180,
+                        seed: [for (var n = 0; n < 60; n++) '$n'].firstWhere((s) => nightScene(d, s).index == i * 3 + k),
+                      ),
+                ],
+              ),
+            ),
+          ),
         ),
-      ),
-    ));
-    expect(tester.takeException(), isNull);
-    expect(find.byType(BookCover), findsNWidgets(30));
-    const dir = String.fromEnvironment('SHOT_DIR');
-    if (dir.isEmpty) return;
-    final boundary = tester.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
-    await tester.runAsync(() async {
-      final image = await boundary.toImage(pixelRatio: 1);
-      final data = await image.toByteData(format: ui.ImageByteFormat.png);
-      File('$dir/night-covers.png').writeAsBytesSync(data!.buffer.asUint8List());
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.byType(BookCover), findsNWidgets(30));
+      expect(find.byWidgetPredicate((w) => w is CustomPaint && w.painter is NightCoverPainter), findsNWidgets(30));
+      const dir = String.fromEnvironment('SHOT_DIR');
+      if (dir.isEmpty) return;
+      final boundary = tester.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+      await tester.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 1);
+        final data = await image.toByteData(format: ui.ImageByteFormat.png);
+        File('$dir/covers-${dark ? 'night' : 'day'}.png').writeAsBytesSync(data!.buffer.asUint8List());
+      });
     });
-  });
+  }
 }

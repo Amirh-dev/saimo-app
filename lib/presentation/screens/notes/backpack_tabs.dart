@@ -927,7 +927,7 @@ class MiniFan extends StatelessWidget {
               height: 42,
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
-                color: front ? AppColors.whiteSec : d.fill,
+                color: front ? AppColors.whiteSec : nightScene(d, placeKey(label)).sky[1],
                 borderRadius: BorderRadius.circular(7),
                 border: Border.all(color: Kit.ink, width: 1.3),
               ),

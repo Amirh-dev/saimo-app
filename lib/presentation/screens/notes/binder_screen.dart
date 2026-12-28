@@ -114,7 +114,7 @@ class BinderCover extends StatelessWidget {
   Widget build(BuildContext context) {
     final key = placeKey(label);
     final design = PastelDesign.of(null, seed: key);
-    final night = ThemeColor.isDark ? nightScene(design, key) : null;
+    final scene = nightScene(design, key);
     final tabW = width * 0.09, tabH = width * 0.15;
     final cover = loose
         ? Container(
@@ -140,7 +140,7 @@ class BinderCover extends StatelessWidget {
             width: tabW,
             height: tabH,
             decoration: BoxDecoration(
-              color: night != null ? night.tab.withValues(alpha: 1 - i * 0.2) : Color.lerp(design.ink, design.fill, i * 0.22),
+              color: scene.tab.withValues(alpha: 1 - i * 0.2),
               borderRadius: BorderRadius.horizontal(left: Radius.circular(tabW * 0.5)),
             ),
           ),
