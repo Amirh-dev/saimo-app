@@ -18,7 +18,7 @@ import 'package:simo_learn/utils/_utils.dart';
 String _questionOf(ReviewItem c) {
   final q = cardQuestion(c);
   if (q.isNotEmpty) return q;
-  return c.kind == ReviewKind.occlusion ? 'اسم جاهای پوشیده چیه؟' : 'کارت عکس‌دار';
+  return c.kind == ReviewKind.occlusion ? 'نام جاهای پوشیده چیست؟' : 'کارت عکس‌دار';
 }
 
 /// Rows joined in one white card, a thin line between them.
@@ -145,12 +145,12 @@ Future<CardSheetAction?> showCardSheet(BuildContext context, ReviewItem c, {requ
                 const SizedBox(height: 8),
               ],
               if (question.isNotEmpty || (c.kind != ReviewKind.occlusion && c.frontImageUrl != null))
-                _Side(label: 'سوال', text: question, image: c.kind == ReviewKind.occlusion ? null : c.frontImageUrl, fill: const ThemeColor(0xFFF3F3F7, 0xFF141930)),
+                _Side(label: 'سؤال', text: question, image: c.kind == ReviewKind.occlusion ? null : c.frontImageUrl, fill: const ThemeColor(0xFFF3F3F7, 0xFF141930)),
               const SizedBox(height: 8),
               if (answer.isNotEmpty || c.backImageUrl != null) _Side(label: 'جواب', text: answer, image: c.backImageUrl, fill: const ThemeColor(0xFFEAF6EE, 0xFF214042)),
               const SizedBox(height: 4),
-              if (canOpenLesson) button(Icons.menu_book_rounded, 'برو سر درسش', CardSheetAction.lesson),
-              if (c.free) button(Icons.drive_file_move_outline, 'ببر به دستهٔ دیگه', CardSheetAction.move),
+              if (canOpenLesson) button(Icons.menu_book_rounded, 'رفتن به درسش', CardSheetAction.lesson),
+              if (c.free) button(Icons.drive_file_move_outline, 'بردن به دستهٔ دیگر', CardSheetAction.move),
             ]),
           ),
         );
@@ -187,7 +187,7 @@ Future<String?> moveCards(BuildContext context, List<ReviewItem> cards, {VoidCal
   ];
   if (repo == null || own.isEmpty) return null;
   if (NotesStore.instance.offline) {
-    showReToast(context, 'جابه‌جا کردن کارت‌ها اینترنت می‌خواد.', ReToastType.info);
+    showReToast(context, 'جابه‌جا کردن کارت‌ها به اینترنت نیاز دارد.', ReToastType.info);
     return null;
   }
   final from = {for (final c in own) c.subject.trim()};
@@ -195,7 +195,7 @@ Future<String?> moveCards(BuildContext context, List<ReviewItem> cards, {VoidCal
   if (!context.mounted) return null;
   final to = await showDeckPicker(
     context,
-    title: own.length == 1 ? 'ببرش به کدوم دسته؟' : 'ببرشون به کدوم دسته؟',
+    title: own.length == 1 ? 'به کدام دسته برود؟' : 'به کدام دسته بروند؟',
     decks: [
       for (final d in deckChoices(NotesStore.instance.box.notes, recent: recent))
         // Where they all are already is no place to move to.
@@ -206,19 +206,19 @@ Future<String?> moveCards(BuildContext context, List<ReviewItem> cards, {VoidCal
   try {
     await repo.moveFreeCards([for (final c in own) c.id], to);
   } catch (e) {
-    if (context.mounted) showReToast(context, errorText(e, 'جابه‌جایی ناموفق بود. دوباره امتحان کن.'), ReToastType.error);
+    if (context.mounted) showReToast(context, errorText(e, 'جابه‌جایی ناموفق بود. دوباره امتحان کنید.'), ReToastType.error);
     return null;
   }
   await RecentDecks.used(to);
   NotesStore.instance.changed();
   if (!context.mounted) return to;
-  final title = own.length == 1 ? 'کارت رفت تو «$to»' : '${faNum(own.length)} کارت رفت تو «$to»';
+  final title = own.length == 1 ? 'کارت به «$to» رفت' : '${faNum(own.length)} کارت به «$to» رفت';
   // Cards without a deck can't be sent back to «no deck».
   if (from.contains('')) {
     showReToast(context, title, ReToastType.success);
     return to;
   }
-  showUndoBar(context, title: title, action: 'برگردون', onAction: () => _undoMove(repo, own, onUndone));
+  showUndoBar(context, title: title, action: 'برگرداندن', onAction: () => _undoMove(repo, own, onUndone));
   return to;
 }
 

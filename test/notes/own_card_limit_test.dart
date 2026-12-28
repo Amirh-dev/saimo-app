@@ -84,7 +84,7 @@ void main() {
     await toggleDef(tester);
     expect(def.cards, isEmpty);
     expect(find.byType(CardLimitSheet), findsOneWidget);
-    expect(find.text('کارت‌های رایگان سوال و جواب تموم شد'), findsOneWidget);
+    expect(find.text('کارت‌های رایگان سؤال و جواب تمام شد'), findsOneWidget);
     expect(find.text('۵۰ از ۵۰'), findsOneWidget);
     await tester.tap(find.text('باشه'));
     await tester.pumpAndSettle();

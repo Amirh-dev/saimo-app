@@ -113,7 +113,7 @@ class _DeckCardsScreenState extends State<DeckCardsScreen> {
             ? null
             : Padding(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                child: ReButton(text: 'ببر به دستهٔ دیگه', onPressed: () => _move([for (final c in cards!) if (picked.contains(c.id)) c])),
+                child: ReButton(text: 'بردن به دستهٔ دیگر', onPressed: () => _move([for (final c in cards!) if (picked.contains(c.id)) c])),
               ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (picked == null)
@@ -131,17 +131,17 @@ class _DeckCardsScreenState extends State<DeckCardsScreen> {
           if (cards != null && cards.length > 5)
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
-              child: SearchPill(controller: _search, hint: 'توی این دسته بگرد', accent: const ThemeColor(0xFFE4E4EC, 0xFF2A3152), onChanged: (_) => setState(() {})),
+              child: SearchPill(controller: _search, hint: 'جست‌وجو در این دسته', accent: const ThemeColor(0xFFE4E4EC, 0xFF2A3152), onChanged: (_) => setState(() {})),
             ),
           Expanded(
             child: _failed
-                ? NMessage(title: 'کارت‌ها باز نشدن', body: 'اینترنتت رو چک کن.', action: 'دوباره امتحان کن', onAction: _load)
+                ? NMessage(title: 'کارت‌ها باز نشدند', body: 'اینترنت خود را بررسی کنید.', action: 'دوباره امتحان کنید', onAction: _load)
                 : shown == null
                     ? const Center(child: ReDotsLoader(color: AppColors.black1))
                     : shown.isEmpty
                         ? NMessage(
                             title: q.isEmpty ? 'این دسته خالیه' : 'چیزی پیدا نشد',
-                            body: q.isEmpty ? 'کارتی این‌جا نمونده.' : 'یه کلمهٔ دیگه رو امتحان کن.',
+                            body: q.isEmpty ? 'کارتی این‌جا نمانده.' : 'کلمهٔ دیگری را امتحان کنید.',
                             icon: Icons.style_outlined,
                           )
                         : ListView.builder(

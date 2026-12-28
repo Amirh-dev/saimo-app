@@ -165,6 +165,29 @@ List<Binder> buildBinders(List<OwnNote> own, List<StoreNote> bought) {
   return [...byKey.values, if (loose.count > 0) loose];
 }
 
+/// Where a note goes: its binder and chapter ('' = none).
+typedef NotePlace = ({String subject, String chapter});
+
+bool samePlace(NotePlace a, NotePlace b) => placeKey(a.subject) == placeKey(b.subject) && placeKey(a.chapter) == placeKey(b.chapter);
+
+/// The places written in last, newest first: of all [binders], or only of
+/// the one named [subject]. Notes without a binder don't count.
+List<NotePlace> recentPlaces(List<Binder> binders, {String? subject, int limit = 2}) {
+  final notes = [
+    for (final b in binders)
+      if (subject == null ? !b.loose : b.key == placeKey(subject)) ...b.own
+  ];
+  // No time from an older server: the binders' own order.
+  _stableSort(notes, (a, b) => b.updatedAt.compareTo(a.updatedAt));
+  final out = <NotePlace>[];
+  for (final n in notes) {
+    final at = (subject: n.subject.trim(), chapter: n.chapter.trim());
+    if (!out.any((p) => samePlace(p, at))) out.add(at);
+    if (out.length == limit) break;
+  }
+  return out;
+}
+
 /// Subjects offered for a new binder, after the student's own.
 const kSubjectSuggestions = ['زیست', 'شیمی', 'فیزیک', 'ریاضی', 'ادبیات', 'عربی', 'دینی', 'زبان'];
 

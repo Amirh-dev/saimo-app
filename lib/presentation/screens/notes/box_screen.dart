@@ -46,7 +46,7 @@ class _BoxScreenState extends State<BoxScreen> {
                 padding: EdgeInsets.only(bottom: start ? 110 : 32),
                 children: [
                   NotesTopBar(
-                    title: 'جعبه لایتنر',
+                    title: 'جعبهٔ لایتنر',
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                       if (box.total > 0 && box.streakDays > 1) ...[_Streak(days: box.streakDays), const SizedBox(width: 8)],
                       NewCardButton(light: true, onTap: () => NotesStore.instance.offline ? null : showFreeCardSheet(context)),
@@ -99,7 +99,7 @@ class _Heading extends StatelessWidget {
         Semantics(
           container: true,
           button: true,
-          label: 'جعبه چطوری کار می‌کنه؟',
+          label: 'جعبه چطور کار می‌کند؟',
           excludeSemantics: true,
           child: GestureDetector(
             onTap: help,
@@ -130,7 +130,7 @@ class _Streak extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       container: true,
-      label: '${faNum(days)} روز پشت سر هم مرور کردی',
+      label: '${faNum(days)} روز پشت سر هم مرور کرده‌اید',
       excludeSemantics: true,
       child: Container(
         height: 34,
@@ -168,7 +168,7 @@ class _Today extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (reviewed > 0) ...[
             Row(children: [
-              Expanded(child: NText('${faNum(reviewed)} از ${faNum(all)} کارت رو مرور کردی', size: 14.5, weight: 900, maxLines: 1)),
+              Expanded(child: NText('${faNum(reviewed)} از ${faNum(all)} کارت را مرور کردید', size: 14.5, weight: 900, maxLines: 1)),
               NText('${faNum((reviewed * 100 / all).round())}٪', size: 13, weight: 900, color: AppColors.gray, maxLines: 1),
             ]),
             const SizedBox(height: 10),
@@ -202,7 +202,7 @@ class _Today extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: NText(
-                    '${faNum(box.spread)} کارت از روزهای قبل مونده بود؛ پخششون کردیم تو ${faNum(box.spreadDays)} روز، از امروز.',
+                    '${faNum(box.spread)} کارت از روزهای قبل مانده بود؛ آن‌ها را پخش کردیم در ${faNum(box.spreadDays)} روز، از امروز.',
                     size: 12.5,
                     weight: 600,
                     color: AppColors.dark9Color,
@@ -234,7 +234,7 @@ class _TodayNote extends StatelessWidget {
     return Semantics(
       container: true,
       button: !done,
-      label: done ? '${note.displayTitle}، امروز تموم شد' : '${note.displayTitle}، ${faNum(note.due)} کارت امروز',
+      label: done ? '${note.displayTitle}، امروز تمام شد' : '${note.displayTitle}، ${faNum(note.due)} کارت امروز',
       excludeSemantics: true,
       child: InkWell(
         onTap: done ? null : () => openReview(context, noteId: note.noteId, subject: note.reviewSubject),
@@ -267,7 +267,7 @@ class _TodayNote extends StatelessWidget {
                   child: const Row(mainAxisSize: MainAxisSize.min, children: [
                     Icon(Icons.check_rounded, size: 18, color: kRightInk),
                     SizedBox(width: 4),
-                    NText('تموم', size: 13, weight: 900, color: kRightInk, maxLines: 1),
+                    NText('تمام', size: 13, weight: 900, color: kRightInk, maxLines: 1),
                   ]),
                 )
               else
@@ -309,7 +309,7 @@ class _DayOver extends StatelessWidget {
     final tomorrow = box.tomorrow;
     return Semantics(
       container: true,
-      label: done ? 'امروز تموم شد. ${faNum(box.reviewedToday)} کارت مرور کردی.' : 'امروز کارتی برای مرور نیست.',
+      label: done ? 'امروز تمام شد. ${faNum(box.reviewedToday)} کارت مرور کردید.' : 'امروز کارتی برای مرور نیست.',
       child: _Paper(
         child: IntrinsicHeight(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -317,9 +317,9 @@ class _DayOver extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(20, 16, 0, 16),
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  NText(done ? 'امروز تمومه!' : 'امروز استراحت', size: 20, weight: 1000, maxLines: 1),
+                  NText(done ? 'امروز تمام شد!' : 'امروز استراحت', size: 20, weight: 1000, maxLines: 1),
                   const SizedBox(height: 2),
-                  NText(done ? '${faNum(box.reviewedToday)} کارت مرور کردی.' : 'چیزی نوبتش نیست.', size: 13, weight: 600, color: AppColors.gray, height: 1.8),
+                  NText(done ? '${faNum(box.reviewedToday)} کارت مرور کردید.' : 'چیزی نوبتش نیست.', size: 13, weight: 600, color: AppColors.gray, height: 1.8),
                   const SizedBox(height: 10),
                   Container(
                     height: 32,
@@ -382,7 +382,7 @@ class _Box extends StatelessWidget {
     final share = total == 0 ? 0.0 : (learned / total).clamp(0.0, 1.0);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       // The «؟» has a padded 44 px tap area, so less space under this heading.
-      _Heading('جعبه‌ت', help: () => showBoxHelp(context)),
+      _Heading('جعبهٔ شما', help: () => showBoxHelp(context)),
       const SizedBox(height: 4),
       _Paper(
         child: Padding(
@@ -390,7 +390,7 @@ class _Box extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Semantics(
               container: true,
-              label: '${faNum(learned)} از ${faNum(total)} کارت رو یاد گرفتی',
+              label: '${faNum(learned)} از ${faNum(total)} کارت را یاد گرفته‌اید',
               excludeSemantics: true,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -398,7 +398,7 @@ class _Box extends StatelessWidget {
                 child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const NText('یاد گرفتی', size: 12.5, weight: 700, color: AppColors.gray, maxLines: 1),
+                      const NText('یاد گرفته‌اید', size: 12.5, weight: 700, color: AppColors.gray, maxLines: 1),
                       NText('${faNum((share * 100).floor())}٪', size: 34, weight: 1000, color: kRightInk, height: 1.2, maxLines: 1),
                     ]),
                   ),
@@ -481,7 +481,7 @@ class _Week extends StatelessWidget {
     final most = days.fold<int>(1, (a, b) => b > a ? b : a);
     final now = DateTime.now();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const _Heading('هفته پیش رو'),
+      const _Heading('هفتهٔ پیش رو'),
       const SizedBox(height: 12),
       NCard(
         radius: 28,
@@ -597,12 +597,12 @@ class _EmptyBox extends StatelessWidget {
         child: Column(children: [
           const SizedBox(height: 150, child: Center(child: BoxArt(state: BoxArtState.empty))),
           const SizedBox(height: 18),
-          const NText('جعبه‌ت هنوز خالیه', size: 19, weight: 1000, align: TextAlign.center),
+          const NText('جعبهٔ شما هنوز خالی است', size: 19, weight: 1000, align: TextAlign.center),
           const SizedBox(height: 6),
-          const NText('از بخش فلش‌کارت‌ها مستقیم فلش‌کارت بساز، یا توی جزوه هر بلاک رو به چپ بکش تا به جعبه لایتنر اضافه بشه.',
+          const NText('از بخش فلش‌کارت‌ها مستقیم کارت بسازید، یا در جزوه هر بلاک را به چپ بکشید تا به جعبهٔ لایتنر اضافه شود.',
               size: 13, weight: 500, color: AppColors.gray, align: TextAlign.center, height: 1.9),
           const SizedBox(height: 18),
-          ReButton(text: 'برو سراغ جزوه‌ها', onPressed: () => Navigator.of(context).maybePop()),
+          ReButton(text: 'رفتن به جزوه‌ها', onPressed: () => Navigator.of(context).maybePop()),
         ]),
       ),
     );
@@ -657,23 +657,23 @@ Future<void> showBoxHelp(BuildContext context) {
       );
   return _sheet(context, [
     _sheetHandle(),
-    const NText('جعبه چطوری کار می‌کنه؟', size: 18, weight: 1000),
+    const NText('جعبه چطور کار می‌کند؟', size: 18, weight: 1000),
     const SizedBox(height: 16),
-    row(Icons.check_rounded, kRightInk, kRightSoft, 'یادت بود', 'کارت می‌ره خونه بعد و دیرتر برمی‌گرده.'),
-    row(Icons.replay_rounded, kWrongInk, kWrongSoft, 'یادت نبود', 'آخر همون مرور یه بار دیگه میاد، بعد فردا.'),
-    row(Icons.emoji_events_rounded, const Color(0xFF1C9A62), kRightSoft, 'خونه آخر', 'کارتی که برسه این‌جا رو یاد گرفتی؛ گاهی برای یادآوری برمی‌گرده.'),
+    row(Icons.check_rounded, kRightInk, kRightSoft, 'یادم بود', 'کارت به خانهٔ بعد می‌رود و دیرتر برمی‌گردد.'),
+    row(Icons.replay_rounded, kWrongInk, kWrongSoft, 'یادم نبود', 'آخر همان مرور یک بار دیگر می‌آید، بعد فردا.'),
+    row(Icons.emoji_events_rounded, const Color(0xFF1C9A62), kRightSoft, 'خانهٔ آخر', 'کارتی را که به این‌جا برسد یاد گرفته‌اید؛ گاهی برای یادآوری برمی‌گردد.'),
     const SizedBox(height: 6),
     ReButton(text: 'فهمیدم', background: AppColors.inverse, onPressed: () => Navigator.of(context).pop()),
   ]);
 }
 
-const _compartmentNames = ['خونه اول', 'خونه دوم', 'خونه سوم', 'خونه چهارم', 'یاد گرفتم'];
+const _compartmentNames = ['خانهٔ اول', 'خانهٔ دوم', 'خانهٔ سوم', 'خانهٔ چهارم', 'یاد گرفتم'];
 const _compartmentAbout = [
-  'تازه‌ها و اونایی که یادت نبود؛ زود برمی‌گردن.',
-  'تازه داری یادشون می‌گیری؛ چند روز بعد برمی‌گردن.',
-  'نصفه راهن؛ هر چند روز یه بار برمی‌گردن.',
-  'تقریبا یادشون گرفتی؛ دیر به دیر برمی‌گردن.',
-  'اینا رو یاد گرفتی؛ فقط گاهی برای یادآوری برمی‌گردن.',
+  'کارت‌های تازه و آن‌هایی که یادتان نبود؛ زود برمی‌گردند.',
+  'تازه دارید یادشان می‌گیرید؛ چند روز بعد برمی‌گردند.',
+  'در نیمهٔ راه‌اند؛ هر چند روز یک بار برمی‌گردند.',
+  'تقریباً یادشان گرفته‌اید؛ دیر به دیر برمی‌گردند.',
+  'این‌ها را یاد گرفته‌اید؛ فقط گاهی برای یادآوری برمی‌گردند.',
 ];
 
 /// One compartment: how many cards it holds and from which notes.
@@ -706,7 +706,7 @@ Future<void> showCompartment(BuildContext context, ReviewBox box, int index) {
       NText('${faNum(count)} کارت', size: 13, weight: 700, color: AppColors.gray, maxLines: 1),
     ]),
     const SizedBox(height: 6),
-    NText(count == 0 ? 'این خونه فعلا خالیه.' : _compartmentAbout[index], size: 12.5, weight: 500, color: AppColors.gray, height: 1.8),
+    NText(count == 0 ? 'این خانه فعلاً خالی است.' : _compartmentAbout[index], size: 12.5, weight: 500, color: AppColors.gray, height: 1.8),
     const SizedBox(height: 10),
     Flexible(
       child: SingleChildScrollView(

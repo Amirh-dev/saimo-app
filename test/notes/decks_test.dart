@@ -161,14 +161,14 @@ void main() {
     // Five exam sets: four here and a way into the tab.
     expect(find.text('آزمون مبحثی ۵'), findsNothing);
     expect(find.text('آزمون مبحثی ۴'), findsWidgets);
-    expect(find.text('همه رو ببین'), findsOneWidget);
+    expect(find.text('دیدن همه'), findsOneWidget);
     // The bought deck is only in its closed row.
     expect(find.text('خریدهای من'), findsOneWidget);
     expect(find.text('۱۲۰ کارت فرمول حرکت'), findsNothing);
     await shoot(tester, 'store-all');
 
     repo.kinds.clear();
-    await tester.tap(find.text('همه رو ببین'));
+    await tester.tap(find.text('دیدن همه'));
     await tester.pumpAndSettle();
     expect(repo.kinds, ['EXAM']);
     expect(find.text('آزمون مبحثی ۵'), findsWidgets);
@@ -202,9 +202,9 @@ void main() {
   testWidgets('a bought deck: cards still to pick, no buy bar', (tester) async {
     final repo = _FakeRepo()..owned = true;
     await show(tester, const NoteDetailScreen(noteId: 'd1'), repo: repo);
-    expect(find.text('۹۰ کارت این دسته هنوز تو جعبه نیست'), findsOneWidget);
+    expect(find.text('۹۰ کارت این دسته هنوز در جعبه نیست'), findsOneWidget);
     expect(find.text('خرید فلش‌کارت‌ها'), findsNothing);
-    expect(find.text('۳۰ تا تو جعبه'), findsOneWidget);
+    expect(find.text('۳۰ تا در جعبه'), findsOneWidget);
     await shoot(tester, 'owned');
   });
 
@@ -230,7 +230,7 @@ void main() {
     expect(find.textContaining('اول از بالای فروشگاه'), findsOneWidget);
     await shoot(tester, 'filter-1');
     await tester.tap(find.text('دوازدهم'));
-    await tester.tap(find.text('ببینم چی هست'));
+    await tester.tap(find.text('دیدن نتیجه'));
     await tester.pumpAndSettle();
     expect(repo.asked, [const NoteTag(NoteTagKind.grade, 'دوازدهم')]);
 
@@ -242,7 +242,7 @@ void main() {
     await tester.tap(find.text('فصل ۲ - دینامیک'));
     await tester.pumpAndSettle();
     await shoot(tester, 'filter-2');
-    await tester.tap(find.text('ببینم چی هست'));
+    await tester.tap(find.text('دیدن نتیجه'));
     await tester.pumpAndSettle();
     expect(repo.asked.length, 2);
     await shoot(tester, 'filter-3');

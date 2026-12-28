@@ -40,9 +40,16 @@ class NotesRepository {
   static String _myKey(bool exams) => exams ? 'myNotes:EXAM' : 'myNotes:NOTE';
   static const _myDecksKey = 'myNotes:DECK';
 
+  static const _myPackagesKey = 'myNotes:PACKAGE';
+
   /// The card decks bought last time (none from a server without decks).
-  static List<StoreNote>? cachedMyDecks() {
-    final data = _cache.get(_myDecksKey);
+  static List<StoreNote>? cachedMyDecks() => _cachedList(_myDecksKey);
+
+  /// The packages bought last time, with their parts' ids.
+  static List<StoreNote>? cachedMyPackages() => _cachedList(_myPackagesKey);
+
+  static List<StoreNote>? _cachedList(String key) {
+    final data = _cache.get(key);
     if (data == null) return null;
     return [
       for (final n in (data['myNotes'] as List? ?? const []))
@@ -62,6 +69,7 @@ class NotesRepository {
     _cache.stale(_myKey(false));
     _cache.stale(_myKey(true));
     _cache.stale(_myDecksKey);
+    _cache.stale(_myPackagesKey);
   }
 
   /// A server from before a field, argument, type or kind refuses the query.
@@ -93,10 +101,11 @@ class NotesRepository {
   Future<List<StoreNote>> _store(String kind, String fields, int limit, String? subject, String? search, List<NoteTag> tags) async {
     // The tags go along only when asked for, so older servers still answer.
     final tagged = tags.isNotEmpty;
-    final data = await _q('''
+    String query(String fields) => '''
 query NoteStore(\$subject: String, \$search: String${tagged ? ', \$tags: [NoteTagInput!]' : ''}) {
   noteStore(subject: \$subject, search: \$search, kind: $kind, limit: $limit${tagged ? ', tags: \$tags' : ''}) { $fields }
-}''', {
+}''';
+    final data = await _newestOf([query('$fields ${StoreNote.discount}'), query(fields)], {
       'subject': subject,
       'search': search,
       if (tagged) 'tags': [for (final t in tags) t.toJson()],
@@ -148,6 +157,19 @@ query NoteStore(\$subject: String, \$search: String${tagged ? ', \$tags: [NoteTa
     }
   }
 
+  /// Bought packages with the ids of their parts, so the backpack can show a
+  /// package's decks together; none from a server that doesn't send them.
+  Future<List<StoreNote>> myPackages() async {
+    try {
+      final data = await _q('query MyPackages { myNotes(kind: PACKAGE) { id code kind title subject grade coverURL owned itemIDs } }');
+      _cache.put(_myPackagesKey, data);
+      return _storeNotes(data['myNotes']);
+    } catch (e) {
+      if (_oldServer(e)) return const [];
+      rethrow;
+    }
+  }
+
   Future<List<String>> subjects() async {
     final data = await _q('query NoteStoreSubjects { noteStoreSubjects }');
     return [for (final s in (data['noteStoreSubjects'] as List? ?? const [])) s as String];
@@ -165,7 +187,7 @@ query NoteStore(\$subject: String, \$search: String${tagged ? ', \$tags: [NoteTa
   }
 
   Future<NoteDetail> detail(String id) async {
-    final data = await _newestOf([NoteDetail.queryV5, NoteDetail.queryV4, NoteDetail.queryV3, NoteDetail.queryV2, NoteDetail.query], {'id': id});
+    final data = await _newestOf([NoteDetail.queryV6, NoteDetail.queryV5, NoteDetail.queryV4, NoteDetail.queryV3, NoteDetail.queryV2, NoteDetail.query], {'id': id});
     _cache.put('detail:$id', data);
     final detail = data['noteDetail'] as Map<String, dynamic>;
     _cache.put('sections:$id', {'sections': detail['sections']});
@@ -323,6 +345,30 @@ mutation SetNoteCardsInBox($noteID: ID!, $keys: [String!], $all: Boolean) {
     _cardsChanged();
     AppAnalytics.instance.reviewItemToggled(source: 'card', added: true);
     return (data['setNoteCardsInBox'] as num?)?.toInt() ?? 0;
+  }
+
+  /// Puts all of a note's cards into the box, [perDay] new ones a day from
+  /// today; again with another number, plans the ones not seen yet anew.
+  /// Returns the new cards of each day, today first (empty: none are left).
+  Future<List<int>> startNoteCards(String noteId, int perDay) async {
+    try {
+      final data = await _q(r'''
+mutation StartNoteCards($noteID: ID!, $perDay: Int!) {
+  startNoteCards(noteID: $noteID, perDay: $perDay) { days }
+}''', {'noteID': noteId, 'perDay': perDay});
+      _noteChanged(noteId);
+      _cardsChanged();
+      AppAnalytics.instance.noteCardsStarted(noteId, perDay: perDay);
+      return [for (final d in ((data['startNoteCards'] as Map?)?['days'] as List? ?? const [])) (d as num).toInt()];
+    } catch (error) {
+      if (!error.toString().contains('Cannot query field')) rethrow;
+    }
+    // A server without the plan: only today's share goes in, the rest can be
+    // added later.
+    final keys = [for (final c in await noteCards(noteId)) if (!c.inBox) c.key].take(perDay).toList();
+    if (keys.isEmpty) return const [];
+    await setCardsInBox(noteId, keys: keys);
+    return [keys.length];
   }
 
   /// Today's cards (of one deck when [noteId] is set; [freeDeckId] is the

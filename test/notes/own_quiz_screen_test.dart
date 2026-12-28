@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/notes_repository.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
+import 'package:simo_learn/features/notes/own_card_formats.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_note_screen.dart';
 
@@ -27,7 +28,13 @@ class _Own implements OwnNotesRepository {
   Future<void> syncDrafts({Set<String> skip = const {}}) async {}
 
   @override
-  Future<Map<String, OwnCardState>> cardStates(String id) async => throw Exception('old server');
+  Future<Map<String, OwnCardState>> cardStates(String id) async => states ?? (throw Exception('old server'));
+
+  Map<String, OwnCardState>? states;
+  final today = <String>[];
+
+  @override
+  Future<void> reviewToday(String id, List<String> keys) async => today.addAll(keys);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -115,12 +122,12 @@ void main() {
 
     await tester.tap(find.text('تموم شد'));
     await tester.pumpAndSettle();
-    expect(find.text('۱ از ۳ یادت بود'), findsOneWidget);
+    expect(find.text('۱ از ۳ یادتان بود'), findsOneWidget);
     expect(find.text('تندشونده'), findsOneWidget);
     expect(find.text('سرعت در حرکت با شتاب ثابت'), findsWidgets);
-    expect(find.text('۲ کارت بساز و بفرست تو جعبه'), findsOneWidget);
+    expect(find.text('کارت تازه'), findsNWidgets(2));
     await shoot(tester, '4-end');
-    await tester.tap(find.text('۲ کارت بساز و بفرست تو جعبه'));
+    await tester.tap(find.text('افزودن ۲ کارت به مرور امروز'));
     await tester.pumpAndSettle();
 
     expect(find.text('خودت رو بسنج'), findsOneWidget);
@@ -132,6 +139,33 @@ void main() {
     expect(def.cards, isEmpty); // remembered: no card
     await tester.pump(const Duration(seconds: 2));
     expect(own.saves, isNotEmpty);
+  });
+
+  testWidgets('a missed part whose card is asked later comes back to today', (tester) async {
+    final note = _note();
+    final key = note.blocks[3];
+    key.cards = makeCards(key, formatByKey(key.type, 'name')!);
+    final id = key.cards.single.id;
+    await show(tester, note);
+    own.states = {id: const OwnCardState(level: 4)};
+    await tester.tap(find.text('خودت رو بسنج'));
+    await tester.pumpAndSettle();
+    for (final label in ['پوشیده؛ بزن تا ببینی', 'جای خالی؛ بزن تا ببینی', 'پوشیده؛ بزن تا ببینی']) {
+      await tester.tap(find.bySemanticsLabel(label).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('یادم نبود'));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('تموم شد'));
+    await tester.pumpAndSettle();
+    expect(find.text('مرور از امروز'), findsOneWidget);
+    expect(find.text('کارتش نوبت امروز نیست'), findsOneWidget);
+    await shoot(tester, '5-back-to-today');
+    await tester.tap(find.text('افزودن ۳ کارت به مرور امروز'));
+    await tester.pumpAndSettle();
+    expect(own.today, [id]);
+    expect(key.cards.single.id, id, reason: 'the same card, not a second one');
+    await tester.pump(const Duration(seconds: 4));
   });
 
   testWidgets('«بیرون» leaves without a sheet; a note with nothing to cover has no button', (tester) async {

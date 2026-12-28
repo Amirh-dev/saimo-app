@@ -60,6 +60,7 @@ class StoreNote {
     required this.subject,
     required this.grade,
     required this.priceToman,
+    this.listPriceToman = 0,
     required this.sectionCount,
     required this.questionCount,
     required this.cardCount,
@@ -75,6 +76,7 @@ class StoreNote {
     this.isPackage = false,
     this.isDeck = false,
     this.package,
+    this.itemIds = const [],
     this.tags = const [],
   });
 
@@ -101,6 +103,9 @@ class StoreNote {
 
   /// For a package, what it holds; null from servers without packages.
   final PackageTotals? package;
+
+  /// For an owned package: its parts, in order (newer servers only).
+  final List<String> itemIds;
   final String code;
 
   /// When the published note last changed, as the server sent it.
@@ -118,6 +123,9 @@ class StoreNote {
   final String? major;
   final String? coverUrl;
   final int priceToman;
+
+  /// The price before the discount, 0 when there is none (newer servers only).
+  final int listPriceToman;
   final NoteAuthor? author;
   final int sectionCount;
   final int questionCount;
@@ -126,6 +134,10 @@ class StoreNote {
   final NoteProgress? progress;
 
   bool get isFree => priceToman == 0;
+
+  /// Whole percent off [listPriceToman], never rounded up; 0 without a discount.
+  int get discountPercent =>
+      isFree || listPriceToman <= priceToman ? 0 : (listPriceToman - priceToman) * 100 ~/ listPriceToman;
 
   static const fields = 'id code kind comesWithNote title subtitle subject grade major coverURL priceToman '
       'author { id displayName bio } sectionCount questionCount cardCount owned updatedAt '
@@ -136,6 +148,9 @@ class StoreNote {
 
   /// [fieldsV2] plus the tags; servers before 20 Dec 2026 refuse it.
   static const fieldsV3 = '$fieldsV2 tags { kind title }';
+
+  /// The price before a discount; servers before 28 Dec 2026 refuse it.
+  static const discount = 'listPriceToman';
 
   factory StoreNote.fromJson(Map<String, dynamic> j) {
     final author = j['author'];
@@ -150,6 +165,7 @@ class StoreNote {
       major: _text(j['major']),
       coverUrl: _text(j['coverURL']),
       priceToman: _int(j['priceToman']),
+      listPriceToman: _int(j['listPriceToman']),
       author: author is Map<String, dynamic> ? NoteAuthor.fromJson(author) : null,
       sectionCount: _int(j['sectionCount']),
       questionCount: _int(j['questionCount']),
@@ -160,6 +176,7 @@ class StoreNote {
       isPackage: j['kind'] == 'PACKAGE',
       isDeck: j['kind'] == 'DECK',
       tags: NoteTag.list(j['tags']),
+      itemIds: [for (final id in (j['itemIDs'] as List? ?? const [])) id as String],
       package: j['package'] is Map<String, dynamic> ? PackageTotals.fromJson(j['package'] as Map<String, dynamic>) : null,
       comesWithNote: j['comesWithNote'] as bool? ?? false,
       updatedAt: j['updatedAt'] as String? ?? '',
@@ -436,6 +453,10 @@ query NoteDetail(\$id: ID!) {
       cards { key sectionKey sectionTitle kind front back frontImageURL backImageURL masks { x y w h target label } }
     }
     cardPreview {''');
+
+  /// [queryV5] with the price before a discount; servers before 28 Dec 2026
+  /// refuse it.
+  static String queryV6 = queryV5.replaceAll(StoreNote.fieldsV3, '${StoreNote.fieldsV3} ${StoreNote.discount}');
 
   /// A binder note: its sections grouped by chapter, in order. Null when no
   /// section has a chapter (a note of one topic).

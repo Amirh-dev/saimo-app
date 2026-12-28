@@ -284,6 +284,10 @@ extension AnalyticsEvents on AppAnalytics {
       log(added ? 'review_item_added' : 'review_item_removed',
           {'source': source});
 
+  /// A bought deck's cards were planned, [perDay] new ones a day.
+  void noteCardsStarted(String noteId, {required int perDay}) =>
+      log('note_cards_started', {'note_id': noteId, 'per_day': perDay});
+
   /// One Leitner card was rated; [level] is its new compartment (1 to 5).
   void reviewRated({required int rating, required int level}) =>
       log('review_rated', {'rating': rating, 'level': level});

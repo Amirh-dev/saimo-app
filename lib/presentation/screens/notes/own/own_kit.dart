@@ -86,16 +86,12 @@ class Kit {
 
 /// Grid paper behind the note.
 class KitPaper extends StatelessWidget {
-  const KitPaper({super.key, required this.child, this.plain = false});
+  const KitPaper({super.key, required this.child});
 
   final Widget child;
 
-  /// Plain white, no grid: the page while writing.
-  final bool plain;
-
   @override
   Widget build(BuildContext context) {
-    if (plain) return ColoredBox(key: const ValueKey('paper-plain'), color: AppColors.whiteSec, child: child);
     return CustomPaint(painter: _GridPainter(), child: child);
   }
 }

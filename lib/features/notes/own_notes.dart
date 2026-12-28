@@ -603,6 +603,13 @@ class OwnNotesRepository {
     };
   }
 
+  /// Asks cards [keys] of note [id] today (missed in its self-test) instead
+  /// of on their later day; what they remember of their reviews stays.
+  Future<void> reviewToday(String id, List<String> keys) async {
+    await _q(r'mutation ReviewOwnCardsToday($id: ID!, $keys: [String!]!) { reviewOwnCardsToday(id: $id, keys: $keys) }', {'id': id, 'keys': keys});
+    _cache.stale('box');
+  }
+
   /// Starts a note; [chapter] groups it in its subject's binder (an older
   /// server drops it).
   Future<OwnNote> create({required String title, String subject = '', String chapter = '', String cover = '', List<OwnBlock> blocks = const []}) async {

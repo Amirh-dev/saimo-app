@@ -201,11 +201,11 @@ void main() {
     expect(d.note.isPackage, isTrue);
     expect(d.note.package!.separateToman, 415000);
     expect(d.items.length, 5);
-    expect(packageChips(d.note.package!), ['۱ جزوه، ۸ بخش', '۴ آزمون', '۹۵ سوال', '۷ فلش‌کارت']);
+    expect(packageChips(d.note.package!), ['۱ جزوه، ۸ بخش', '۴ آزمون', '۹۵ سؤال', '۷ فلش‌کارت']);
     final q = NoteQuestion.fromJson({
       'key': 'q1',
       'type': 'choice',
-      'text': 'سوال',
+      'text': 'سؤال',
       'seeInNote': {'noteID': 'n1', 'noteTitle': 'حرکت', 'sectionKey': 's2', 'sectionTitle': 'سرعت متوسط'},
     });
     expect(q.seeInNote!.sectionKey, 's2');
@@ -226,26 +226,26 @@ void main() {
         child: ListView(padding: const EdgeInsets.fromLTRB(20, 16, 20, 30), children: [PackageBody(detail: d, onOpen: (_) {}, onSample: opened.add)]),
       ),
     );
-    expect(find.text('توی این بسته'), findsOneWidget);
+    expect(find.text('در این بسته'), findsOneWidget);
     expect(find.text('۴ آزمون'), findsWidgets);
     expect(find.textContaining('جدا جدا'), findsOneWidget);
-    expect(find.text('۱ آزمون دیگه رو ببین'), findsOneWidget);
+    expect(find.text('۱ آزمون دیگر را ببینید'), findsOneWidget);
     // Something to look at before buying.
-    expect(find.text('قبل از خرید ببین'), findsOneWidget);
+    expect(find.text('پیش از خرید ببینید'), findsOneWidget);
     await shoot(tester, 'page');
     await tester.tap(find.text('شناخت حرکت'));
     expect(opened.single.sectionKey, 's1');
-    await tester.tap(find.text('۲ سوال نمونه'));
+    await tester.tap(find.text('۲ سؤال نمونه'));
     await tester.pumpAndSettle();
-    expect(find.text('سوال‌های نمونه'), findsOneWidget);
+    expect(find.text('سؤال‌های نمونه'), findsOneWidget);
     expect(find.text('۶ متر بر ثانیه'), findsOneWidget);
     await shoot(tester, 'samples');
     await tester.tap(find.bySemanticsLabel('برگشت'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('۱ آزمون دیگه رو ببین'));
+    await tester.ensureVisible(find.text('۱ آزمون دیگر را ببینید'));
     await tester.pumpAndSettle();
     await shoot(tester, 'page-2');
-    await tester.tap(find.text('۱ آزمون دیگه رو ببین'));
+    await tester.tap(find.text('۱ آزمون دیگر را ببینید'));
     await tester.pumpAndSettle();
     expect(find.text('مبحثی: سرعت لحظه‌ای'), findsOneWidget);
   });
@@ -256,7 +256,7 @@ void main() {
           'kind': 'DECK',
           'title': 'زیست دهم | فصل ${faNum(n)} | $name',
           'cards': [
-            {'key': 'a', 'kind': 'cloze', 'sectionTitle': 'بخش $name', 'front': 'سوال $name ……', 'back': 'جواب $name'},
+            {'key': 'a', 'kind': 'cloze', 'sectionTitle': 'بخش $name', 'front': 'سؤال $name ……', 'back': 'جواب $name'},
             {
               'key': 'b',
               'kind': 'occlusion',
@@ -279,30 +279,30 @@ void main() {
     await show(tester, NotesPage(child: ListView(children: [SamplesBlock(samples: d.samples, cardSamples: d.cardSamples, onSection: (_) {})])));
     // The whole cards replace the older fronts-only ones.
     expect(find.text('فقط رو'), findsNothing);
-    expect(find.text('سوال غشا ……'), findsOneWidget);
+    expect(find.text('سؤال غشا ……'), findsOneWidget);
     await tester.tap(find.text('فصل ۲، گوارش'));
     await tester.pumpAndSettle();
-    expect(find.text('سوال غشا ……'), findsNothing);
-    await tester.tap(find.text('سوال گوارش ……'));
+    expect(find.text('سؤال غشا ……'), findsNothing);
+    await tester.tap(find.text('سؤال گوارش ……'));
     await tester.pumpAndSettle();
     expect(find.text('۳ از ۴'), findsOneWidget);
     // Nothing to put into a box yet.
-    expect(find.text('بذارش تو جعبه'), findsNothing);
-    await tester.tap(find.text('جوابش رو ببین'));
+    expect(find.text('به جعبه ببرید'), findsNothing);
+    await tester.tap(find.text('دیدن جواب'));
     await tester.pumpAndSettle();
     expect(find.text('جواب گوارش'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('کارت بعدی'));
     await tester.pumpAndSettle();
-    expect(find.text('اسم جاهای پوشیده چیه؟'), findsOneWidget);
+    expect(find.text('نام جاهای پوشیده چیست؟'), findsOneWidget);
   });
 
   testWidgets('after buying: one button puts every card in the box', (tester) async {
     final repo = await show(tester, CardPickScreen(parts: _package(owned: true).items, justBought: true));
-    expect(find.text('بسته مال تو شد'), findsOneWidget);
+    expect(find.text('بسته مال شما شد'), findsOneWidget);
     expect(find.text('۱ از ۷'), findsOneWidget);
     expect(find.text('سرعت لحظه‌ای'), findsOneWidget);
     await shoot(tester, 'pick');
-    await tester.tap(find.text('۶ تای باقی‌مونده رو هم بذار'));
+    await tester.tap(find.text('۶ کارت باقی‌مانده را هم ببرید'));
     await tester.pumpAndSettle();
     expect(repo.allCalls, ['n1']);
   });
@@ -352,9 +352,9 @@ void main() {
     await tester.tap(find.byType(CardThumb).first);
     await tester.pumpAndSettle();
     await load();
-    expect(find.text('اسم جاهای پوشیده چیه؟'), findsOneWidget);
+    expect(find.text('نام جاهای پوشیده چیست؟'), findsOneWidget);
     await shoot(tester, 'picture-front');
-    await tester.tap(find.text('اسم جاهای پوشیده چیه؟'));
+    await tester.tap(find.text('نام جاهای پوشیده چیست؟'));
     await tester.pumpAndSettle();
     expect(find.text('بطن چپ، آئورت'), findsOneWidget);
     expect(find.text('—'), findsNothing);
@@ -368,13 +368,13 @@ void main() {
     await tester.tap(find.text(_fronts[3]));
     await tester.pumpAndSettle();
     expect(find.text('۴ از ۷'), findsOneWidget);
-    expect(find.text('۱ تا تو جعبه'), findsOneWidget);
+    expect(find.text('۱ تا در جعبه'), findsOneWidget);
     await shoot(tester, 'gallery');
 
-    await tester.tap(find.text('بذارش تو جعبه'));
+    await tester.tap(find.text('به جعبه ببرید'));
     await tester.pumpAndSettle();
     expect(repo.toggles, ['c3:true']);
-    expect(find.text('۲ تا تو جعبه'), findsOneWidget);
+    expect(find.text('۲ تا در جعبه'), findsOneWidget);
 
     await tester.tap(find.text(_fronts[3]));
     await tester.pumpAndSettle();
@@ -387,5 +387,68 @@ void main() {
     await tester.tap(find.bySemanticsLabel('بستن'));
     await tester.pumpAndSettle();
     expect(find.text('۲ از ۷'), findsOneWidget);
+  });
+
+  testWidgets('a package of decks says how it helps, shows a card and lists its chapters', (tester) async {
+    const parts = [('غشای یاخته و بافت‌ها', 81), ('گوارش و جذب مواد', 100), ('تبادل گازها', 88), ('گردش مواد در بدن', 137), ('تنظیم اسمزی و دفع مواد زائد', 80), ('از یاخته تا گیاه', 103), ('جذب و انتقال مواد در گیاهان', 122)];
+    NoteDetail bio({bool owned = false}) => NoteDetail.fromJson({
+          'note': {
+            ..._json(_note('p1', 'فلش‌کارت زیست دهم')),
+            'kind': 'PACKAGE',
+            'subject': 'زیست‌شناسی',
+            'priceToman': 290000,
+            'owned': owned,
+            'package': {'notes': 0, 'exams': 0, 'decks': 7, 'sections': 0, 'questions': 0, 'cards': 711, 'separateToman': 0},
+          },
+          'sections': [],
+          'items': [
+            for (final (i, (name, cards)) in parts.indexed)
+              {'id': 'd$i', 'kind': 'DECK', 'title': 'فلش‌کارت زیست دهم | فصل ${i + 1} | $name', 'subject': 'زیست‌شناسی', 'cardCount': cards, 'owned': owned, 'progress': {'cardsInBox': 0}},
+          ],
+          'cardSamples': [
+            for (final (i, (name, cards)) in parts.indexed)
+              {
+                'noteID': 'd$i',
+                'kind': 'DECK',
+                'title': 'فلش‌کارت زیست دهم | فصل ${i + 1} | $name',
+                'cards': [{'key': 'a', 'kind': 'basic', 'sectionTitle': 'گفتار ۱', 'front': i == 0 ? 'کدام اندامک انرژی یاخته را تأمین می‌کند؟' : 'سؤال $name', 'back': i == 0 ? 'راکیزه' : 'جواب'}],
+                'total': cards,
+              },
+          ],
+        });
+    Future<_FakeRepo> page(NoteDetail d) async {
+      final repo = await show(
+        tester,
+        NotesPage(
+          bottom: d.note.owned ? null : Padding(padding: const EdgeInsets.fromLTRB(20, 12, 20, 12), child: PackageBuyBar(note: d.note, buying: false, onBuy: () {})),
+          child: ListView(padding: const EdgeInsets.fromLTRB(20, 16, 20, 30), children: [PackageBody(detail: d, onOpen: (_) {}, onSample: (_) {}, onCards: () {})]),
+        ),
+      );
+      tester.view.physicalSize = Size(tester.view.physicalSize.width, 1190 * tester.view.devicePixelRatio);
+      await tester.pumpAndSettle();
+      return repo;
+    }
+
+    final d = bio();
+    expect(isCardPackage(d.note), isTrue);
+    await page(d);
+    expect(find.text('۷ فصل'), findsOneWidget);
+    expect(find.text('۷۱۱ کارت'), findsOneWidget);
+    expect(find.text('چطور کمک می‌کند؟'), findsOneWidget);
+    expect(find.text('راکیزه'), findsOneWidget);
+    expect(find.text('فصل‌های این بسته'), findsOneWidget);
+    expect(find.text('۱۳۷ کارت'), findsOneWidget);
+    expect(find.text('یک بار، برای همیشه'), findsOneWidget);
+    await shoot(tester, 'cards-page');
+    await tester.tap(find.text('دیدن نمونه‌های هر ۷ فصل'));
+    await tester.pumpAndSettle();
+    expect(find.text('فصل ۲، گوارش و جذب مواد'), findsOneWidget);
+    await shoot(tester, 'cards-samples');
+    // Owned: no selling, the way to the box instead.
+    await tester.pumpWidget(const SizedBox());
+    await page(bio(owned: true));
+    expect(find.text('چطور کمک می‌کند؟'), findsNothing);
+    expect(find.text('پیش از خرید امتحان کنید'), findsNothing);
+    expect(find.text('اضافه کردن کارت‌ها به جعبه'), findsOneWidget);
   });
 }

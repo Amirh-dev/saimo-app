@@ -371,7 +371,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'تنفس یاخته‌ای');
     await tester.pumpAndSettle();
-    expect(find.text('بسازش'), findsOneWidget);
+    expect(find.text('شروع نوشتن'), findsOneWidget);
     await shoot(tester, 'create');
   });
 

@@ -44,7 +44,7 @@ const kDeckNameMax = 40;
 
 /// «تو کدوم دسته؟»: type a name and the decks that fit show at once; a name
 /// with no deck makes one. Returns the name, or null when closed.
-Future<String?> showDeckPicker(BuildContext context, {required List<DeckChoice> decks, String title = 'تو کدوم دسته؟', String? selected}) =>
+Future<String?> showDeckPicker(BuildContext context, {required List<DeckChoice> decks, String title = 'در کدام دسته؟', String? selected}) =>
     showModalBottomSheet<String>(
       context: context,
       backgroundColor: AppColors.white,
@@ -117,7 +117,7 @@ class _DeckPickerState extends State<DeckPicker> {
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: SearchPill(controller: _name, hint: 'اسم دسته رو بنویس', autofocus: true, maxLength: kDeckNameMax, accent: AppColors.primary, onSubmitted: submit),
+          child: SearchPill(controller: _name, hint: 'نام دسته را بنویسید', autofocus: true, maxLength: kDeckNameMax, accent: AppColors.primary, onSubmitted: submit),
         ),
         Expanded(
           child: ListView(
@@ -125,7 +125,7 @@ class _DeckPickerState extends State<DeckPicker> {
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             children: [
               if (similar.isNotEmpty) ...[
-                const Padding(padding: EdgeInsets.fromLTRB(6, 6, 6, 8), child: NText('شاید منظورت اینه', size: 12.5, weight: 800, color: AppColors.gray, maxLines: 1)),
+                const Padding(padding: EdgeInsets.fromLTRB(6, 6, 6, 8), child: NText('شاید منظورتان این است', size: 12.5, weight: 800, color: AppColors.gray, maxLines: 1)),
                 for (final d in similar) ...[
                   DeckSuggestion(name: d.name, sub: '${faNum(d.count)} کارت', onTap: () => _pick(d.name)),
                   const SizedBox(height: 8),
@@ -133,11 +133,11 @@ class _DeckPickerState extends State<DeckPicker> {
               ],
               for (final d in found) _DeckRow(deck: d, typed: typed, on: d.name == widget.selected, onTap: () => _pick(d.name)),
               if (typed.isNotEmpty && !same)
-                _NewRow(label: similar.isEmpty ? 'ساختن دستهٔ «$typed»' : 'نه، دستهٔ «$typed» رو بساز', onTap: () => _pick(typed)),
+                _NewRow(label: similar.isEmpty ? 'ساختن دستهٔ «$typed»' : 'نه، دستهٔ «$typed» ساخته شود', onTap: () => _pick(typed)),
               if (typed.isEmpty && widget.decks.isEmpty)
                 const Padding(
                   padding: EdgeInsets.fromLTRB(12, 30, 12, 0),
-                  child: NText('هنوز دسته‌ای نداری. یه اسم بنویس تا ساخته بشه.', size: 13, weight: 600, color: AppColors.gray, align: TextAlign.center, height: 1.8),
+                  child: NText('هنوز دسته‌ای ندارید. یک نام بنویسید تا ساخته شود.', size: 13, weight: 600, color: AppColors.gray, align: TextAlign.center, height: 1.8),
                 ),
             ],
           ),

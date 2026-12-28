@@ -47,6 +47,17 @@ class _FakeRepo implements NotesRepository {
   @override
   Future<ReviewBox> box() async => NotesStore.instance.box;
 
+  /// The notes whose queue was asked for.
+  final asked = <String?>[];
+
+  @override
+  Future<List<ReviewItem>> reviewQueue({String? noteId, int limit = 50, bool hard = false, String? subject}) async {
+    asked.add(noteId);
+    return [
+      ReviewItem(id: 'c$noteId', noteId: noteId ?? '', noteTitle: 'جزوه', source: ReviewSource.card, front: 'سؤال $noteId', back: 'جواب', level: 1, intervals: const [60, 600, 86400, 86400]),
+    ];
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -101,6 +112,17 @@ class _FakeOwn implements OwnNotesRepository {
       ..chapter = chapter;
   }
 
+  final saved = <String>[];
+
+  @override
+  Future<OwnNote> open(String id) async {
+    final n = notes.firstWhere((n) => n.id == id);
+    return OwnNote(id: n.id, title: n.title, subject: n.subject, chapter: n.chapter);
+  }
+
+  @override
+  Future<void> save(OwnNote note, {List<String> reset = const [], List<String> unbox = const []}) async => saved.add(note.id);
+
   @override
   Future<void> syncDrafts({Set<String> skip = const {}}) async {}
 
@@ -147,13 +169,16 @@ void main() {
     File('$dir/binder-$name.png').writeAsBytesSync(bytes!);
   }
 
+  late _FakeRepo repo;
+
   Future<_FakeOwn> show(WidgetTester tester, {List<OwnNote>? own, List<StoreNote>? items, bool coach = false}) async {
     SharedPreferences.setMockInitialValues({'notes.binder_coach_closed': !coach});
     tester.view.physicalSize = const Size(390 * 2, 844 * 2);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
     final fake = _FakeOwn(own ?? notes());
-    NotesStore.instance.attach(_FakeRepo(items ?? [bought('s1', 'سرعت متوسط، کامل', 'فیزیک')]), own: fake);
+    repo = _FakeRepo(items ?? [bought('s1', 'سرعت متوسط، کامل', 'فیزیک')]);
+    NotesStore.instance.attach(repo, own: fake);
     await tester.pumpWidget(const RepaintBoundary(
       child: MaterialApp(home: Directionality(textDirection: TextDirection.rtl, child: AppTabsShell(tabs: [NotesScreen()], titles: null))),
     ));
@@ -187,9 +212,9 @@ void main() {
     expect(find.text('دفتر فیزیک'), findsOneWidget);
     expect(find.text('فصل ۱، حرکت'), findsOneWidget);
     expect(find.text('۲ از ۳ نوشته شده'), findsOneWidget);
-    // No «next» card: the faded row has its own «بنویس».
+    // No «next» card: the faded row has its own «نوشتن».
     expect(find.textContaining('بعدی'), findsNothing);
-    expect(find.text('بنویس'), findsOneWidget);
+    expect(find.text('نوشتن'), findsOneWidget);
     // Notes without a chapter sit on top, with no heading.
     expect(find.text('بدون فصل'), findsNothing);
     expect(find.byKey(const ValueKey('new-chapter')), findsOneWidget);
@@ -245,34 +270,24 @@ void main() {
     expect(own.created.map((n) => n.title), ['حرکت نوسانی ساده', 'آونگ ساده', 'موج عرضی و طولی']);
   });
 
-  testWidgets('new note from the shelf: binder, chapter, topic, one at a time', (tester) async {
-    final own = await show(tester);
+  testWidgets('new note from the shelf: one page, the last place already chosen', (tester) async {
+    final own = await show(tester, own: [
+      for (final n in notes())
+        OwnNote(
+            id: n.id, title: n.title, subject: n.subject, chapter: n.chapter, cardCount: n.cardCount, blockCount: n.blockCount, createdAt: n.createdAt,
+            updatedAt: const {'o1': '2026-12-20T10:00:00Z', 'o5': '2026-12-19T10:00:00Z'}[n.id] ?? '2026-12-01T10:00:00Z'),
+    ]);
     await tester.tap(find.text('جزوه جدید').first);
     await tester.pumpAndSettle();
-    expect(find.text('تو کدوم دفتر می‌نویسی؟'), findsOneWidget);
-    await tester.tap(find.text('فیزیک').last);
+    expect(find.text('جزوهٔ تازه'), findsOneWidget);
+    expect(find.text('فیزیک، فصل ۱، حرکت'), findsOneWidget);
+    expect(find.text('جای دیگر…'), findsOneWidget);
+    // The topic already named in that place is offered.
+    expect(find.descendant(of: find.byType(BottomSheet), matching: find.text('سقوط آزاد')), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'حرکت پرتابی');
     await tester.pumpAndSettle();
-    expect(find.text('کدوم فصل؟'), findsWidgets);
-    await tester.tap(find.text('فصل ۱، حرکت').last);
-    await tester.pumpAndSettle();
-    // The topic already named is offered first; written ones are ticked.
-    expect(find.text('منتظر نوشتن'), findsOneWidget);
-    expect(find.text('نوشتی'), findsNWidgets(2));
-    await shoot(tester, 'pick');
-    // The path goes back.
-    await tester.tap(find.text('فیزیک').last);
-    await tester.pumpAndSettle();
-    expect(find.text('تو کدوم دفتر می‌نویسی؟'), findsOneWidget);
-    await tester.tap(find.text('فیزیک').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('فصل ۱، حرکت').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('موضوع تازه…'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'حرکت پرتابی');
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('بسازش'));
-    await tester.tap(find.text('بسازش'));
+    await shoot(tester, 'new-note');
+    await tester.tap(find.text('شروع نوشتن'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     final n = own.created.single;
@@ -280,30 +295,89 @@ void main() {
     expect(n.blocks, isNotEmpty); // written now: it starts with the starter blocks
   });
 
-  testWidgets('a new binder and chapter from the shelf', (tester) async {
+  testWidgets('new note: a name already there opens that note instead of a copy', (tester) async {
+    final own = await show(tester);
+    await tester.tap(find.text('فیزیک').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('new-note')));
+    await tester.pumpAndSettle();
+    // Inside a binder the chips are its chapters.
+    expect(find.text('فصل دیگر…'), findsOneWidget);
+    await tester.tap(find.text('فصل دیگر…'));
+    await tester.pumpAndSettle();
+    expect(find.text('کدام فصل از فیزیک؟'), findsOneWidget);
+    await tester.tap(find.text('فصل ۲، دینامیک').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'قانون دوم  نیوتون');
+    await tester.pumpAndSettle();
+    expect(find.text('باز کردن جزوه'), findsOneWidget);
+    expect(own.created, isEmpty);
+  });
+
+  testWidgets('a new binder and chapter behind «جای دیگر…»; the typed name stays', (tester) async {
     final own = await show(tester);
     await tester.tap(find.text('جزوه جدید').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('دفتر جدید…'));
+    await tester.enterText(find.byType(TextField).last, 'زاویه‌های محاطی');
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'هندسه');
+    await tester.tap(find.text('جای دیگر…'));
+    await tester.pumpAndSettle();
+    await shoot(tester, 'other-place');
+    await tester.tap(find.text('دفتر تازه…'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'هندسه');
     await tester.pumpAndSettle();
     await tester.tap(find.text('ادامه'));
     await tester.pumpAndSettle();
     // A new binder has no chapters yet: the box is open already.
-    expect(find.text('این دفتر هنوز فصل نداره؛ اسم اولین فصل رو بنویس.'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'دایره');
+    await tester.enterText(find.byType(TextField).last, 'دایره');
     await tester.pumpAndSettle();
     await tester.tap(find.text('ادامه'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'زاویه‌های محاطی');
-    await tester.pumpAndSettle();
-    await shoot(tester, 'new');
-    await tester.tap(find.text('بسازش'));
+    expect(find.text('هندسه، دایره'), findsOneWidget);
+    await tester.tap(find.text('شروع نوشتن'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     final n = own.created.single;
     expect([n.subject, n.chapter, n.title], ['هندسه', 'دایره', 'زاویه‌های محاطی']);
+  });
+
+  testWidgets('a topic only named opens ready to write, and stays unwritten when left alone', (tester) async {
+    final own = await show(tester);
+    await tester.tap(find.text('فیزیک').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('نوشتن'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.text('در حال نوشتن'), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isTrue);
+    await shoot(tester, 'write');
+    await tester.tap(find.byKey(const ValueKey('own-done')));
+    await tester.pumpAndSettle();
+    expect(own.saved, isEmpty);
+  });
+
+  testWidgets('a binder reviews its own cards of today together', (tester) async {
+    await show(tester);
+    NotesStore.instance.set(const ReviewBox(dueToday: 12, total: 20, levels: [20, 0, 0, 0, 0], streakDays: 0, reviewedToday: 0, notes: [
+      ReviewBoxNote(noteId: 'o1', title: 'جابه‌جایی و مسافت', total: 8, due: 4),
+      ReviewBoxNote(noteId: 'o2', title: 'حرکت با شتاب ثابت', total: 3, due: 3),
+      ReviewBoxNote(noteId: 'o5', title: 'اسید و باز', total: 5, due: 5),
+    ]));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('فیزیک').first);
+    await tester.pumpAndSettle();
+    expect(find.text('۷ کارت برای مرور امروز'), findsOneWidget);
+    expect(find.text('فقط از همین دفتر، حدود ۲ دقیقه'), findsOneWidget);
+    expect(find.text('۴ کارت امروز'), findsOneWidget);
+    await shoot(tester, 'review');
+    await tester.tap(find.byKey(const ValueKey('binder-review')));
+    await tester.pumpAndSettle();
+    expect(repo.asked, ['o1', 'o2']);
+    expect(find.text('سؤال o۱'), findsOneWidget);
+    expect(find.text('۱ از ۲'), findsOneWidget);
+    NotesStore.instance.set(ReviewBox.empty);
   });
 
   testWidgets('«درس و فصل» moves a note to another binder', (tester) async {
@@ -355,7 +429,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('دفتر شیمی پاک شد'), findsOneWidget);
     expect(find.byType(BinderBook), findsNWidgets(3));
-    await tester.tap(find.text('برگردون'));
+    await tester.tap(find.text('برگرداندن'));
     await tester.pumpAndSettle();
     expect(find.byType(BinderBook), findsNWidgets(4));
     await tester.pump(const Duration(seconds: 6));
@@ -382,8 +456,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('دفتر فیزیک پاک شد'), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('^برگردوندن')), findsNothing);
-    expect(find.text('برگردون'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^برگرداندن')), findsNothing);
+    expect(find.text('برگرداندن'), findsOneWidget);
     await tester.pump(const Duration(seconds: 6));
     await tester.pumpAndSettle();
   });
@@ -463,7 +537,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('فصل «فصل ۲، دینامیک» پاک شد'), findsOneWidget);
     expect(find.text('قانون دوم نیوتون'), findsNothing);
-    await tester.tap(find.text('برگردون'));
+    await tester.tap(find.text('برگرداندن'));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 6));
     expect(own.deleted, isEmpty);

@@ -201,7 +201,7 @@ void main() {
     // Writing a new note is held back.
     await tester.tap(find.text('جزوه جدید'));
     await tester.pump();
-    expect(find.text('آفلاینی؛ فعلاً فقط می‌تونی جزوه‌هات رو بخونی.'), findsOneWidget);
+    expect(find.text('آفلاین هستید؛ فعلاً فقط می‌توانید جزوه‌هایتان را بخوانید.'), findsOneWidget);
     await tester.pumpAndSettle(const Duration(seconds: 5));
 
     // The kept note opens, and can still be edited: changes stay on the

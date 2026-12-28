@@ -31,7 +31,7 @@ class SamplesBlock extends StatelessWidget {
     final decks = cardSamples.isNotEmpty ? const <NoteSample>[] : samples.where((s) => s.cards.isNotEmpty).toList();
     if (rows.isEmpty && decks.isEmpty && cardSamples.isEmpty) return const SizedBox.shrink();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const Padding(padding: EdgeInsets.fromLTRB(4, 22, 4, 10), child: NText('قبل از خرید ببین', size: 18, weight: 1000, maxLines: 1)),
+      const Padding(padding: EdgeInsets.fromLTRB(4, 22, 4, 10), child: NText('پیش از خرید ببینید', size: 18, weight: 1000, maxLines: 1)),
       if (rows.isNotEmpty)
         NCard(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -44,7 +44,7 @@ class SamplesBlock extends StatelessWidget {
                   ink: Kit.blueInk,
                   title: s.sectionTitle.isEmpty ? s.title : s.sectionTitle,
                   sub: 'از «${s.title}»',
-                  action: 'بخون',
+                  action: 'بخوانید',
                   onTap: () => onSection(s),
                 )
               else
@@ -52,9 +52,9 @@ class SamplesBlock extends StatelessWidget {
                   icon: SolarIconsBold.clipboardCheck,
                   fill: Kit.mint,
                   ink: Kit.mintInk,
-                  title: '${faNum(s.questions.length)} سوال نمونه',
-                  sub: inPackage ? 'از «${s.title}»' : 'از ${faNum(s.total)} سوال این آزمون',
-                  action: 'ببین',
+                  title: '${faNum(s.questions.length)} سؤال نمونه',
+                  sub: inPackage ? 'از «${s.title}»' : 'از ${faNum(s.total)} سؤال این آزمون',
+                  action: 'ببینید',
                   onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SampleQuestionsScreen(sample: s))),
                 ),
           ]),
@@ -129,8 +129,8 @@ class _CardSamplesState extends State<CardSamples> {
         padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
         child: NText(
           samples.length > 1
-              ? 'از هر دسته چند تا کارت بازه. بزن روشون تا جوابشون رو هم ببینی.'
-              : '${faNum(count)} کارت از ${faNum(samples[at].total)} تا بازه. بزن روشون تا جوابشون رو هم ببینی.',
+              ? 'از هر دسته چند کارت باز است. روی هر کدام بزنید تا جوابش را هم ببینید.'
+              : '${faNum(count)} کارت از ${faNum(samples[at].total)} تا باز است. روی هر کدام بزنید تا جوابش را هم ببینید.',
           size: 12.5,
           weight: 600,
           color: Kit.muted,
@@ -180,6 +180,129 @@ class _CardSamplesState extends State<CardSamples> {
         ),
       ),
     ]);
+  }
+}
+
+/// One sample card, front and back side by side, and a way to the rest.
+class SampleCardPair extends StatelessWidget {
+  const SampleCardPair({super.key, required this.samples, required this.unit});
+
+  /// Whole cards of each deck.
+  final List<NoteSample> samples;
+
+  /// «فصل» or «دسته».
+  final String unit;
+
+  /// A card that reads well small: text only and short, else any text card.
+  static NoteCardPick? pick(List<NoteSample> samples) {
+    final text = [
+      for (final s in samples)
+        for (final c in s.cards)
+          if (c.kind != 'occlusion' && c.frontImageUrl == null && c.backImageUrl == null && c.front.isNotEmpty && c.back.isNotEmpty) c
+    ];
+    return text.where((c) => c.front.length <= 60 && c.back.length <= 45).firstOrNull ?? text.firstOrNull;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final card = pick(samples);
+    final decks = samples.where((s) => s.cards.isNotEmpty).length;
+    void all() => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SampleCardsScreen(samples: samples)));
+    Widget side(String label, String text, {bool back = false}) => Expanded(
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 128),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: back ? Kit.blue : AppColors.whiteSec,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: Kit.blue, width: 3),
+            ),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              NText(label, size: 11, weight: 800, color: Kit.blueInk, maxLines: 1),
+              const SizedBox(height: 6),
+              NText(text, size: 13.5, weight: 900, color: Kit.ink, align: TextAlign.center, maxLines: 5, height: 1.7),
+            ]),
+          ),
+        );
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const Padding(padding: EdgeInsets.fromLTRB(4, 22, 4, 10), child: NText('پیش از خرید امتحان کنید', size: 18, weight: 1000, maxLines: 1)),
+      if (card != null) ...[
+        GestureDetector(
+          onTap: all,
+          child: IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              side('روی کارت', card.front),
+              const SizedBox(width: 10),
+              side('پشت کارت', card.back, back: true),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 10),
+      ],
+      NCard(
+        onTap: all,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(children: [
+          Expanded(child: NText(decks > 1 ? 'دیدن نمونه‌های هر ${faNum(decks)} $unit' : 'دیدن کارت‌های نمونه', size: 13.5, weight: 900, maxLines: 1)),
+          const Icon(Icons.chevron_right_rounded, color: AppColors.gray),
+        ]),
+      ),
+    ]);
+  }
+}
+
+/// The sample cards of every deck of a package, one row each.
+class SampleCardsScreen extends StatelessWidget {
+  const SampleCardsScreen({super.key, required this.samples});
+  final List<NoteSample> samples;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = samples.where((s) => s.cards.isNotEmpty).toList();
+    final names = sampleNames(shown);
+    final all = <PickedCard>[];
+    final starts = <int>[];
+    for (final (i, s) in shown.indexed) {
+      starts.add(all.length);
+      final (fill, ink) = packagePalette[i % packagePalette.length];
+      all.addAll([for (final c in s.cards) PickedCard(s.noteId, c, fill, ink)]);
+    }
+    return NotesPage(
+      child: ListView(padding: const EdgeInsets.only(bottom: 32), children: [
+        const NotesTopBar(title: 'کارت‌های نمونه'),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(24, 4, 24, 0),
+          child: NText('روی هر کارت بزنید تا جوابش را هم ببینید.', size: 13, weight: 600, color: AppColors.gray, height: 1.8),
+        ),
+        for (final (i, s) in shown.indexed) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 20, 24, 10),
+            child: Row(children: [
+              Expanded(child: NText(names[i], size: 14.5, weight: 900, maxLines: 2)),
+              const SizedBox(width: 8),
+              NText('${faNum(s.cards.length)} کارت از ${faNum(s.total)}', size: 12, weight: 600, color: AppColors.gray, maxLines: 1),
+            ]),
+          ),
+          SizedBox(
+            height: 150,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              itemCount: s.cards.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 10),
+              itemBuilder: (context, k) => Semantics(
+                button: true,
+                child: GestureDetector(
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => CardGalleryScreen(cards: all, start: starts[i] + k, sample: true))),
+                  child: CardThumb(card: all[starts[i] + k], width: 124, height: 150, toggle: false),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ]),
+    );
   }
 }
 
@@ -241,7 +364,7 @@ class SampleQuestionsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => NotesPage(
         child: Column(children: [
-          NotesTopBar(title: 'سوال‌های نمونه', subtitle: sample.title),
+          NotesTopBar(title: 'سؤال‌های نمونه', subtitle: sample.title),
           Expanded(
             child: ListView(padding: const EdgeInsets.fromLTRB(24, 8, 24, 32), children: [
               for (var i = 0; i < sample.questions.length; i++) ...[
@@ -250,8 +373,8 @@ class SampleQuestionsScreen extends StatelessWidget {
               ],
               NText(
                 sample.total > sample.questions.length
-                    ? 'این ${faNum(sample.questions.length)} تا از ${faNum(sample.total)} سوال آزمونه. بقیه‌ش، با جواب و راه‌حل، بعد از خرید باز می‌شه.'
-                    : 'جواب و راه‌حل سوال‌ها بعد از خرید باز می‌شه.',
+                    ? 'این ${faNum(sample.questions.length)} تا از ${faNum(sample.total)} سؤال این آزمون است. بقیه، همراه با جواب و راه‌حل، پس از خرید باز می‌شود.'
+                    : 'جواب و راه‌حل سؤال‌ها پس از خرید باز می‌شود.',
                 size: 12.5,
                 weight: 600,
                 color: AppColors.gray,
@@ -266,7 +389,7 @@ class SampleQuestionsScreen extends StatelessWidget {
         NCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
-              NText('سوال ${faNum(i + 1)}', size: 12, weight: 800, color: AppColors.gray, maxLines: 1),
+              NText('سؤال ${faNum(i + 1)}', size: 12, weight: 800, color: AppColors.gray, maxLines: 1),
               const SizedBox(width: 8),
               Expanded(child: NoteMetaPills(question: q)),
             ]),

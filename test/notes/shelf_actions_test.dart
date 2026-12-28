@@ -113,7 +113,7 @@ void main() {
     expect(find.text('۱ تا'), findsOneWidget);
     await shoot(tester, 'undo');
 
-    await tester.tap(find.text('برگردون'));
+    await tester.tap(find.text('برگرداندن'));
     await tester.pumpAndSettle();
     expect(find.text('تنفس یاخته‌ای'), findsNWidgets(2));
     expect(find.text('۲ تا'), findsOneWidget);

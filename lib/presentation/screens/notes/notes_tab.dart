@@ -23,7 +23,7 @@ import 'package:simo_learn/presentation/screens/notes/notes_search_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_note_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_sheets.dart';
-import 'package:simo_learn/presentation/screens/notes/package_screens.dart';
+import 'package:simo_learn/presentation/screens/notes/start_cards_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/pastel_cover.dart';
 import 'package:simo_learn/presentation/screens/notes/review_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/store_screen.dart';
@@ -119,7 +119,7 @@ class _HelpButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: 'کوله‌پشتی چیه؟',
+      label: 'کوله‌پشتی چیست؟',
       child: GestureDetector(
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
@@ -168,17 +168,17 @@ Future<void> showResourcesHelp(BuildContext context) {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Center(child: Container(width: 40, height: 5, decoration: BoxDecoration(color: AppColors.gray2, borderRadius: BorderRadius.circular(9)))),
             const SizedBox(height: 16),
-            const NText('کوله‌پشتی چیه؟', size: 20, weight: 1000, align: TextAlign.center),
-            const NText('هر چی برای خوندن و مرور لازم داری، یه جا.', size: 13, weight: 500, color: AppColors.gray, align: TextAlign.center),
+            const NText('کوله‌پشتی چیست؟', size: 20, weight: 1000, align: TextAlign.center),
+            const NText('هر چه برای خواندن و مرور لازم دارید، یک‌جا.', size: 13, weight: 500, color: AppColors.gray, align: TextAlign.center),
             const SizedBox(height: 20),
-            row(const Icon(SolarIconsOutline.pen2, color: Color(0xFF7A55D6), size: 22), const ThemeColor(0xFFE6DCFF, 0xFF292654), 'جزوه خودت رو بنویس',
-                'بلاک به بلاک؛ تعریف، فرمول، نکته، عکس. هر بلاک رو می‌تونی کارت کنی.'),
-            row(const Icon(SolarIconsOutline.notebookBookmark, color: ThemeColor(0xFFD0662A, 0xFFE7AA88), size: 22), const ThemeColor(0xFFFFE0CC, 0xFF3F3239), 'جزوه آماده بردار',
-                'از بخش «جزوه و آزمون»؛ با درسنامه، تست و کارت. آزمون‌هاش هم باهاش میان.'),
-            row(const Icon(SolarIconsOutline.stopwatch, color: ThemeColor(0xFF3F6FD8, 0xFF88A6E7), size: 22), const ThemeColor(0xFFD6E6FF, 0xFF213155), 'آزمون بده',
+            row(const Icon(SolarIconsOutline.pen2, color: Color(0xFF7A55D6), size: 22), const ThemeColor(0xFFE6DCFF, 0xFF292654), 'جزوهٔ خودتان را بنویسید',
+                'بلاک به بلاک؛ تعریف، فرمول، نکته، عکس. هر بلاک را می‌توانید کارت کنید.'),
+            row(const Icon(SolarIconsOutline.notebookBookmark, color: ThemeColor(0xFFD0662A, 0xFFE7AA88), size: 22), const ThemeColor(0xFFFFE0CC, 0xFF3F3239), 'جزوهٔ آماده بردارید',
+                'از بخش «جزوه و آزمون»؛ با درسنامه، تست و کارت. آزمون‌هایش هم همراهش می‌آید.'),
+            row(const Icon(SolarIconsOutline.stopwatch, color: ThemeColor(0xFF3F6FD8, 0xFF88A6E7), size: 22), const ThemeColor(0xFFD6E6FF, 0xFF213155), 'آزمون بدهید',
                 'زمان‌دار، با جواب و پاسخ تشریحی بعدش.'),
-            row(const BoxIcon(size: 22, color: Color(0xFF1C9A62)), const ThemeColor(0xFFD2F3E3, 0xFF224549), 'با جعبه لایتنر یادت بمونه',
-                'هر روز فقط کارت‌های همون روز میان. یادت نبود؟ آخر مرور یه بار دیگه، بعد فردا.'),
+            row(const BoxIcon(size: 22, color: Color(0xFF1C9A62)), const ThemeColor(0xFFD2F3E3, 0xFF224549), 'با جعبهٔ لایتنر به خاطر بسپارید',
+                'هر روز فقط کارت‌های همان روز می‌آیند. یادتان نبود؟ آخر مرور یک بار دیگر، بعد فردا.'),
             const SizedBox(height: 8),
             ReButton(text: 'فهمیدم', onPressed: () => Navigator.of(context).pop()),
           ]),
@@ -205,6 +205,9 @@ class _ShelfViewState extends State<_ShelfView> {
 
   /// Bought card decks (flashcards only); none from an older server.
   List<StoreNote> _decks = NotesRepository.cachedMyDecks() ?? const [];
+
+  /// Bought packages, to show their decks together.
+  List<StoreNote> _packages = NotesRepository.cachedMyPackages() ?? const [];
   List<OwnNote> _own = const [];
   bool _failed = false;
 
@@ -254,13 +257,17 @@ class _ShelfViewState extends State<_ShelfView> {
       ];
 
   late final _binderActions = BinderActions(
-    openOwn: (n) => _openOwn(n),
+    // A topic only named so far opens ready to write.
+    openOwn: (n) => _openOwn(n, editing: isPending(n) && !NotesStore.instance.offline),
     openBought: _openItem,
     write: ({String? subject, String? chapter}) => _write(subject: subject, chapter: chapter),
     ownActions: (n, from) => _noteActions(n, from: from),
     addTopics: (subject, chapter, from) => _addTopics(subject, chapter, from),
     reload: () => load(quiet: true, force: true),
     deleteNotes: _deleteMany,
+    review: (ids, title) async {
+      if (!_offlineStop()) await openReview(context, noteIds: ids, title: title);
+    },
   );
 
   /// Deletes [notes] at once with one undo card on [from] (a chapter).
@@ -274,7 +281,7 @@ class _ShelfViewState extends State<_ShelfView> {
       from,
       title: title,
       sub: cards > 0 ? '${faNum(notes.length)} جزوه با ${faNum(cards)} کارت' : '${faNum(notes.length)} جزوه',
-      action: 'برگردون',
+      action: 'برگرداندن',
       onAction: () {
         for (final n in notes) {
           _undoDelete(n);
@@ -305,7 +312,27 @@ class _ShelfViewState extends State<_ShelfView> {
 
   Future<void> _pickCards(StoreNote note) async {
     if (_offlineStop()) return;
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => CardPickScreen(parts: [note], title: note.title)));
+    if (note.progress?.cardsInBox == 0) {
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StartCardsScreen(parts: [note])));
+    } else {
+      await pickNoteCards(context, [note], title: note.title);
+    }
+    NotesStore.instance.changed();
+    await load(quiet: true, force: true);
+  }
+
+  /// Bought cards of which none is in the box yet: a package's decks, else
+  /// everything waiting.
+  List<StoreNote> get _waiting {
+    final notes = [for (final n in [..._bought, ..._decks]) if (n.cardsLeft > 0) n];
+    final groups = DeckGroup.of(_packages, notes);
+    return groups.isEmpty ? notes : groups.first.decks;
+  }
+
+  /// The empty box's «شروع»: which chapter, how many a day, first review.
+  Future<void> _startWaiting() async {
+    if (_offlineStop()) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StartCardsScreen(parts: _waiting)));
     NotesStore.instance.changed();
     await load(quiet: true, force: true);
   }
@@ -329,7 +356,7 @@ class _ShelfViewState extends State<_ShelfView> {
   /// Offline, only reading works; says so and returns true.
   bool _offlineStop() {
     if (!NotesStore.instance.offline) return false;
-    showReToast(context, 'آفلاینی؛ فعلاً فقط می‌تونی جزوه‌هات رو بخونی.', ReToastType.info);
+    showReToast(context, 'آفلاین هستید؛ فعلاً فقط می‌توانید جزوه‌هایتان را بخوانید.', ReToastType.info);
     return true;
   }
 
@@ -358,14 +385,25 @@ class _ShelfViewState extends State<_ShelfView> {
     if (!needBought && !needOwn) return;
     try {
       final bought = needBought ? await Future.wait([repo.myNotes(), repo.myNotes(exams: true)]) : [keptBought, keptExams];
-      var decks = _decks;
+      var decks = _decks, packages = _packages;
       if (needBought) {
-        try {
-          decks = await repo.myDecks();
-        } catch (error) {
-          // Decks are optional, unless offline.
-          if (isOfflineError(error)) rethrow;
-        }
+        // Decks and their packages are optional, unless offline.
+        await Future.wait([
+          () async {
+            try {
+              decks = await repo.myDecks();
+            } catch (error) {
+              if (isOfflineError(error)) rethrow;
+            }
+          }(),
+          () async {
+            try {
+              packages = await repo.myPackages();
+            } catch (error) {
+              if (isOfflineError(error)) rethrow;
+            }
+          }(),
+        ]);
       }
       var mine = keptOwn ?? <OwnNote>[];
       if (needOwn) {
@@ -381,6 +419,7 @@ class _ShelfViewState extends State<_ShelfView> {
         setState(() {
           _items = [...bought[0], ...bought[1]];
           _decks = decks;
+          _packages = packages;
           _own = mine;
         });
       }
@@ -470,7 +509,7 @@ class _ShelfViewState extends State<_ShelfView> {
             from,
             title: 'جزوه پاک شد',
             sub: note.cardCount > 0 ? '«${note.title}» با ${faNum(note.cardCount)} کارتش' : '«${note.title}»',
-            action: 'برگردون',
+            action: 'برگرداندن',
             onAction: () => _undoDelete(note),
           );
         }
@@ -502,7 +541,7 @@ class _ShelfViewState extends State<_ShelfView> {
         try {
           await repo.renameFreeDeck(deck.subject, name);
         } catch (_) {
-          if (mounted) showReToast(context, 'تغییر اسم ناموفق بود. دوباره امتحان کن.', ReToastType.error);
+          if (mounted) showReToast(context, 'تغییر اسم ناموفق بود. دوباره امتحان کنید.', ReToastType.error);
         }
         NotesStore.instance.changed();
       case DeckAction.delete:
@@ -512,7 +551,7 @@ class _ShelfViewState extends State<_ShelfView> {
           context,
           title: deck.free ? 'دستهٔ ${deck.displayTitle} پاک شد' : '«${deck.displayTitle}» از جعبه برداشته شد',
           sub: '${faNum(deck.total)} کارت',
-          action: 'برگردون',
+          action: 'برگرداندن',
           onAction: () {
             HapticFeedback.selectionClick();
             setState(() => _hiddenDecks.remove(key)?.$1.cancel());
@@ -529,7 +568,7 @@ class _ShelfViewState extends State<_ShelfView> {
       await repo.removeDeck(deck);
       await NotesStore.instance.refresh(force: true);
     } catch (_) {
-      if (mounted) showReToast(context, 'پاک کردن دسته ناموفق بود. دوباره امتحان کن.', ReToastType.error);
+      if (mounted) showReToast(context, 'پاک کردن دسته ناموفق بود. دوباره امتحان کنید.', ReToastType.error);
     }
     if (mounted) setState(() => _hiddenDecks.remove(key));
   }
@@ -561,7 +600,7 @@ class _ShelfViewState extends State<_ShelfView> {
           }
         } catch (e) {
           if (mounted) {
-            showReToast(context, e is OwnNoteException && e.message.isNotEmpty ? 'برای این کار اپ رو به‌روز کن.' : 'تغییر اسم ناموفق بود. دوباره امتحان کن.',
+            showReToast(context, e is OwnNoteException && e.message.isNotEmpty ? 'برای این کار، برنامه را به‌روز کنید.' : 'تغییر اسم ناموفق بود. دوباره امتحان کنید.',
                 ReToastType.error);
           }
         }
@@ -573,9 +612,9 @@ class _ShelfViewState extends State<_ShelfView> {
         final cards = own.fold(0, (s, n) => s + n.cardCount);
         showUndoBar(
           context,
-          title: b.bought.isEmpty ? 'دفتر ${b.label} پاک شد' : '${faNum(own.length)} جزوه‌ت از ${b.label} پاک شد',
+          title: b.bought.isEmpty ? 'دفتر ${b.label} پاک شد' : '${faNum(own.length)} جزوهٔ شما از ${b.label} پاک شد',
           sub: cards > 0 ? '${faNum(own.length)} جزوه با ${faNum(cards)} کارت' : '${faNum(own.length)} جزوه',
-          action: 'برگردون',
+          action: 'برگرداندن',
           onAction: () {
             for (final n in own) {
               _undoDelete(n);
@@ -615,7 +654,7 @@ class _ShelfViewState extends State<_ShelfView> {
         _deleting.remove(note.id);
         _barred.remove(note.id);
       });
-      showReToast(context, 'پاک کردن جزوه ناموفق بود. دوباره امتحان کن.', ReToastType.error);
+      showReToast(context, 'پاک کردن جزوه ناموفق بود. دوباره امتحان کنید.', ReToastType.error);
     }
   }
 
@@ -655,7 +694,7 @@ class _ShelfViewState extends State<_ShelfView> {
           ),
           const SizedBox(height: 14),
           // Today's review on every tab, then the store, opening on the tab's kind.
-          TodayStrip(onReview: () => _review(context), onBox: () => _openBox(context)),
+          TodayStrip(onReview: () => _review(context), onBox: () => _openBox(context), onStart: _waiting.isEmpty ? null : _startWaiting),
           const SizedBox(height: 16),
           StoreBanner(
             kind: switch (_tab) {
@@ -668,7 +707,7 @@ class _ShelfViewState extends State<_ShelfView> {
           const SizedBox(height: 20),
           if (_tab == BackpackTab.exams)
             if (_failed)
-              NMessage(title: 'آزمون‌هات باز نشد', body: 'اینترنتت رو چک کن.', action: 'دوباره امتحان کن', onAction: load)
+              NMessage(title: 'آزمون‌هایتان باز نشد', body: 'اینترنت خود را بررسی کنید.', action: 'دوباره امتحان کنید', onAction: load)
             else if (all == null)
               const Padding(padding: EdgeInsets.all(40), child: Center(child: ReDotsLoader(color: AppColors.black1)))
             else
@@ -677,6 +716,7 @@ class _ShelfViewState extends State<_ShelfView> {
             CardsTab(
               onBox: () => _openBox(context),
               notes: [...?items, ..._decks],
+              packages: _packages,
               onReview: (deck) => _offlineStop() ? null : openReview(context, noteId: deck.noteId, subject: deck.reviewSubject),
               onNewCard: () => _offlineStop() ? null : showFreeCardSheet(context),
               onPick: _pickCards,
@@ -697,7 +737,7 @@ class _ShelfViewState extends State<_ShelfView> {
             ]),
             const SizedBox(height: 14),
             if (_failed)
-              NMessage(title: 'قفسه‌ت باز نشد', body: 'اینترنتت رو چک کن.', action: 'دوباره امتحان کن', onAction: load)
+              NMessage(title: 'قفسهٔ شما باز نشد', body: 'اینترنت خود را بررسی کنید.', action: 'دوباره امتحان کنید', onAction: load)
             else if (items == null)
               const Padding(padding: EdgeInsets.all(40), child: Center(child: ReDotsLoader(color: AppColors.black1)))
             else if (items.isEmpty && own.isEmpty)
@@ -722,7 +762,7 @@ class _ShelfViewState extends State<_ShelfView> {
                         if (_deleting.containsKey(n.id))
                           _DeletedBook(key: ValueKey('deleted-${n.id}'), note: n, time: _undoTime, onUndo: () => _undoDelete(n))
                         else
-                          _OwnBook(key: ValueKey(n.id), note: n, onTap: () => _openOwn(n), onLongPress: () => _noteActions(n)),
+                          _OwnBook(key: ValueKey(n.id), note: n, onTap: () => _openOwn(n, editing: isPending(n) && !NotesStore.instance.offline), onLongPress: () => _noteActions(n)),
                     for (final n in items) _ShelfBook(note: n, onTap: () => _openItem(n)),
                   ],
                 ),
@@ -765,11 +805,11 @@ class _ShelfBook extends StatelessWidget {
     final p = note.progress;
     final String sub;
     if (note.isExam) {
-      sub = note.comesWithNote ? 'آزمون، با جزوه‌ش' : 'آزمون';
+      sub = note.comesWithNote ? 'آزمون، همراه جزوه' : 'آزمون';
     } else if (p == null || !p.pretestDone) {
-      sub = 'شروع نکردی';
+      sub = 'شروع نشده';
     } else if (p.sectionCount > 0 && p.sectionsRead >= p.sectionCount) {
-      sub = 'تموم شد';
+      sub = 'تمام شد';
     } else {
       sub = '${faNum(p.percent)}٪ خوندی';
     }
@@ -841,7 +881,7 @@ class _NewBookTile extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             const NText('جزوه جدید', size: 12.5, weight: 800, align: TextAlign.center, maxLines: 1),
-            const NText('خودت بنویس', size: 11, weight: 600, color: AppColors.gray, align: TextAlign.center, maxLines: 1),
+            const NText('خودتان بنویسید', size: 11, weight: 600, color: AppColors.gray, align: TextAlign.center, maxLines: 1),
           ]);
         }),
       ),
@@ -871,7 +911,7 @@ class _OwnBook extends StatelessWidget {
             BookCover(cover: note.coverForView, title: note.title, subject: note.subject, width: c.maxWidth),
             const SizedBox(height: 8),
             NText(note.title, size: 12.5, weight: 800, align: TextAlign.center, maxLines: 2, height: 1.5),
-            NText(note.cardCount > 0 ? 'نوشته خودت، ${faNum(note.cardCount)} کارت' : 'نوشته خودت',
+            NText(note.cardCount > 0 ? 'نوشتهٔ خودتان، ${faNum(note.cardCount)} کارت' : 'نوشتهٔ خودتان',
                 size: 11, weight: 600, color: AppColors.gray, align: TextAlign.center, maxLines: 1),
           ]);
         }),
@@ -894,7 +934,7 @@ class _DeletedBook extends StatelessWidget {
     final cards = note.cardCount;
     return Semantics(
       button: true,
-      label: 'برگردوندن ${note.title}',
+      label: 'برگرداندن ${note.title}',
       child: GestureDetector(
         onTap: onUndo,
         behavior: HitTestBehavior.opaque,
@@ -929,7 +969,7 @@ class _DeletedBook extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  const NText('برگردون', size: 12.5, weight: 900, maxLines: 1),
+                  const NText('برگرداندن', size: 12.5, weight: 900, maxLines: 1),
                 ]),
               ),
             ),
@@ -1011,8 +1051,8 @@ class _EmptyShelf extends StatelessWidget {
         child: Row(children: [
           const Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              NText('قفسه‌ت هنوز خالیه', size: 13, weight: 800, maxLines: 1),
-              NText('اولی رو خودت بنویس یا از فروشگاه بردار.', size: 10.5, weight: 600, color: AppColors.gray, maxLines: 1),
+              NText('قفسهٔ شما هنوز خالی است', size: 13, weight: 800, maxLines: 1),
+              NText('اولی را خودتان بنویسید یا از فروشگاه بردارید.', size: 10.5, weight: 600, color: AppColors.gray, maxLines: 1),
             ]),
           ),
           GestureDetector(
@@ -1107,15 +1147,15 @@ class _BoxCard extends StatelessWidget {
 
     if (box.total == 0) {
       state = BoxArtState.empty;
-      label = 'جعبه لایتنرت خالیه';
-      text = [title('جعبه‌ت خالیه'), sub('یه بلاک از جزوه‌ت رو «کارتش کن» تا بیاد اینجا')];
+      label = 'جعبهٔ لایتنر شما خالی است';
+      text = [title('جعبهٔ شما خالی است'), sub('یک بلاک از جزوه‌تان را کارت کنید تا این‌جا بیاید')];
     } else if (due > 0 && started) {
       state = BoxArtState.mid;
       label = 'ادامه مرور، ${faNum(due)} کارت مونده';
       text = [
         kicker(),
         big(due),
-        sub('تا مونده؛ ${faNum(done)} تا رو زدی'),
+        sub('تا مونده؛ ${faNum(done)} تا را مرور کردید'),
         const SizedBox(height: 8),
         _Bar(value: done / (done + due)),
       ];
@@ -1126,17 +1166,17 @@ class _BoxCard extends StatelessWidget {
         kicker(),
         big(due),
         sub(due >= 30
-            ? 'هر چقدر رسیدی؛ بقیه می‌ره روزهای بعد'
+            ? 'هر چقدر رسیدید؛ بقیه به روزهای بعد می‌رود'
             : box.spread > 0
                 ? 'کارت؛ ${faNum(box.spread)} تاش از قبل مونده بود'
                 : 'کارت، حدود ${faNum(box.minutesToday)} دقیقه'),
       ];
     } else if (started) {
       state = BoxArtState.done;
-      label = 'مرور امروز تموم شد';
+      label = 'مرور امروز تمام شد';
       text = [
-        title('امروز تموم شد'),
-        sub('${faNum(done)} کارت مرور کردی؛ ${box.tomorrow > 0 ? 'فردا ${faNum(box.tomorrow)} تا' : 'فردا خبری نیست'}'),
+        title('امروز تمام شد'),
+        sub('${faNum(done)} کارت مرور کردید؛ ${box.tomorrow > 0 ? 'فردا ${faNum(box.tomorrow)} تا' : 'فردا خبری نیست'}'),
       ];
     } else {
       state = BoxArtState.rest;
@@ -1199,7 +1239,7 @@ class _BoxCard extends StatelessWidget {
                   end: 10,
                   child: Semantics(
                     button: true,
-                    label: 'جعبه لایتنر',
+                    label: 'جعبهٔ لایتنر',
                     child: GestureDetector(
                       onTap: () => _openBox(context),
                       behavior: HitTestBehavior.opaque,
@@ -1338,7 +1378,7 @@ class _CompactReviewCard extends StatelessWidget {
                   const NText('مرور امروز', size: 16, weight: 900, color: Colors.white),
                   NText(
                     due == 0
-                        ? (box.reviewedToday > 0 ? 'امروز همه رو مرور کردی' : 'امروز کارتی نداری')
+                        ? (box.reviewedToday > 0 ? 'امروز همه را مرور کردید' : 'امروز کارتی ندارید')
                         : '${faNum(due)} کارت، حدود ${faNum(box.minutesToday)} دقیقه',
                     size: 12,
                     weight: 500,
@@ -1366,15 +1406,16 @@ void _openBox(BuildContext context) {
   Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const BoxScreen()));
 }
 
-Future<void> openReview(BuildContext context, {String? noteId, String? subject}) async {
-  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ReviewScreen(noteId: noteId, subject: subject)));
+/// [noteIds] with [title]: the notes of one binder together.
+Future<void> openReview(BuildContext context, {String? noteId, String? subject, List<String>? noteIds, String? title}) async {
+  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ReviewScreen(noteId: noteId, subject: subject, noteIds: noteIds, title: title)));
   NotesStore.instance.changed();
 }
 
 /// Reviewing needs the server; offline it says so instead.
 void _review(BuildContext context) {
   if (NotesStore.instance.offline) {
-    showReToast(context, 'مرور اینترنت می‌خواد؛ وقتی وصل شدی بزن.', ReToastType.info);
+    showReToast(context, 'مرور به اینترنت نیاز دارد؛ وقتی وصل شد، بزنید.', ReToastType.info);
     return;
   }
   openReview(context);

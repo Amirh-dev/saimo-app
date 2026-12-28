@@ -10,8 +10,8 @@ import 'package:simo_learn/presentation/widgets/re_button.dart';
 import 'package:simo_learn/presentation/widgets/re_toast.dart';
 import 'package:simo_learn/utils/_utils.dart';
 
-/// The sheets that build a binder's own table of contents: «جزوه جدید» one
-/// question at a time, and a chapter's topic list typed line by line.
+/// The sheets that build a binder's own table of contents: «جزوهٔ تازه» in one
+/// page, and a chapter's topic list typed line by line.
 
 Future<T?> _sheet<T>(BuildContext context, Widget Function(BuildContext) builder) => showModalBottomSheet<T>(
       context: context,
@@ -73,15 +73,16 @@ class _Box extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
-// «جزوه جدید»: binder, then chapter, then topic
+// «جزوهٔ تازه»: its name and its place, in one page
 
 /// What «جزوه جدید» picked: a note just made ([fresh], holding its starter
 /// blocks), or a topic that already existed.
 typedef WritePick = ({OwnNote note, bool fresh});
 
-/// «جزوه جدید», one question at a time: which binder, which chapter, which
-/// topic. A topic already named (or written) opens instead of a copy.
-/// [subject] and [chapter] skip the steps they answer ('' = none).
+/// «جزوهٔ تازه»: a name, and where it goes, with the place written in last
+/// already chosen. «جای دیگر…» asks for a binder and then a chapter. A topic
+/// already named (or written) there opens instead of a copy.
+/// [subject] keeps to one binder; [chapter] chooses the place itself.
 Future<WritePick?> showWriteSheet(
   BuildContext context, {
   required List<OwnBlock> Function() starter,
@@ -104,39 +105,59 @@ class _WriteSheet extends StatefulWidget {
 }
 
 class _WriteSheetState extends State<_WriteSheet> {
-  late String? _subject = widget.subject?.trim();
-  late String? _chapter = widget.subject == null ? null : widget.chapter?.trim();
+  final _title = TextEditingController();
+  late final List<NotePlace> _places = _firstPlaces();
+  late NotePlace _place = _places.first;
+
+  /// «جای دیگر…»: asking for the binder (null so far), then the chapter.
+  bool _picking = false;
+  String? _subject;
 
   /// The «… تازه» box of this step is open.
   bool _typing = false;
   final _text = TextEditingController();
   bool _busy = false;
 
-  int get _step => _subject == null ? 0 : (_chapter == null ? 1 : 2);
+  /// In one binder the chips name only the chapters.
+  bool get _inBinder => (widget.subject ?? '').trim().isNotEmpty;
+
+  List<NotePlace> _firstPlaces() {
+    final subject = widget.subject?.trim();
+    if (subject != null && subject.isEmpty) return [(subject: '', chapter: '')];
+    final recent = recentPlaces(widget.binders, subject: subject);
+    final chapter = widget.chapter?.trim();
+    if (subject != null && chapter != null) {
+      final at = (subject: subject, chapter: chapter);
+      return [at, ...recent.where((p) => !samePlace(p, at))];
+    }
+    if (recent.isNotEmpty) return recent;
+    if (subject != null) return [(subject: subject, chapter: '')];
+    // The first note ever: the usual subjects are one tap away.
+    return [(subject: '', chapter: ''), for (final s in kSubjectSuggestions.take(3)) (subject: s, chapter: '')];
+  }
 
   List<Binder> get _shelf => [
         for (final b in widget.binders)
           if (!b.loose) b
       ];
 
-  Binder? get _binder {
-    final key = placeKey(_subject ?? '');
-    for (final b in widget.binders) {
-      if (b.key == key) return b;
-    }
-    return null;
-  }
+  Binder? _binderOf(String subject) => widget.binders.where((b) => b.key == placeKey(subject)).firstOrNull;
 
-  BinderChapter? get _chapterNow {
-    final key = placeKey(_chapter ?? '');
-    for (final c in _binder?.chapters ?? const <BinderChapter>[]) {
-      if (placeKey(c.name) == key) return c;
-    }
-    return null;
+  /// The student's notes already in the chosen place.
+  List<OwnNote> get _here => [
+        for (final c in _binderOf(_place.subject)?.chapters ?? const <BinderChapter>[])
+          if (placeKey(c.name) == placeKey(_place.chapter)) ...c.own
+      ];
+
+  /// The note already there under the typed name.
+  OwnNote? get _same {
+    final key = placeKey(_title.text);
+    return key.isEmpty ? null : _here.where((n) => placeKey(n.title) == key).firstOrNull;
   }
 
   @override
   void dispose() {
+    _title.dispose();
     _text.dispose();
     super.dispose();
   }
@@ -150,16 +171,26 @@ class _WriteSheetState extends State<_WriteSheet> {
     });
   }
 
+  void _choose(NotePlace p) => _go(() {
+        _place = p;
+        _picking = false;
+        if (!_places.any((x) => samePlace(x, p))) _places.insert(0, p);
+      });
+
   Future<void> _create() async {
     final repo = NotesStore.instance.own;
-    final title = _text.text.trim();
-    if (repo == null || title.isEmpty) return;
+    final title = _title.text.trim();
+    if (repo == null || title.isEmpty || _busy) return;
+    if (_same case final note?) {
+      Navigator.of(context).pop((note: note, fresh: false));
+      return;
+    }
     setState(() => _busy = true);
     try {
       final note = await repo.create(
         title: title,
-        subject: _subject ?? '',
-        chapter: _chapter ?? '',
+        subject: _place.subject,
+        chapter: _place.chapter,
         cover: PastelDesign.stars.preset,
         blocks: widget.starter(),
       );
@@ -167,61 +198,96 @@ class _WriteSheetState extends State<_WriteSheet> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _busy = false);
-      showReToast(context, 'ساختن جزوه ناموفق بود. دوباره امتحان کن.', ReToastType.error);
+      showReToast(context, 'ساختن جزوه ناموفق بود. دوباره امتحان کنید.', ReToastType.error);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final step = _step;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
       child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const _Grab(),
-          _Dots(step: step),
-          const SizedBox(height: 12),
-          _crumbs(step),
-          const SizedBox(height: 16),
-          ...switch (step) { 0 => _binderStep(), 1 => _chapterStep(), _ => _topicStep() },
+          ...!_picking ? _page() : (_subject == null ? _binderStep() : _chapterStep(_subject!)),
         ]),
       ),
     );
   }
 
-  /// The path so far; tapping a part goes back to it.
-  Widget _crumbs(int step) {
-    return Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-      if (step > 0) ...[
-        _Crumb(label: _subject!.isEmpty ? 'بدون دفتر' : _subject!, onTap: () => _go(() => _subject = _chapter = null)),
-        const _Sep(),
-      ],
-      if (step > 1) ...[
-        _Crumb(label: _chapter!.isEmpty ? 'بدون فصل' : _chapter!, onTap: _subject!.isEmpty ? null : () => _go(() => _chapter = null)),
-        const _Sep(),
-      ],
-      _Crumb(label: const ['کدوم دفتر؟', 'کدوم فصل؟', 'کدوم موضوع؟'][step], ask: true),
-    ]);
+  String _placeLabel(NotePlace p) {
+    if (p.subject.isEmpty) return 'بدون دفتر';
+    if (_inBinder && placeKey(p.subject) == placeKey(widget.subject!)) return p.chapter.isEmpty ? 'بدون فصل' : p.chapter;
+    return p.chapter.isEmpty ? p.subject : '${p.subject}، ${p.chapter}';
   }
+
+  List<Widget> _page() {
+    final same = _same;
+    final pending = _here.where(isPending).toList();
+    return [
+      const NText('جزوهٔ تازه', size: 18, weight: 1000),
+      const SizedBox(height: 12),
+      _Box(controller: _title, hint: 'نام جزوه، مثلاً سقوط آزاد', autofocus: true, onChanged: (_) => setState(() {}), onSubmitted: (_) => _create()),
+      if (pending.isNotEmpty && _title.text.trim().isEmpty) ...[
+        const SizedBox(height: 14),
+        const NText('هنوز ننوشته‌اید', size: 12.5, weight: 700, color: AppColors.gray),
+        const SizedBox(height: 8),
+        Wrap(spacing: 7, runSpacing: 7, children: [
+          for (final n in pending.take(6)) _PlaceChip(label: n.title, onTap: () => Navigator.of(context).pop((note: n, fresh: false))),
+        ]),
+      ],
+      const SizedBox(height: 14),
+      NText(_inBinder ? 'فصل جزوه' : 'جای جزوه', size: 12.5, weight: 700, color: AppColors.gray),
+      const SizedBox(height: 8),
+      Wrap(spacing: 7, runSpacing: 7, children: [
+        for (final p in _places) _PlaceChip(label: _placeLabel(p), on: samePlace(p, _place), onTap: () => _choose(p)),
+        _PlaceChip(
+          label: _inBinder ? 'فصل دیگر…' : 'جای دیگر…',
+          onTap: () => _go(() {
+            _picking = true;
+            _subject = _inBinder ? widget.subject!.trim() : null;
+          }),
+        ),
+      ]),
+      const SizedBox(height: 16),
+      if (same != null) ...[
+        const NText('جزوه‌ای با همین نام در این‌جا دارید.', size: 12.5, weight: 700, color: AppColors.gray, align: TextAlign.center),
+        const SizedBox(height: 8),
+      ],
+      ReButton(text: same != null && !isPending(same) ? 'باز کردن جزوه' : 'شروع نوشتن', onPressed: _busy || _title.text.trim().isEmpty ? null : _create),
+    ];
+  }
+
+  /// The heading of a «جای دیگر…» step, with the way back.
+  Widget _stepHead(String title, VoidCallback back) => Row(children: [
+        IconButton(
+          tooltip: 'برگشت',
+          onPressed: back,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+          alignment: AlignmentDirectional.centerStart,
+          icon: const Icon(Icons.arrow_back_rounded, size: 22, color: AppColors.black1),
+        ),
+        Expanded(child: NText(title, size: 17, weight: 1000, maxLines: 1)),
+      ]);
 
   List<Widget> _binderStep() {
     final shelf = _shelf;
     final typing = _typing || shelf.isEmpty;
     final taken = {for (final b in shelf) b.key};
     return [
-      const NText('تو کدوم دفتر می‌نویسی؟', size: 17, weight: 1000),
-      NText(shelf.isEmpty ? 'برای هر درس یه دفتر بساز.' : 'یکی از دفترهات، یا یه دفتر تازه', size: 12, weight: 700, color: AppColors.gray),
-      const SizedBox(height: 12),
+      _stepHead('در کدام دفتر می‌نویسید؟', () => _go(() => _picking = false)),
+      const SizedBox(height: 8),
       for (final b in shelf)
         _Option(
           label: b.label,
-          note: b.chapters.isEmpty ? null : '${faNum(b.namedChapters)} فصل، ${faNum(b.count)} جزوه',
+          note: b.chapters.isEmpty ? null : '${b.namedChapters == 0 ? '' : '${faNum(b.namedChapters)} فصل، '}${faNum(b.count)} جزوه',
           onTap: () => _go(() => _subject = b.label),
         ),
       if (typing)
         _NewThing(
           controller: _text,
-          hint: 'اسم دفتر، مثلا فیزیک',
+          hint: 'نام دفتر، مثلاً فیزیک',
           maxLength: 40,
           chips: [
             for (final s in kSubjectSuggestions)
@@ -231,129 +297,73 @@ class _WriteSheetState extends State<_WriteSheet> {
           onDone: () => _go(() => _subject = _text.text.trim()),
         )
       else
-        _Option(label: 'دفتر جدید…', add: true, onTap: () => setState(() => _typing = true)),
-      _Skip(label: 'بدون دفتر', onTap: () => _go(() => _subject = _chapter = '')),
+        _Option(label: 'دفتر تازه…', add: true, onTap: () => setState(() => _typing = true)),
+      _Skip(label: 'بدون دفتر', onTap: () => _choose((subject: '', chapter: ''))),
     ];
   }
 
-  List<Widget> _chapterStep() {
-    final chapters = [
-      for (final c in _binder?.chapters ?? const <BinderChapter>[])
-        if (c.name.isNotEmpty) c
-    ];
+  List<Widget> _chapterStep(String subject) {
+    final chapters = _binderOf(subject)?.named ?? const <BinderChapter>[];
     final typing = _typing || chapters.isEmpty;
     return [
-      const NText('کدوم فصل؟', size: 17, weight: 1000),
-      NText(chapters.isEmpty ? 'این دفتر هنوز فصل نداره؛ اسم اولین فصل رو بنویس.' : 'یکی از فصل‌هات، یا یه فصل تازه',
-          size: 12, weight: 700, color: AppColors.gray),
-      const SizedBox(height: 12),
+      _stepHead('کدام فصل از $subject؟', () => _go(() => _subject = null)),
+      const SizedBox(height: 8),
       for (final c in chapters)
         _Option(
           label: c.name,
-          note: c.pending.isEmpty ? '${faNum(c.count)} جزوه' : '${faNum(c.pending.length)} مونده',
-          onTap: () => _go(() => _chapter = c.name),
+          note: c.pending.isEmpty ? '${faNum(c.count)} جزوه' : '${faNum(c.pending.length)} مانده',
+          onTap: () => _choose((subject: subject, chapter: c.name)),
         ),
       if (typing)
         _NewThing(
             controller: _text,
-            hint: 'مثلا حرکت، یا فصل ۱',
+            hint: 'مثلاً حرکت، یا فصل ۱',
             maxLength: 60,
             onChanged: () => setState(() {}),
-            onDone: () => _go(() => _chapter = _text.text.trim()))
+            onDone: () => _choose((subject: subject, chapter: _text.text.trim())))
       else
-        _Option(label: 'فصل جدید…', add: true, onTap: () => setState(() => _typing = true)),
-      _Skip(label: 'بدون فصل', onTap: () => _go(() => _chapter = '')),
-    ];
-  }
-
-  List<Widget> _topicStep() {
-    final c = _chapterNow;
-    final pending = c?.pending ?? const <OwnNote>[];
-    final written = [
-      for (final n in c?.own ?? const <OwnNote>[])
-        if (!isPending(n)) n
-    ];
-    final typing = _typing || (pending.isEmpty && written.isEmpty);
-    return [
-      const NText('کدوم موضوع رو می‌نویسی؟', size: 17, weight: 1000),
-      NText(pending.isEmpty ? 'اسم موضوع رو بنویس؛ هر موضوع یه جزوه.' : 'اسمش رو قبلاً نوشتی، یا یه موضوع تازه', size: 12, weight: 700, color: AppColors.gray),
-      const SizedBox(height: 12),
-      for (final n in pending) _Option(label: n.title, note: 'منتظر نوشتن', onTap: () => Navigator.of(context).pop((note: n, fresh: false))),
-      for (final n in written) _Option(label: n.title, note: 'نوشتی', done: true, onTap: () => Navigator.of(context).pop((note: n, fresh: false))),
-      if (typing) ...[
-        _NewThing(controller: _text, hint: 'مثلا سقوط آزاد', maxLength: 80, onChanged: () => setState(() {}), onDone: _create, button: false),
-        const SizedBox(height: 6),
-        ReButton(text: 'بسازش', onPressed: _busy || _text.text.trim().isEmpty ? null : _create),
-      ] else
-        _Option(label: 'موضوع تازه…', add: true, onTap: () => setState(() => _typing = true)),
+        _Option(label: 'فصل تازه…', add: true, onTap: () => setState(() => _typing = true)),
+      _Skip(label: 'بدون فصل', onTap: () => _choose((subject: subject, chapter: ''))),
     ];
   }
 }
 
-class _Dots extends StatelessWidget {
-  const _Dots({required this.step});
-
-  final int step;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-      for (var i = 0; i < 3; i++)
-        AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          width: i == step ? 20 : 7,
-          height: 7,
-          margin: const EdgeInsets.symmetric(horizontal: 2.5),
-          decoration: BoxDecoration(color: i == step ? AppColors.inverse : AppColors.gray2, borderRadius: BorderRadius.circular(9)),
-        ),
-    ]);
-  }
-}
-
-class _Crumb extends StatelessWidget {
-  const _Crumb({required this.label, this.onTap, this.ask = false});
+/// A place (or a topic waiting) on the new note page; dark when chosen.
+class _PlaceChip extends StatelessWidget {
+  const _PlaceChip({required this.label, required this.onTap, this.on = false});
 
   final String label;
-  final VoidCallback? onTap;
-  final bool ask;
+  final bool on;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      button: onTap != null,
+      container: true,
+      button: true,
+      selected: on,
       label: label,
       excludeSemantics: true,
       child: GestureDetector(
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-          decoration: BoxDecoration(
-            color: ask ? AppColors.white : AppColors.gray1,
-            borderRadius: BorderRadius.circular(100),
-            border: Border.all(color: ask ? AppColors.gray2 : AppColors.gray1, width: 1.3),
-          ),
-          child: NText(label, size: 12, weight: 900, color: ask ? AppColors.gray : AppColors.black1, maxLines: 1),
+          constraints: const BoxConstraints(minHeight: 40, maxWidth: 260),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(color: on ? AppColors.inverse : AppColors.gray1, borderRadius: BorderRadius.circular(100)),
+          child: Align(widthFactor: 1, heightFactor: 1, child: NText(label, size: 12.5, weight: 900, color: on ? Colors.white : AppColors.black1, maxLines: 1)),
         ),
       ),
     );
   }
 }
 
-class _Sep extends StatelessWidget {
-  const _Sep();
-
-  @override
-  Widget build(BuildContext context) => const Icon(Icons.chevron_left_rounded, size: 18, color: AppColors.gray2);
-}
-
 class _Option extends StatelessWidget {
-  const _Option({required this.label, required this.onTap, this.note, this.add = false, this.done = false});
+  const _Option({required this.label, required this.onTap, this.note, this.add = false});
 
   final String label;
   final String? note;
   final VoidCallback onTap;
   final bool add;
-  final bool done;
 
   @override
   Widget build(BuildContext context) {
@@ -374,11 +384,10 @@ class _Option extends StatelessWidget {
           ),
           child: Row(children: [
             if (add) ...[const Icon(Icons.add_rounded, size: 18, color: AppColors.gray), const SizedBox(width: 6)],
-            Expanded(child: NText(label, size: 13.5, weight: 900, color: done || add ? AppColors.gray : AppColors.black1, maxLines: 2, height: 1.5)),
+            Expanded(child: NText(label, size: 13.5, weight: 900, color: add ? AppColors.gray : AppColors.black1, maxLines: 2, height: 1.5)),
             if (note != null) ...[
               const SizedBox(width: 8),
-              if (done) ...[const Icon(Icons.check_rounded, size: 15, color: AppColors.success), const SizedBox(width: 3)],
-              NText(note!, size: 11, weight: 800, color: done ? AppColors.success : AppColors.gray, maxLines: 1),
+              NText(note!, size: 11, weight: 800, color: AppColors.gray, maxLines: 1),
             ],
           ]),
         ),
@@ -396,7 +405,6 @@ class _NewThing extends StatelessWidget {
     required this.onDone,
     this.maxLength = 80,
     this.chips = const [],
-    this.button = true,
   });
 
   final TextEditingController controller;
@@ -405,9 +413,6 @@ class _NewThing extends StatelessWidget {
   final List<String> chips;
   final VoidCallback onChanged;
   final VoidCallback onDone;
-
-  /// False: the caller draws its own button.
-  final bool button;
 
   @override
   Widget build(BuildContext context) {
@@ -447,10 +452,8 @@ class _NewThing extends StatelessWidget {
             ),
         ]),
       ],
-      if (button) ...[
-        const SizedBox(height: 12),
-        ReButton(text: 'ادامه', onPressed: empty ? null : onDone),
-      ],
+      const SizedBox(height: 12),
+      ReButton(text: 'ادامه', onPressed: empty ? null : onDone),
     ]);
   }
 }

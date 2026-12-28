@@ -54,9 +54,44 @@ final _note = StoreNote.fromJson({
   'progress': {'cardsInBox': 4},
 });
 
+const _parts = [('غشای یاخته و بافت‌ها', 81), ('گوارش و جذب مواد', 100), ('تبادل گازها', 88), ('گردش مواد در بدن', 137), ('تنظیم اسمزی و دفع مواد زائد', 80), ('از یاخته تا گیاه', 103), ('جذب و انتقال مواد در گیاهان', 122)];
+
+/// A bought package of seven decks, [inBox] cards of the first in the box.
+List<StoreNote> _bioDecks({int inBox = 0}) => [
+      for (final (i, (name, cards)) in _parts.indexed)
+        StoreNote.fromJson({
+          'id': 'd$i',
+          'kind': 'DECK',
+          'title': 'فلش‌کارت زیست دهم | فصل ${i + 1} | $name',
+          'subject': 'زیست‌شناسی',
+          'cardCount': cards,
+          'owned': true,
+          'progress': {'cardsInBox': i == 0 ? inBox : 0},
+        }),
+    ];
+
+final _bioPackage = StoreNote.fromJson({
+  'id': 'p1',
+  'kind': 'PACKAGE',
+  'title': 'فلش‌کارت زیست دهم',
+  'subject': 'زیست‌شناسی',
+  'owned': true,
+  'itemIDs': [for (var i = 0; i < 7; i++) 'd$i'],
+});
+
 class _FakeRepo implements NotesRepository {
+  _FakeRepo({this.ownDecks = const [], this.ownPackages = const [], this.notes});
+  final List<StoreNote> ownDecks, ownPackages;
+  final List<StoreNote>? notes;
+
   @override
-  Future<List<StoreNote>> myNotes({bool exams = false}) async => exams ? _exams : [_note];
+  Future<List<StoreNote>> myDecks() async => ownDecks;
+
+  @override
+  Future<List<StoreNote>> myPackages() async => ownPackages;
+
+  @override
+  Future<List<StoreNote>> myNotes({bool exams = false}) async => exams ? _exams : notes ?? [_note];
 
   @override
   Future<ReviewBox> box() async => NotesStore.instance.box;
@@ -157,7 +192,7 @@ void main() {
   testWidgets('with cards due it opens on the flashcards, with the cards to pick', (tester) async {
     await show(tester, _box);
     expect(find.text('دسته‌ها'), findsOneWidget);
-    expect(find.text('+ ۱۱۶ کارت دیگه'), findsOneWidget);
+    expect(find.text('+ ۱۱۶ کارت دیگر'), findsOneWidget);
     expect(find.text('کارت‌های آزاد'), findsOneWidget);
     // Today's review on top, then the store on its card decks.
     final strip = find.byKey(const ValueKey('today-strip'));
@@ -174,9 +209,9 @@ void main() {
     expect(find.text('کارت تازه'), findsOneWidget);
     // Decks with cards due come first; the finished ones go under a heading.
     final y = (String t) => tester.getTopLeft(find.text(t)).dy;
-    expect(y('تنفس یاخته‌ای'), lessThan(y('برای امروز تموم شده')));
-    expect(y('برای امروز تموم شده'), lessThan(y('کارت‌های آزاد')));
-    expect(find.text('تموم'), findsOneWidget);
+    expect(y('تنفس یاخته‌ای'), lessThan(y('برای امروز تمام شده')));
+    expect(y('برای امروز تمام شده'), lessThan(y('کارت‌های آزاد')));
+    expect(find.text('تمام'), findsOneWidget);
     await shoot(tester, 'cards');
     await tester.drag(find.byType(ListView).first, const Offset(0, -500));
     await tester.pumpAndSettle();
@@ -208,8 +243,8 @@ void main() {
     expect(find.text('مرور امروز تمام شد'), findsOneWidget);
     expect(find.descendant(of: find.byKey(const ValueKey('today-strip')), matching: find.text('مرور')), findsNothing);
     // Nothing above them, so no «برای امروز تموم شده» heading.
-    expect(find.text('برای امروز تموم شده'), findsNothing);
-    expect(find.text('تموم'), findsNWidgets(3));
+    expect(find.text('برای امروز تمام شده'), findsNothing);
+    expect(find.text('تمام'), findsNWidgets(3));
     await shoot(tester, 'cards-done');
   });
 
@@ -242,9 +277,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('تنفس یاخته‌ای'), findsNothing);
-    expect(find.text('برگردون'), findsOneWidget);
+    expect(find.text('برگرداندن'), findsOneWidget);
     await shoot(tester, 'deck-undo');
-    await tester.tap(find.text('برگردون'));
+    await tester.tap(find.text('برگرداندن'));
     await tester.pumpAndSettle();
     expect(find.text('تنفس یاخته‌ای'), findsOneWidget);
     expect(repo.removed, isEmpty);
@@ -268,11 +303,11 @@ void main() {
     expect(find.text('فصل ۱ - حرکت بر خط راست'), findsOneWidget);
     expect(find.text('فیزیک دوازدهم'), findsOneWidget);
     expect(find.text('۸۰٪'), findsOneWidget);
-    expect(find.text('۲ آزمون دیگه'), findsOneWidget);
+    expect(find.text('۲ آزمون دیگر'), findsOneWidget);
     await shoot(tester, 'exams');
     await tester.drag(find.byType(ListView).first, const Offset(0, -400));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('۲ آزمون دیگه'));
+    await tester.tap(find.text('۲ آزمون دیگر'));
     await tester.pumpAndSettle();
     expect(find.text('مبحثی: شتاب'), findsOneWidget);
     // Exams are no longer on the shelf.
@@ -281,5 +316,59 @@ void main() {
     await tester.tap(find.text('جزوه‌ها'));
     await tester.pumpAndSettle();
     expect(find.text('آزمون جامع فصل ۱'), findsNothing);
+  });
+
+  testWidgets('the decks of a bought package show as one group, in its order', (tester) async {
+    const box = ReviewBox(
+      dueToday: 20,
+      total: 89,
+      levels: [81, 0, 0, 0, 8],
+      streakDays: 0,
+      reviewedToday: 0,
+      forecast: [20, 20, 20, 20, 1, 0, 0],
+      notes: [
+        ReviewBoxNote(noteId: 'd0', title: 'فصل ۱', subject: 'زیست‌شناسی', total: 81, due: 20, levels: [81, 0, 0, 0, 0]),
+        ReviewBoxNote(noteId: freeDeckId, title: '', total: 8, due: 0, levels: [0, 0, 0, 0, 8]),
+      ],
+    );
+    await show(tester, box, repo: _FakeRepo(ownDecks: _bioDecks(inBox: 81), ownPackages: [_bioPackage], notes: const []));
+    expect(find.text('۱ فصل از ۷ فصل در جعبه'), findsOneWidget);
+    expect(find.text('غشای یاخته و بافت‌ها'), findsOneWidget);
+    expect(find.text('۲۰ کارت امروز'), findsOneWidget);
+    expect(find.text('افزودن'), findsNWidgets(6));
+    // Own cards keep their place under the group.
+    expect(find.text('کارت‌های آزاد'), findsOneWidget);
+    await shoot(tester, 'package');
+    // A long press on a started chapter still opens the deck's actions.
+    await tester.longPress(find.byKey(const ValueKey('deck-d0')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('جعبه'), findsWidgets);
+    await tester.tapAt(const Offset(195, 40));
+    await tester.pumpAndSettle();
+    // Closed, it still says what waits today.
+    await tester.tap(find.text('فلش‌کارت زیست دهم'));
+    await tester.pumpAndSettle();
+    expect(find.text('افزودن'), findsNothing);
+    expect(find.text('۱ فصل از ۷ فصل در جعبه، ۲۰ کارت امروز'), findsOneWidget);
+    await tester.tap(find.text('فلش‌کارت زیست دهم'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('deck-d1')));
+    await tester.pumpAndSettle();
+    expect(find.text('هر روز چند کارت تازه؟'), findsOneWidget);
+  });
+
+  testWidgets('an empty box with bought cards offers those, not making cards', (tester) async {
+    await show(tester, ReviewBox.empty, repo: _FakeRepo(ownDecks: _bioDecks(), ownPackages: [_bioPackage], notes: const []));
+    expect(find.text('کارت‌هایتان آماده است'), findsOneWidget);
+    expect(find.text('کارت مرور بسازید'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('today-strip')));
+    await tester.pumpAndSettle();
+    expect(find.text('الان کدام فصل را می‌خوانید؟'), findsOneWidget);
+  });
+
+  testWidgets('without the packages (an older server) the decks stay single', (tester) async {
+    await show(tester, ReviewBox.empty, repo: _FakeRepo(ownDecks: _bioDecks(), notes: const []));
+    expect(find.textContaining('فصل در جعبه'), findsNothing);
+    expect(find.text('افزودن'), findsNothing);
   });
 }

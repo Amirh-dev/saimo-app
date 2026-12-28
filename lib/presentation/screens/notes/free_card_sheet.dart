@@ -77,7 +77,7 @@ Future<int> showFreeCardSheet(BuildContext context) async {
 }
 
 enum FreeCardKind {
-  question('سوال و جواب', Icons.help_outline_rounded, 'basic'),
+  question('سؤال و جواب', Icons.help_outline_rounded, 'basic'),
   blank('جای خالی', Icons.space_bar_rounded, 'cloze'),
   picture('روی عکس', Icons.image_outlined, 'occlusion');
 
@@ -266,7 +266,7 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
     // The chosen one always shows.
     if (_subject != null && !chips.any((d) => d.name == _subject)) chips.insert(0, DeckChoice(name: _subject!));
     return [
-      const Padding(padding: EdgeInsets.fromLTRB(6, 0, 6, 8), child: NText('تو کدوم دسته؟', size: 12.5, weight: 800, color: AppColors.gray, maxLines: 1)),
+      const Padding(padding: EdgeInsets.fromLTRB(6, 0, 6, 8), child: NText('در کدام دسته؟', size: 12.5, weight: 800, color: AppColors.gray, maxLines: 1)),
       Semantics(
         button: true,
         label: 'انتخاب دسته',
@@ -281,7 +281,7 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
             child: const Row(children: [
               Icon(Icons.search_rounded, size: 20, color: AppColors.gray),
               SizedBox(width: 8),
-              Expanded(child: NText('اسم دسته رو بنویس', size: 14, weight: 600, color: AppColors.gray, maxLines: 1)),
+              Expanded(child: NText('نام دسته را بنویسید', size: 14, weight: 600, color: AppColors.gray, maxLines: 1)),
             ]),
           ),
         ),
@@ -346,19 +346,19 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
   /// What's still missing, said plainly; null when the card is ready.
   String? get _missing => switch (_kind) {
         FreeCardKind.question => _front.text.trim().isEmpty
-            ? 'سوال رو بنویس'
+            ? 'سؤال را بنویسید'
             : _back.text.trim().isEmpty
-                ? 'جواب رو بنویس'
+                ? 'جواب را بنویسید'
                 : null,
         FreeCardKind.blank => _sentence.text.trim().isEmpty
-            ? 'یه جمله بنویس'
+            ? 'یک جمله بنویسید'
             : _picked.isEmpty
-                ? 'روی کلمه‌ای که باید جای خالی بشه بزن'
+                ? 'روی کلمه‌ای که باید جای خالی شود بزنید'
                 : null,
         FreeCardKind.picture => _picture == null
-            ? 'یه عکس بذار'
+            ? 'یک عکس بگذارید'
             : _masks.isEmpty
-                ? 'جاهایی از عکس رو که باید یادت بمونه بپوشون'
+                ? 'جاهایی از عکس را که باید یادتان بماند بپوشانید'
                 : null,
       };
 
@@ -420,7 +420,7 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
         if (mounted) await _showLimit(wanted: drafts.length - ids.length);
         return false;
       }
-      if (mounted) showReToast(context, errorText(e, 'کارت ساخته نشد. دوباره امتحان کن.'), ReToastType.error);
+      if (mounted) showReToast(context, errorText(e, 'کارت ساخته نشد. دوباره امتحان کنید.'), ReToastType.error);
       return false;
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -453,7 +453,7 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
         });
       }
     } catch (e) {
-      if (mounted) showReToast(context, errorText(e, 'برنگشت. دوباره امتحان کن.'), ReToastType.error);
+      if (mounted) showReToast(context, errorText(e, 'برنگشت. دوباره امتحان کنید.'), ReToastType.error);
     }
   }
 
@@ -537,8 +537,8 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
             child: Row(children: [
               const Icon(Icons.check_circle_rounded, size: 20, color: kRightInk),
               const SizedBox(width: 8),
-              Expanded(child: NText('${faNum(_made)} کارت ساختی و رفت تو جعبه', size: 13, weight: 800, color: kRightInk, maxLines: 1)),
-              if (_lastBatch.isNotEmpty) GestureDetector(onTap: _undo, child: const NText('برگردون', size: 12.5, weight: 900, color: kRightInk, maxLines: 1)),
+              Expanded(child: NText('${faNum(_made)} کارت ساختید و به جعبه رفت', size: 13, weight: 800, color: kRightInk, maxLines: 1)),
+              if (_lastBatch.isNotEmpty) GestureDetector(onTap: _undo, child: const NText('برگرداندن', size: 12.5, weight: 900, color: kRightInk, maxLines: 1)),
             ]),
           ),
           const SizedBox(height: 12),
@@ -585,7 +585,7 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
           ),
         Row(children: [
           _Button(
-            label: 'بساز و بعدی',
+            label: 'ساختن و بعدی',
             icon: Icons.add_rounded,
             filled: false,
             onTap: ready && !_saving ? _saveAndNext : null,
@@ -594,10 +594,10 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
           Expanded(
             child: _Button(
               label: _empty && _made > 0
-                  ? 'تموم'
+                  ? 'تمام'
                   : drafts.length > 1
-                      ? '${faNum(drafts.length)} کارت بذار تو جعبه'
-                      : 'بذارش تو جعبه',
+                      ? '${faNum(drafts.length)} کارت را به جعبه ببرید'
+                      : 'به جعبه ببرید',
               filled: true,
               busy: _saving,
               onTap: (ready || (_empty && _made > 0)) && !_saving ? _saveAndClose : null,
@@ -609,7 +609,7 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
   }
 
   List<Widget> _question() => [
-        _Field(label: 'رو: سوال', controller: _front, focusNode: _frontFocus, hint: 'مثلاً یکای شتاب در SI چیه؟'),
+        _Field(label: 'روی کارت: سؤال', controller: _front, focusNode: _frontFocus, hint: 'مثلاً یکای شتاب در SI چیست؟'),
         const SizedBox(height: 10),
         _Field(label: 'پشت: جواب', controller: _back, hint: 'جوابش'),
       ];
@@ -623,12 +623,12 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
     };
     final numbered = groups.length > 1 && !_together;
     return [
-      _Field(label: 'جمله رو بنویس', controller: _sentence, hint: 'مثلاً میتوکندری انرژی سلول رو می‌سازه.', lines: 2),
+      _Field(label: 'جمله را بنویسید', controller: _sentence, hint: 'مثلاً میتوکندری انرژی یاخته را تأمین می‌کند.', lines: 2),
       if (words.isNotEmpty) ...[
         const SizedBox(height: 12),
         const Padding(
           padding: EdgeInsets.fromLTRB(6, 0, 6, 8),
-          child: NText('روی کلمه‌ای که باید جای خالی بشه بزن', size: 12.5, weight: 800, color: AppColors.gray, maxLines: 1),
+          child: NText('روی کلمه‌ای که باید جای خالی شود بزنید', size: 12.5, weight: 800, color: AppColors.gray, maxLines: 1),
         ),
         Wrap(spacing: 6, runSpacing: 10, children: [
           for (var i = 0; i < words.length; i++)
@@ -643,7 +643,7 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
         ]),
         if (groups.length == 1)
           SheetHint(
-            groups.single.$1 == groups.single.$2 ? 'از دو جای خالی به بعد: یک کارت یا چند کارت' : 'کلمه‌های کنار هم با هم یه جای خالی می‌شن',
+            groups.single.$1 == groups.single.$2 ? 'از دو جای خالی به بعد: یک کارت یا چند کارت' : 'کلمه‌های کنار هم با هم یک جای خالی می‌شوند',
             icon: groups.single.$1 == groups.single.$2 ? Icons.info_outline_rounded : Icons.link_rounded,
           ),
       ],
@@ -679,8 +679,8 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
                   : const Column(mainAxisSize: MainAxisSize.min, children: [
                       Icon(Icons.add_photo_alternate_outlined, size: 30, color: AppColors.black1),
                       SizedBox(height: 6),
-                      NText('یه عکس بذار', size: 14, weight: 900, maxLines: 1),
-                      NText('از گالری یا دوربین؛ بعد جاهاش رو می‌پوشونی', size: 12, weight: 600, color: AppColors.gray, maxLines: 1),
+                      NText('یک عکس بگذارید', size: 14, weight: 900, maxLines: 1),
+                      NText('از گالری یا دوربین؛ بعد جاهای مهمش را می‌پوشانید', size: 12, weight: 600, color: AppColors.gray, maxLines: 1),
                     ]),
             ),
           ),
@@ -695,7 +695,7 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
             NText(n == 0 ? 'هنوز جایی پوشیده نشده' : '${faNum(n)} جا پوشیده‌ست', size: 14, weight: 900, maxLines: 1),
             NText(
               n == 0
-                  ? 'روی جاهایی که باید یادت بمونه برچسب بچسبون'
+                  ? 'روی جاهایی که باید یادتان بماند برچسب بچسبانید'
                   : _together
                       ? 'همه در یک کارت'
                       : 'هر برچسب یک کارت جدا: ${faNum(n)} کارت',
@@ -706,9 +706,9 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
             ),
             const SizedBox(height: 4),
             Row(children: [
-              _Link(label: n == 0 ? 'بپوشون' : 'ویرایش جاها', onTap: _drawMasks),
+              _Link(label: n == 0 ? 'پوشاندن' : 'ویرایش جاها', onTap: _drawMasks),
               const SizedBox(width: 14),
-              _Link(label: 'عکس دیگه', gray: true, onTap: _uploading ? null : _pickPicture),
+              _Link(label: 'عکس دیگر', gray: true, onTap: _uploading ? null : _pickPicture),
             ]),
           ]),
         ),
@@ -725,7 +725,7 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
         ),
       ]),
       const SizedBox(height: 8),
-      _Field(label: 'سوال (اگه خواستی)', controller: _pictureQuestion, hint: 'مثلاً اسم این بخش‌ها چیه؟'),
+      _Field(label: 'سؤال (دلخواه)', controller: _pictureQuestion, hint: 'مثلاً اسم این بخش‌ها چیست؟'),
     ];
   }
 
@@ -741,13 +741,13 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
     switch (_kind) {
       case FreeCardKind.question:
         final text = _flipped ? _back.text.trim() : _front.text.trim();
-        face = NText(text.isEmpty ? (_flipped ? 'جواب' : 'سوالی که می‌نویسی') : text,
+        face = NText(text.isEmpty ? (_flipped ? 'جواب' : 'سؤالی که می‌نویسید') : text,
             size: 17, weight: 900, align: TextAlign.center, maxLines: 5, color: text.isEmpty ? AppColors.gray : AppColors.black1);
         hint = text.isEmpty;
       case FreeCardKind.blank:
         if (drafts.isEmpty) {
           final s = _sentence.text.trim();
-          face = NText(s.isEmpty ? 'جمله‌ات این‌جا با جای خالی دیده می‌شه' : s,
+          face = NText(s.isEmpty ? 'جملهٔ شما این‌جا با جای خالی دیده می‌شود' : s,
               size: 16, weight: 800, align: TextAlign.center, maxLines: 4, color: AppColors.gray);
         } else {
           final parts = drafts[at].cloze;
@@ -770,7 +770,7 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
       case FreeCardKind.picture:
         final p = _picture;
         face = p == null
-            ? const NText('جاهایی از عکس که پوشیده می‌شن', size: 15, weight: 800, align: TextAlign.center, color: AppColors.gray, maxLines: 2)
+            ? const NText('جاهایی از عکس که پوشیده می‌شوند', size: 15, weight: 800, align: TextAlign.center, color: AppColors.gray, maxLines: 2)
             : drafts.isEmpty
                 ? MaskedPicture(url: p.url, masks: _masks, open: _flipped)
                 : OcclusionPicture(picture: NetImage(p.url, fit: BoxFit.contain), masks: drafts[at].masks, open: _flipped, radius: 12);
@@ -782,7 +782,7 @@ class _FreeCardSheetState extends State<FreeCardSheet> {
         });
     return Semantics(
       button: true,
-      label: 'برگردوندن کارت',
+      label: 'برگرداندن کارت',
       child: GestureDetector(
         onTap: () => setState(() => _flipped = !_flipped),
         child: Opacity(

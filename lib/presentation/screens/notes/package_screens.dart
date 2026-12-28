@@ -5,7 +5,9 @@ import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_kit.dart';
 import 'package:simo_learn/presentation/screens/notes/pastel_cover.dart';
 import 'package:simo_learn/presentation/screens/notes/sample_screens.dart';
+import 'package:simo_learn/presentation/screens/notes/start_cards_screen.dart';
 import 'package:simo_learn/presentation/widgets/re_dots_loader.dart';
+import 'package:simo_learn/presentation/widgets/re_text.dart';
 import 'package:simo_learn/presentation/widgets/re_toast.dart';
 import 'package:simo_learn/utils/_utils.dart';
 import 'package:solar_icons/solar_icons.dart';
@@ -31,7 +33,7 @@ String _toman(int v) => '${faNum(v)} تومان';
 List<String> packageChips(PackageTotals t) => [
       if (t.notes > 0) t.sections > 0 ? '${faNum(t.notes)} جزوه، ${faNum(t.sections)} بخش' : '${faNum(t.notes)} جزوه',
       if (t.exams > 0) '${faNum(t.exams)} آزمون',
-      if (t.questions > 0) '${faNum(t.questions)} سوال',
+      if (t.questions > 0) '${faNum(t.questions)} سؤال',
       if (t.cards > 0) '${faNum(t.cards)} فلش‌کارت',
     ];
 
@@ -72,15 +74,109 @@ class BoxToggle extends StatelessWidget {
 
 // ------------------------------------------------------------ the package's page
 
+/// A package of card decks only, usually one deck a chapter.
+bool isCardPackage(StoreNote n) {
+  final t = n.package;
+  return n.isPackage && t != null && t.decks > 0 && t.notes == 0 && t.exams == 0;
+}
+
+/// The decks of one package: their short names, and «فصل» or «دسته».
+class DeckNames {
+  DeckNames(List<StoreNote> decks) : parts = [for (final n in distinctNames([for (final d in decks) d.title])) chapterOf(n)];
+
+  /// Each deck's chapter number, if it has one, and its own name.
+  final List<(String?, String)> parts;
+
+  /// Every deck is a chapter of the book.
+  bool get book => parts.isNotEmpty && parts.every((p) => p.$1 != null);
+  String get unit => book ? 'فصل' : 'دسته';
+}
+
+/// A chapter's number (or a card mark) on its colour.
+class ChapterBadge extends StatelessWidget {
+  const ChapterBadge({super.key, required this.index, required this.number, this.size = 40});
+  final int index;
+  final String? number;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final (fill, ink) = packagePalette[index % packagePalette.length];
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(size * 0.32)),
+      child: number == null
+          ? Icon(Icons.style_rounded, size: size * 0.5, color: ink)
+          : NText(toPersianNumber(number!), size: size * 0.42, weight: 1000, color: ink, align: TextAlign.center, maxLines: 1),
+    );
+  }
+}
+
+Widget _heading(String t) => Padding(padding: const EdgeInsets.fromLTRB(4, 22, 4, 10), child: NText(t, size: 18, weight: 1000, maxLines: 1));
+
+/// «چطور کمک می‌کند؟»: how bought cards are used, in three steps.
+class CardSteps extends StatelessWidget {
+  const CardSteps({super.key, this.unit});
+
+  /// What a package is picked by («فصل» or «دسته»); null for a single deck.
+  final String? unit;
+
+  @override
+  Widget build(BuildContext context) {
+    final steps = [
+      switch (unit) {
+        null => ('کارت‌ها را به جعبهٔ لایتنر ببرید', 'شما می‌گویید هر روز چند کارت تازه بیاید'),
+        'فصل' => ('فصلی را که می‌خوانید انتخاب کنید', 'کارت‌هایش به جعبهٔ لایتنر شما می‌رود'),
+        _ => ('یک دسته را انتخاب کنید', 'کارت‌هایش به جعبهٔ لایتنر شما می‌رود'),
+      },
+      ('هر روز چند دقیقه مرور کنید', 'سؤال را ببینید، جواب بدهید و کارت را برگردانید'),
+      ('سخت‌ها زودتر برمی‌گردند', 'هر کارت پیش از فراموش شدن دوباره می‌آید'),
+    ];
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _heading('چطور کمک می‌کند؟'),
+      NCard(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        child: Column(children: [
+          for (final (i, (title, sub)) in steps.indexed)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 7),
+              child: Row(children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: packagePalette[i].$1, shape: BoxShape.circle),
+                  child: NText(faNum(i + 1), size: 14, weight: 1000, color: packagePalette[i].$2, maxLines: 1),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    NText(title, size: 14, weight: 900, maxLines: 1),
+                    NText(sub, size: 12, weight: 600, color: AppColors.gray, maxLines: 2),
+                  ]),
+                ),
+              ]),
+            ),
+        ]),
+      ),
+    ]);
+  }
+}
+
 /// The hero and the parts of a package, for [NoteDetailScreen].
 class PackageBody extends StatelessWidget {
-  const PackageBody({super.key, required this.detail, required this.onOpen, required this.onSample});
+  const PackageBody({super.key, required this.detail, required this.onOpen, required this.onSample, this.onCards});
 
   final NoteDetail detail;
 
   /// Opens a free section of one of the notes.
   final void Function(NoteSample) onSample;
   final void Function(StoreNote) onOpen;
+
+  /// Once owned: which cards go into the box, and how many a day.
+  final VoidCallback? onCards;
 
   @override
   Widget build(BuildContext context) {
@@ -89,7 +185,9 @@ class PackageBody extends StatelessWidget {
     final notes = detail.items.where((n) => !n.isExam && !n.isDeck).toList();
     final exams = detail.items.where((n) => n.isExam).toList();
     final decks = detail.items.where((n) => n.isDeck).toList();
-    final deckNames = distinctNames([for (final d in decks) d.title]);
+    final names = DeckNames(decks);
+    final cardsOnly = decks.isNotEmpty && notes.isEmpty && exams.isEmpty;
+    final withCards = detail.items.where((n) => !n.isExam && n.cardCount > 0);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Container(
         padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
@@ -107,15 +205,69 @@ class PackageBody extends StatelessWidget {
             BookCover(title: note.title, subject: note.subject, cover: note.coverUrl, width: _heroCover(note)),
           ]),
           const SizedBox(height: 14),
-          Wrap(spacing: 6, runSpacing: 6, children: [for (final c in packageChips(totals)) _chip(c, ink: Kit.blueInk)]),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final c in cardsOnly ? ['${faNum(decks.length)} ${names.unit}', '${faNum(totals.cards)} کارت'] : packageChips(totals)) _chip(c, ink: Kit.blueInk),
+          ]),
         ]),
       ),
+      if (note.owned && onCards != null && withCards.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        NCard(
+          onTap: onCards,
+          child: Row(children: [
+            const BoxIcon(size: 22, color: AppColors.black1),
+            const SizedBox(width: 10),
+            Expanded(
+              child: NText(withCards.any((n) => n.cardsLeft > 0) ? 'اضافه کردن کارت‌ها به جعبه' : 'تعداد کارت تازه در روز', size: 14, weight: 800, maxLines: 1),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: AppColors.gray),
+          ]),
+        ),
+      ],
       if (detail.description != null) ...[
         const SizedBox(height: 14),
         NText(detail.description!, size: 13.5, weight: 500, height: 1.9),
       ],
-      if (!note.owned) SamplesBlock(samples: detail.samples, cardSamples: detail.cardSamples, onSection: onSample),
-      const Padding(padding: EdgeInsets.fromLTRB(4, 22, 4, 10), child: NText('توی این بسته', size: 18, weight: 1000)),
+      if (!note.owned && cardsOnly) CardSteps(unit: names.unit),
+      if (!note.owned)
+        if (cardsOnly && detail.cardSamples.isNotEmpty)
+          SampleCardPair(samples: detail.cardSamples, unit: names.unit)
+        else
+          SamplesBlock(samples: detail.samples, cardSamples: detail.cardSamples, onSection: onSample),
+      _heading(cardsOnly ? '${names.unit}‌های این بسته' : 'در این بسته'),
+      if (cardsOnly)
+        NCard(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          child: Column(children: [
+            for (final (i, n) in decks.indexed)
+              Semantics(
+                button: true,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onOpen(n),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(children: [
+                      ChapterBadge(index: i, number: names.parts[i].$1, size: 28),
+                      const SizedBox(width: 10),
+                      Expanded(child: NText(names.parts[i].$2, size: 13.5, weight: 800, maxLines: 2, height: 1.5)),
+                      const SizedBox(width: 8),
+                      NText(
+                        [
+                          '${faNum(n.cardCount)} کارت',
+                          if (note.owned && (n.progress?.cardsInBox ?? 0) > 0) 'در جعبه' else if (!note.owned && n.owned) 'دارید',
+                        ].join('، '),
+                        size: 12,
+                        weight: 600,
+                        color: AppColors.gray,
+                        maxLines: 1,
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
+          ]),
+        ),
       for (final n in notes)
         _Part(
           art: BookCover(title: n.title, subject: n.subject, cover: n.coverUrl, width: 46, showLabel: false),
@@ -128,34 +280,30 @@ class PackageBody extends StatelessWidget {
         _Part(
           art: _icon(Kit.mint, Kit.mintInk, SolarIconsBold.clipboardCheck),
           title: '${faNum(exams.length)} آزمون',
-          sub: '${faNum(exams.fold<int>(0, (a, e) => a + e.questionCount))} سوال',
+          sub: '${faNum(exams.fold<int>(0, (a, e) => a + e.questionCount))} سؤال',
           extra: _ExamList(exams: exams, onOpen: onOpen),
         ),
-      for (final (i, n) in decks.indexed)
-        _Part(
-          art: n.coverUrl == null
-              ? _icon(Kit.yellow, Kit.yellowInk, Icons.style_rounded)
-              : BookCover(title: n.title, subject: n.subject, cover: n.coverUrl, width: 46, showLabel: false),
-          title: deckNames[i],
-          sub: 'دستهٔ فلش‌کارت، ${faNum(n.cardCount)} کارت',
-          price: _alone(n),
-          onTap: () => onOpen(n),
+      if (!cardsOnly)
+        for (final (i, n) in decks.indexed)
+          _Part(
+            art: n.coverUrl == null
+                ? _icon(Kit.yellow, Kit.yellowInk, Icons.style_rounded)
+                : BookCover(title: n.title, subject: n.subject, cover: n.coverUrl, width: 46, showLabel: false),
+            title: names.parts[i].$1 == null ? names.parts[i].$2 : 'فصل ${toPersianNumber(names.parts[i].$1!)}، ${names.parts[i].$2}',
+            sub: 'دستهٔ فلش‌کارت، ${faNum(n.cardCount)} کارت',
+            price: _alone(n),
+            onTap: () => onOpen(n),
+          ),
+      if (!cardsOnly)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+          child: NText('${note.owned ? '' : 'پس از خرید، '}هر کدام را در بخش خودش در کوله‌پشتی می‌بینید.', size: 12.5, weight: 600, color: AppColors.gray, height: 1.8),
         ),
-      if (totals.cards > 0)
-        _Part(
-          art: _icon(Kit.yellow, Kit.yellowInk, Icons.style_rounded),
-          title: '${faNum(totals.cards)} فلش‌کارت',
-          sub: 'بعد از خرید هر کدوم رو خواستی بذار تو جعبه',
-        ),
-      const Padding(
-        padding: EdgeInsets.fromLTRB(6, 6, 6, 0),
-        child: NText('هر کدوم بعد از خرید می‌ره تو تب خودش تو کوله‌پشتی.', size: 12.5, weight: 600, color: AppColors.gray, height: 1.8),
-      ),
     ]);
   }
 
   static String? _alone(StoreNote n) {
-    if (n.owned) return 'داری';
+    if (n.owned) return 'دارید';
     if (n.comesWithNote) return 'فقط در بسته';
     if (n.isFree) return 'رایگان';
     return 'جدا ${faNum(n.priceToman)}';
@@ -229,7 +377,7 @@ class _ExamListState extends State<_ExamList> {
                 const SizedBox(width: 10),
                 Expanded(child: NText(e.title, size: 13, weight: 800, maxLines: 1)),
                 if (e.isFree && !e.comesWithNote) ...[_chip('رایگان', fill: kRightSoft, ink: kRightInk), const SizedBox(width: 8)],
-                NText('${faNum(e.questionCount)} سوال', size: 11.5, weight: 600, color: AppColors.gray, maxLines: 1),
+                NText('${faNum(e.questionCount)} سؤال', size: 11.5, weight: 600, color: AppColors.gray, maxLines: 1),
               ]),
             ),
           ),
@@ -240,7 +388,7 @@ class _ExamListState extends State<_ExamList> {
             child: Padding(
               padding: const EdgeInsets.only(top: 4, bottom: 6),
               child: Row(children: [
-                NText('${faNum(rest)} آزمون دیگه رو ببین', size: 12.5, weight: 900, maxLines: 1),
+                NText('${faNum(rest)} آزمون دیگر را ببینید', size: 12.5, weight: 900, maxLines: 1),
                 const Icon(Icons.expand_more_rounded, size: 20, color: AppColors.gray),
               ]),
             ),
@@ -252,10 +400,13 @@ class _ExamListState extends State<_ExamList> {
 
 /// The package's price and buy button.
 class PackageBuyBar extends StatelessWidget {
-  const PackageBuyBar({super.key, required this.note, required this.buying, required this.onBuy, this.label = 'خرید بسته'});
+  const PackageBuyBar({super.key, required this.note, required this.buying, required this.onBuy, this.confirming = false, this.label = 'خرید بسته'});
   final StoreNote note;
   final String label;
   final bool buying;
+
+  /// Paid, waiting for the bank: no second purchase meanwhile.
+  final bool confirming;
   final VoidCallback onBuy;
 
   @override
@@ -264,11 +415,13 @@ class PackageBuyBar extends StatelessWidget {
     return Row(children: [
       Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         NText(note.isFree ? 'رایگان' : _toman(note.priceToman), size: 17, weight: 1000, maxLines: 1),
-        if (separate > note.priceToman) NText('جدا جدا ${faNum(separate)}', size: 12, weight: 600, color: AppColors.gray, maxLines: 1),
+        if (note.listPriceToman > note.priceToman && !note.isFree) DiscountLine(note: note)
+        else if (separate > note.priceToman) NText('جدا جدا ${faNum(separate)}', size: 12, weight: 600, color: AppColors.gray, maxLines: 1)
+        else if (!note.isFree) const NText('یک بار، برای همیشه', size: 11.5, weight: 600, color: AppColors.gray, maxLines: 1),
       ]),
       const SizedBox(width: 14),
       Expanded(
-        child: GestureDetector(
+        child: confirming ? const ConfirmingPayment() : GestureDetector(
           onTap: buying ? null : onBuy,
           child: Container(
             height: 54,
@@ -283,6 +436,20 @@ class PackageBuyBar extends StatelessWidget {
       ),
     ]);
   }
+}
+
+/// In place of the buy button while the bank confirms a payment.
+class ConfirmingPayment extends StatelessWidget {
+  const ConfirmingPayment({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        height: 54,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(100)),
+        child: const NText('پرداخت در حال تأیید است', size: 14, weight: 800, maxLines: 1),
+      );
 }
 
 /// A row on a note's or exam's page: it also comes in this package.
@@ -300,7 +467,7 @@ class InPackageRow extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              NText('تو «${package.title}» هم هست', size: 13.5, weight: 900, maxLines: 1),
+              NText('در «${package.title}» هم هست', size: 13.5, weight: 900, maxLines: 2, height: 1.5),
               if (package.package != null) NText(packageChips(package.package!).join('، '), size: 11.5, weight: 600, color: Kit.muted, maxLines: 1),
             ]),
           ),
@@ -314,12 +481,15 @@ class InPackageRow extends StatelessWidget {
 /// The hero, a few sample cards and the packages of a card deck, for
 /// [NoteDetailScreen]. Before buying only the fronts are shown.
 class DeckBody extends StatelessWidget {
-  const DeckBody({super.key, required this.detail, required this.onOpen, required this.onPick, required this.onReview});
+  const DeckBody({super.key, required this.detail, required this.onOpen, required this.onPick, required this.onReview, this.onDaily});
 
   final NoteDetail detail;
   final void Function(StoreNote) onOpen;
   final VoidCallback onPick;
   final VoidCallback onReview;
+
+  /// Changes how many new cards come a day.
+  final VoidCallback? onDaily;
 
   @override
   Widget build(BuildContext context) {
@@ -347,7 +517,7 @@ class DeckBody extends StatelessWidget {
           Wrap(spacing: 6, runSpacing: 6, children: [
             _chip('${faNum(note.cardCount)} فلش‌کارت', ink: Kit.yellowInk),
             if (note.subject.isNotEmpty) _chip([note.subject, gradeLabel(note.grade)].where((s) => s.isNotEmpty).join('، '), ink: Kit.yellowInk),
-            if (note.owned) _chip('${faNum(inBox)} تا تو جعبه', fill: kRightSoft, ink: kRightInk),
+            if (note.owned) _chip('${faNum(inBox)} تا در جعبه', fill: kRightSoft, ink: kRightInk),
           ]),
         ]),
       ),
@@ -368,6 +538,18 @@ class DeckBody extends StatelessWidget {
               Icon(Icons.chevron_right_rounded, color: AppColors.gray),
             ]),
           ),
+        if (inBox > 0 && onDaily != null) ...[
+          const SizedBox(height: 10),
+          NCard(
+            onTap: onDaily,
+            child: const Row(children: [
+              Icon(Icons.today_rounded, size: 22, color: AppColors.black1),
+              SizedBox(width: 10),
+              Expanded(child: NText('تعداد کارت تازه در روز', size: 14, weight: 800, maxLines: 1)),
+              Icon(Icons.chevron_right_rounded, color: AppColors.gray),
+            ]),
+          ),
+        ],
         if (due > 0) ...[
           const SizedBox(height: 10),
           NCard(
@@ -381,8 +563,9 @@ class DeckBody extends StatelessWidget {
           ),
         ],
       ],
+      if (!note.owned) const CardSteps(),
       if (!note.owned && detail.cardSamples.isNotEmpty) ...[
-        const Padding(padding: EdgeInsets.fromLTRB(4, 22, 4, 2), child: NText('قبل از خرید ورق بزن', size: 18, weight: 1000, maxLines: 1)),
+        const Padding(padding: EdgeInsets.fromLTRB(4, 22, 4, 2), child: NText('پیش از خرید امتحان کنید', size: 18, weight: 1000, maxLines: 1)),
         CardSamples(samples: detail.cardSamples),
       ] else if (detail.cardPreview.isNotEmpty) ...[
         Padding(
@@ -393,8 +576,8 @@ class DeckBody extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
           child: NText(
             note.owned
-                ? 'برای دیدن همه و انتخاب کارت‌ها، «کارت‌های این دسته» رو بزن.'
-                : '${faNum(detail.cardPreview.length)} کارت از ${faNum(note.cardCount)} تا${topics.isEmpty ? '' : '، از ${topics.join('، ')}'}. جوابشون بعد از خرید باز می‌شه.',
+                ? 'برای دیدن همه و انتخاب کارت‌ها، روی «${note.cardsLeft > 0 ? 'ببینید' : 'کارت‌های این دسته'}» بزنید.'
+                : '${faNum(detail.cardPreview.length)} کارت از ${faNum(note.cardCount)} تا${topics.isEmpty ? '' : '، از ${topics.join('، ')}'}. جواب آن‌ها پس از خرید باز می‌شود.',
             size: 12.5,
             weight: 600,
             color: AppColors.gray,
@@ -417,10 +600,6 @@ class DeckBody extends StatelessWidget {
         }),
       ],
       if (!note.owned) ...[
-        const Padding(
-          padding: EdgeInsets.fromLTRB(6, 16, 6, 0),
-          child: NText('بعد از خرید، هر کارتی رو که خواستی می‌ذاری تو جعبهٔ لایتنرت و هر روز مرورش می‌کنی.', size: 12.5, weight: 600, color: AppColors.gray, height: 1.8),
-        ),
         for (final p in detail.packages) ...[
           const SizedBox(height: 12),
           InPackageRow(package: p, onTap: () => onOpen(p)),
@@ -432,8 +611,9 @@ class DeckBody extends StatelessWidget {
 
 // ------------------------------------------------------------ right after buying: which cards go into the box
 
-/// After buying a package (or from the backpack later): the cards of its notes,
-/// one button for all of them, and a tap on any card opens the gallery.
+/// Picking cards by hand: the cards of [parts], one button for all of them,
+/// and a tap on any card opens the gallery. Pops true when «همه» was tapped on
+/// more than [kAllAtOnceLimit] cards: the caller asks how many a day.
 class CardPickScreen extends StatefulWidget {
   const CardPickScreen({super.key, required this.parts, this.justBought = false, this.title});
 
@@ -495,6 +675,10 @@ class _CardPickScreenState extends State<CardPickScreen> {
     final repo = NotesStore.instance.repository;
     final cards = _cards;
     if (repo == null || cards == null || _adding) return;
+    if (cards.length - _inBox > kAllAtOnceLimit) {
+      Navigator.of(context).pop(true);
+      return;
+    }
     setState(() => _adding = true);
     try {
       for (final id in {for (final c in cards) c.noteId}) {
@@ -505,12 +689,32 @@ class _CardPickScreenState extends State<CardPickScreen> {
       }
       NotesStore.instance.changed();
       if (!mounted) return;
-      showReToast(context, 'همهٔ کارت‌ها رفت تو جعبه.', ReToastType.success);
+      showReToast(context, 'همهٔ کارت‌ها به جعبه رفت.', ReToastType.success);
       Navigator.of(context).pop();
     } catch (error) {
-      if (mounted) showReToast(context, errorText(error, 'کارت‌ها اضافه نشد. دوباره امتحان کن.'), ReToastType.error);
+      if (mounted) showReToast(context, errorText(error, 'کارت‌ها اضافه نشد. دوباره امتحان کنید.'), ReToastType.error);
     } finally {
       if (mounted) setState(() => _adding = false);
+    }
+  }
+
+  final _busy = <PickedCard>{};
+
+  /// The box switch on a card: straight into the box or out of it.
+  Future<void> _toggle(PickedCard c) async {
+    final repo = NotesStore.instance.repository;
+    if (repo == null || _adding || !_busy.add(c)) return;
+    final on = !c.card.inBox;
+    setState(() => c.card = c.card.withInBox(on));
+    try {
+      await repo.setInBox(c.noteId, ReviewSource.card, c.card.key, on);
+      NotesStore.instance.changed();
+    } catch (error) {
+      c.card = c.card.withInBox(!on);
+      if (mounted) showReToast(context, errorText(error, 'این کار انجام نشد. دوباره امتحان کنیدید.'), ReToastType.error);
+    } finally {
+      _busy.remove(c);
+      if (mounted) setState(() {});
     }
   }
 
@@ -542,44 +746,44 @@ class _CardPickScreenState extends State<CardPickScreen> {
                           : Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                               const Icon(Icons.done_all_rounded, size: 22, color: Colors.white),
                               const SizedBox(width: 8),
-                              NText(_inBox == 0 ? 'همهٔ ${faNum(cards.length)} تا رو بذار تو جعبه' : '${faNum(left)} تای باقی‌مونده رو هم بذار',
+                              NText(_inBox == 0 ? 'همهٔ ${faNum(cards.length)} تا را به جعبه ببرید' : '${faNum(left)} کارت باقی‌مانده را هم ببرید',
                                   size: 15.5, weight: 900, color: Colors.white, maxLines: 1),
                             ]),
                     ),
                   ),
                 TextButton(
                   onPressed: () => Navigator.of(context).pop(),
-                  child: NText(left == 0 ? 'تموم' : 'بعداً انتخاب می‌کنم', size: 13.5, weight: 800, color: AppColors.gray, maxLines: 1),
+                  child: NText(left == 0 ? 'تمام' : 'بعداً انتخاب می‌کنم', size: 13.5, weight: 800, color: AppColors.gray, maxLines: 1),
                 ),
               ]),
             ),
       child: ListView(padding: EdgeInsets.zero, children: [
-        NotesTopBar(title: widget.title ?? (widget.justBought ? 'بسته مال تو شد' : 'کارت‌های بسته'), close: true),
+        NotesTopBar(title: widget.title ?? (widget.justBought ? 'بسته مال شما شد' : 'کارت‌های بسته'), close: true),
         if (widget.justBought && !(widget.parts.length == 1 && widget.parts.first.isDeck))
           Container(
             margin: const EdgeInsets.fromLTRB(18, 4, 18, 0),
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
             decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(22), boxShadow: notesSoftShadow),
             child: Column(children: [
-              for (final n in widget.parts.where((n) => !n.isExam)) _done(n.title, n.isDeck ? 'تو فلش‌کارت‌ها' : 'تو جزوه‌ها'),
-              if (widget.parts.any((n) => n.isExam)) _done('${faNum(widget.parts.where((n) => n.isExam).length)} آزمون', 'تو آزمون‌ها'),
+              for (final n in widget.parts.where((n) => !n.isExam)) _done(n.title, n.isDeck ? 'در فلش‌کارت‌ها' : 'در جزوه‌ها'),
+              if (widget.parts.any((n) => n.isExam)) _done('${faNum(widget.parts.where((n) => n.isExam).length)} آزمون', 'در آزمون‌ها'),
             ]),
           ),
         if (_failed)
-          NMessage(title: 'کارت‌ها باز نشد', body: 'اینترنتت رو چک کن.', action: 'دوباره امتحان کن', onAction: _load)
+          NMessage(title: 'کارت‌ها باز نشد', body: 'اینترنت خود را بررسی کنید.', action: 'دوباره امتحان کنید', onAction: _load)
         else if (cards == null)
           const Padding(padding: EdgeInsets.all(40), child: Center(child: ReDotsLoader(color: AppColors.black1)))
         else if (cards.isNotEmpty) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(22, 22, 22, 4),
             child: Row(children: [
-              const Expanded(child: NText('کدوم کارت‌ها بره تو جعبه؟', size: 18, weight: 1000, maxLines: 1)),
+              const Expanded(child: NText('کدام کارت‌ها به جعبه بروند؟', size: 18, weight: 1000, maxLines: 1)),
               _chip('${faNum(_inBox)} از ${faNum(cards.length)}', fill: kRightSoft, ink: kRightInk),
             ]),
           ),
           const Padding(
             padding: EdgeInsets.fromLTRB(22, 0, 22, 16),
-            child: NText('روی هر کارت بزن تا بزرگش ببینی و ورق بزنی.', size: 12.5, weight: 600, color: AppColors.gray, maxLines: 2),
+            child: NText('دکمهٔ گوشهٔ هر کارت آن را به جعبه می‌برد. برای بزرگ دیدن، روی خود کارت بزنید.', size: 12.5, weight: 600, color: AppColors.gray, maxLines: 2),
           ),
           ..._groups(cards),
           const SizedBox(height: 20),
@@ -628,7 +832,7 @@ class _CardPickScreenState extends State<CardPickScreen> {
               for (var k = start; k < end; k++)
                 GestureDetector(
                   onTap: () => _openGallery(k),
-                  child: CardThumb(card: cards[k], width: w, height: w * 1.2),
+                  child: CardThumb(card: cards[k], width: w, height: w * 1.2, onToggle: () => _toggle(cards[k])),
                 ),
             ]);
           }),
@@ -641,8 +845,11 @@ class _CardPickScreenState extends State<CardPickScreen> {
 
 /// A small card: a note-coloured frame with its front, and the box switch.
 class CardThumb extends StatelessWidget {
-  const CardThumb({super.key, required this.card, this.width = 106, this.height = 128, this.toggle = true});
+  const CardThumb({super.key, required this.card, this.width = 106, this.height = 128, this.toggle = true, this.onToggle});
   final PickedCard card;
+
+  /// A tap on the box switch itself.
+  final VoidCallback? onToggle;
   final double width;
   final double height;
   final bool toggle;
@@ -679,6 +886,21 @@ class CardThumb extends StatelessWidget {
             ),
           ),
           if (toggle) PositionedDirectional(top: -7, end: -7, child: BoxToggle(on: card.card.inBox, size: 28)),
+          // Taps outside the card don't reach it, so the switch is tapped
+          // through its corner of the card.
+          if (toggle && onToggle != null)
+            PositionedDirectional(
+              top: 0,
+              end: 0,
+              width: 44,
+              height: 44,
+              child: Semantics(
+                button: true,
+                toggled: card.card.inBox,
+                label: card.card.inBox ? 'برداشتن از جعبه' : 'گذاشتن در جعبه',
+                child: GestureDetector(key: ValueKey('box-${card.card.key}'), behavior: HitTestBehavior.opaque, onTap: onToggle),
+              ),
+            ),
         ]),
       );
 }
@@ -768,7 +990,7 @@ class _CardGalleryScreenState extends State<CardGalleryScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() => c.card = c.card.withInBox(!on));
-      showReToast(context, errorText(error, 'کار ناموفق بود. دوباره امتحان کن.'), ReToastType.error);
+      showReToast(context, errorText(error, 'کار ناموفق بود. دوباره امتحان کنید.'), ReToastType.error);
     } finally {
       if (mounted) setState(() => _busy.remove(i));
     }
@@ -783,7 +1005,7 @@ class _CardGalleryScreenState extends State<CardGalleryScreen> {
     final text = back
         ? card.back
         : picture
-            ? 'اسم جاهای پوشیده چیه؟'
+            ? 'نام جاهای پوشیده چیست؟'
             : card.front;
     return Column(mainAxisSize: MainAxisSize.min, children: [
       if (picture)
@@ -793,7 +1015,7 @@ class _CardGalleryScreenState extends State<CardGalleryScreen> {
       if ((picture || image != null) && text.isNotEmpty) const SizedBox(height: 12),
       if (text.isNotEmpty || (!picture && image == null))
         Text(
-          text.isEmpty ? 'این کارت متنی نداره.' : text,
+          text.isEmpty ? 'این کارت متنی ندارد.' : text,
           style: Kit.style(size: picture ? 15 : 20, weight: 900, color: Kit.ink, height: 1.8),
           textAlign: TextAlign.center,
         ),
@@ -830,7 +1052,7 @@ class _CardGalleryScreenState extends State<CardGalleryScreen> {
                 const Spacer(),
                 NText('${faNum(_index + 1)} از ${faNum(cards.length)}', size: 15, weight: 900, color: Colors.white, maxLines: 1),
                 const Spacer(),
-                widget.sample ? _chip('نمونه', fill: AppColors.primary, ink: Colors.white) : _chip('${faNum(_inBox)} تا تو جعبه', fill: kRightFill, ink: Colors.white),
+                widget.sample ? _chip('نمونه', fill: AppColors.primary, ink: Colors.white) : _chip('${faNum(_inBox)} تا در جعبه', fill: kRightFill, ink: Colors.white),
               ]),
             ),
             const SizedBox(height: 24),
@@ -877,7 +1099,7 @@ class _CardGalleryScreenState extends State<CardGalleryScreen> {
                                 Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                                   const Icon(Icons.touch_app_rounded, size: 17, color: Kit.muted),
                                   const SizedBox(width: 4),
-                                  NText(back ? 'بزن تا سوال رو ببینی' : 'بزن تا جوابش رو ببینی', size: 12, weight: 700, color: Kit.muted, maxLines: 1),
+                                  NText(back ? 'بزنید تا سؤال را ببینید' : 'بزنید تا جوابش را ببینید', size: 12, weight: 700, color: Kit.muted, maxLines: 1),
                                 ]),
                               ]),
                             ),
@@ -919,7 +1141,7 @@ class _CardGalleryScreenState extends State<CardGalleryScreen> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    NText(widget.sample ? (_flipped.contains(_index) ? 'سوالش رو ببین' : 'جوابش رو ببین') : current.card.inBox ? 'تو جعبه‌ست؛ بزن تا برش داری' : 'بذارش تو جعبه', size: 13.5, weight: 900, color: Colors.white, maxLines: 1),
+                    NText(widget.sample ? (_flipped.contains(_index) ? 'دیدن سؤال' : 'دیدن جواب') : current.card.inBox ? 'در جعبه است؛ برای برداشتن بزنید' : 'به جعبه ببرید', size: 13.5, weight: 900, color: Colors.white, maxLines: 1),
                   ]),
                 ),
                 const Spacer(),
@@ -986,8 +1208,8 @@ class CardsLeftRow extends StatelessWidget {
         child: Row(children: [
           const Icon(Icons.style_rounded, size: 22, color: Kit.yellowInk),
           const SizedBox(width: 10),
-          Expanded(child: NText('${faNum(left)} کارت $what هنوز تو جعبه نیست', size: 13, weight: 800, maxLines: 1)),
-          const NText('ببین', size: 13, weight: 900, maxLines: 1),
+          Expanded(child: NText('${faNum(left)} کارت $what هنوز در جعبه نیست', size: 13, weight: 800, maxLines: 1)),
+          const NText('ببینید', size: 13, weight: 900, maxLines: 1),
           const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.gray),
         ]),
       );

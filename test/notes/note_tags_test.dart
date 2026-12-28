@@ -56,8 +56,8 @@ void main() {
     final s = _Server(unknown: ['tags', 'samples', 'noteStoreTags']);
     final d = await NotesRepository(s).detail('n1');
     expect(d.samples, isEmpty);
-    // First with the whole sample cards, then without them, then without tags.
-    expect(s.queries.length, 3);
+    // First with the discount and the whole sample cards, then without them, then without tags.
+    expect(s.queries.length, 4);
     expect(s.queries.last, NoteDetail.queryV3);
     s.queries.clear();
     await NotesRepository(s).myNotes();

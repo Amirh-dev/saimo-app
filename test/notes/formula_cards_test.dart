@@ -85,7 +85,7 @@ void main() {
     );
     expect(find.textContaining(r'\frac', findRichText: true), findsNothing);
     await _shot(tester, 'cards-cloze-front');
-    await tester.tap(find.text('نشونم بده'));
+    await tester.tap(find.text('دیدن جواب'));
     await tester.pumpAndSettle();
     expect(find.textContaining(r'\frac', findRichText: true), findsNothing);
     expect(find.byType(Math), findsWidgets);
@@ -112,7 +112,7 @@ void main() {
 
   testWidgets('review: a basic card with a formula answer is typeset', (tester) async {
     await _review(tester, _item(ReviewKind.basic, front: 'سرعت متوسط چیه؟', back: _tex));
-    await tester.tap(find.text('نشونم بده'));
+    await tester.tap(find.text('دیدن جواب'));
     await tester.pumpAndSettle();
     expect(find.textContaining(r'\frac', findRichText: true), findsNothing);
     expect(find.byType(Math), findsWidgets);

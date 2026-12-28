@@ -147,7 +147,6 @@ void main() {
       expect(find.byType(InlinePhotoThumb), findsOneWidget);
       expect(find.textContaining('[[', findRichText: true), findsNothing);
       // The page is grid paper; a block not in the box has no card mark.
-      expect(find.byKey(const ValueKey('paper-plain')), findsNothing);
       expect(find.bySemanticsLabel('کارت از این بخش'), findsNothing);
       await shoot(tester, 'read');
       // A tap on the small photo opens it big.
@@ -175,10 +174,10 @@ void main() {
       await shoot(tester, 'write-picked');
     });
 
-    testWidgets('writing: plain paper, «تمام»; a photo tapped in the text gets «داخل متن | بلاک | حذف»', (tester) async {
+    testWidgets('writing: the same paper, «تمام»; a photo tapped in the text gets «داخل متن | بلاک | حذف»', (tester) async {
       final n = note();
       await show(tester, n, editing: true);
-      expect(find.byKey(const ValueKey('paper-plain')), findsOneWidget);
+      expect(find.byType(KitPaper), findsOneWidget);
       expect(find.byKey(const ValueKey('own-done')), findsOneWidget);
       expect(find.text('در حال نوشتن'), findsOneWidget);
       expect(find.bySemanticsLabel('کارت از این بخش'), findsNothing);

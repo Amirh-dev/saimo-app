@@ -19,6 +19,7 @@ import 'package:simo_learn/presentation/screens/notes/notes_tab.dart';
 import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/package_screens.dart';
 import 'package:simo_learn/presentation/screens/notes/sample_screens.dart';
+import 'package:simo_learn/presentation/screens/notes/start_cards_screen.dart';
 import 'package:simo_learn/presentation/widgets/re_button.dart';
 import 'package:simo_learn/presentation/widgets/re_dots_loader.dart';
 import 'package:simo_learn/presentation/widgets/re_toast.dart';
@@ -27,12 +28,16 @@ import 'package:solar_icons/solar_icons.dart';
 
 /// A note's page: what is in it, its sections, and buying or continuing.
 class NoteDetailScreen extends StatefulWidget {
-  const NoteDetailScreen({super.key, required this.noteId, this.preview});
+  const NoteDetailScreen({super.key, required this.noteId, this.preview, this.openPayment});
 
   final String noteId;
 
   /// The list's copy, shown while the details load.
   final StoreNote? preview;
+
+  /// Stands in for the bank page in tests.
+  @visibleForTesting
+  final Future<PaymentWebViewResult?> Function()? openPayment;
 
   @override
   State<NoteDetailScreen> createState() => _NoteDetailScreenState();
@@ -43,10 +48,19 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
   bool _failed = false;
   bool _buying = false;
 
+  /// A purchase the bank answered but hasn't confirmed yet. It is asked about
+  /// while this page is open; the server finishes such payments in minutes.
+  String? _confirming;
+  Timer? _confirmTimer;
+  int _confirmTries = 0;
+  bool _checking = false;
+  late final AppLifecycleListener _lifecycle;
+
   @override
   void initState() {
     super.initState();
     NotesStore.instance.addListener(_storeChanged);
+    _lifecycle = AppLifecycleListener(onResume: _checkConfirming);
     AppAnalytics.instance
       ..screen('note_detail')
       ..noteOpened(widget.noteId);
@@ -56,6 +70,8 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
   @override
   void dispose() {
     NotesStore.instance.removeListener(_storeChanged);
+    _confirmTimer?.cancel();
+    _lifecycle.dispose();
     super.dispose();
   }
 
@@ -66,6 +82,10 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
   /// How long a fetched page is trusted. Reading, a test or buying here marks
   /// it for refetching at once; a new version of the note shows on the shelf.
   static const _fresh = Duration(hours: 1);
+
+  /// Something not bought yet is asked for again much sooner: a payment may
+  /// have been confirmed meanwhile, or the price changed.
+  static const _freshToBuy = Duration(minutes: 1);
 
   /// The kept copy shows at once; the server is asked only when it's old,
   /// something was done here, or the shelf says the note changed.
@@ -78,7 +98,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
     if (kept != null && mounted && _detail == null) setState(() => _detail = kept);
     final listed = widget.preview?.updatedAt ?? '';
     final changed = listed.isNotEmpty && kept != null && kept.note.updatedAt != listed;
-    if (!force && kept != null && !changed && NotesRepository.detailFresh(widget.noteId, _fresh)) return;
+    if (!force && kept != null && !changed && NotesRepository.detailFresh(widget.noteId, kept.note.owned ? _fresh : _freshToBuy)) return;
     try {
       final d = await repo.detail(widget.noteId);
       NotesStore.instance.reportResult(null);
@@ -90,7 +110,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
   }
 
   /// Offline only what's kept can be looked at; says so and returns true.
-  bool _offlineStop([String text = 'آفلاینی؛ وقتی اینترنت وصل شد این کار رو بکن.']) {
+  bool _offlineStop([String text = 'آفلاین هستید؛ وقتی اینترنت وصل شد، دوباره بزنید.']) {
     if (!NotesStore.instance.offline) return false;
     showReToast(context, text, ReToastType.info);
     return true;
@@ -101,12 +121,12 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
   Future<void> _openSection(NoteSection section) async {
     final d = _detail;
     if (d == null) return;
-    if (_offlineStop('درسنامه‌ها آنلاین باز میشن؛ وقتی وصل شدی بزن.')) return;
+    if (_offlineStop('درسنامه‌ها آنلاین باز می‌شوند؛ وقتی اینترنت وصل شد، بزنید.')) return;
     if (section.locked) {
       if (!d.note.owned) {
-        showReToast(context, 'برای این بخش اول جزوه رو بخر.', ReToastType.info);
+        showReToast(context, 'برای دیدن این بخش، اول جزوه را بخرید.', ReToastType.info);
       } else {
-        showReToast(context, 'اول پیش‌آزمون رو بده.', ReToastType.info);
+        showReToast(context, 'اول پیش‌آزمون را بدهید.', ReToastType.info);
       }
       return;
     }
@@ -119,7 +139,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
   Future<void> _startTest(NoteTestKind kind) async {
     final d = _detail;
     if (d == null) return;
-    if (_offlineStop('آزمون اینترنت می‌خواد؛ وقتی وصل شدی بزن.')) return;
+    if (_offlineStop('آزمون به اینترنت نیاز دارد؛ وقتی وصل شد، بزنید.')) return;
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NoteTestScreen(detail: d, kind: kind)));
     await _load();
   }
@@ -131,14 +151,14 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
       await repo.skipPretest(widget.noteId);
       await _load();
     } catch (_) {
-      if (mounted) showReToast(context, 'کار ناموفق بود. دوباره امتحان کن.', ReToastType.error);
+      if (mounted) showReToast(context, 'کار ناموفق بود. دوباره امتحان کنید.', ReToastType.error);
     }
   }
 
   Future<void> _buy() async {
     final repo = NotesStore.instance.repository;
     final d = _detail;
-    if (repo == null || d == null || _buying || _offlineStop()) return;
+    if (repo == null || d == null || _buying || _confirming != null || _offlineStop()) return;
     setState(() => _buying = true);
     // Web: open the tab inside the tap, or the browser blocks it.
     PaymentTab? tab;
@@ -156,40 +176,87 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
       final redirect = start.redirectUrl;
       if (redirect == null) {
         tab?.close();
-        if (mounted) showReToast(context, 'پرداخت شروع نشد. دوباره امتحان کن.', ReToastType.error);
+        if (mounted) showReToast(context, 'پرداخت شروع نشد. دوباره امتحان کنید.', ReToastType.error);
         return;
       }
       tab?.navigate(redirect);
       if (!mounted) return;
-      await Navigator.of(context).push<PaymentWebViewResult>(MaterialPageRoute(
-        builder: (_) => kIsWeb
-            ? PaymentTabScreen(
-                redirectURL: redirect,
-                tab: tab,
-                checkStatus: () async => (await repo.purchaseStatus(start.purchaseId)).status,
-              )
-            : PaymentWebViewScreen(redirectURL: redirect),
-      ));
+      final ended = widget.openPayment != null
+          ? await widget.openPayment!()
+          : await Navigator.of(context).push<PaymentWebViewResult>(MaterialPageRoute(
+              builder: (_) => kIsWeb
+                  ? PaymentTabScreen(
+                      redirectURL: redirect,
+                      tab: tab,
+                      checkStatus: () async => (await repo.purchaseStatus(start.purchaseId)).status,
+                    )
+                  : PaymentWebViewScreen(redirectURL: redirect),
+            ));
+      // Closed by the student before the bank answered: nothing to wait for.
+      final left = ended != PaymentWebViewResult.completed;
       // Ask the server, whatever way the payment screen closed: the bank may
       // have finished even if the student left early.
       var status = await repo.purchaseStatus(start.purchaseId).catchError((Object _) => start);
-      for (var i = 0; i < 3 && status.status == 'PENDING'; i++) {
+      for (var i = 0; !left && i < 3 && status.status == 'PENDING'; i++) {
         await Future<void>.delayed(const Duration(seconds: 2));
         status = await repo.purchaseStatus(start.purchaseId).catchError((Object _) => status);
       }
       if (!mounted) return;
       if (status.owned) {
         await _bought();
-      } else if (status.status == 'PENDING') {
-        showReToast(context, 'پرداختت در حال تأییده. چند دقیقه دیگه دوباره سر بزن.', ReToastType.info);
+      } else if (status.status == 'PENDING' && !left) {
+        _waitForBank(start.purchaseId);
+      } else if (left) {
+        showReToast(context, 'پرداخت کامل نشد. هر وقت خواستید، دوباره خرید را بزنید.', ReToastType.info);
       } else {
-        showReToast(context, 'پرداخت انجام نشد.', ReToastType.error);
+        showReToast(context, 'پرداخت انجام نشد. می‌توانید دوباره امتحان کنید.', ReToastType.error);
       }
     } catch (error) {
       tab?.close();
-      if (mounted) showReToast(context, errorText(error, 'خرید ناموفق بود. دوباره امتحان کن.'), ReToastType.error);
+      if (!mounted) return;
+      if (error.toString().contains('already being confirmed')) {
+        showReToast(context, _confirmingText, ReToastType.info);
+      } else {
+        showReToast(context, errorText(error, 'خرید ناموفق بود. دوباره امتحان کنید.'), ReToastType.error);
+      }
     } finally {
       if (mounted) setState(() => _buying = false);
+    }
+  }
+
+  static const _confirmingText = 'بانک هنوز پرداخت شما را تأیید نکرده است. معمولاً چند دقیقه طول می‌کشد و لازم نیست دوباره بپردازید.';
+
+  void _waitForBank(String purchaseId) {
+    showReToast(context, _confirmingText, ReToastType.info);
+    setState(() => _confirming = purchaseId);
+    _confirmTries = 0;
+    _confirmTimer?.cancel();
+    _confirmTimer = Timer.periodic(const Duration(seconds: 20), (_) => _checkConfirming());
+  }
+
+  Future<void> _checkConfirming() async {
+    final repo = NotesStore.instance.repository;
+    final id = _confirming;
+    // Only while this page is the one on screen: a purchase opens the next one.
+    if (repo == null || id == null || _checking || !mounted || ModalRoute.of(context)?.isCurrent == false) return;
+    _checking = true;
+    try {
+      final status = await repo.purchaseStatus(id);
+      if (!mounted) return;
+      // After ten minutes the button comes back; the server still refuses a
+      // second payment while the first one is open.
+      if (status.status == 'PENDING' && ++_confirmTries < 30) return;
+      _confirmTimer?.cancel();
+      setState(() => _confirming = null);
+      if (status.owned) {
+        await _bought();
+      } else if (status.status != 'PENDING') {
+        showReToast(context, 'پرداخت انجام نشد. می‌توانید دوباره امتحان کنید.', ReToastType.error);
+      }
+    } catch (_) {
+      // No connection for a moment: the next round asks again.
+    } finally {
+      _checking = false;
     }
   }
 
@@ -200,32 +267,41 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
     }
     final package = _detail?.note.isPackage ?? false;
     final deck = _detail?.note.isDeck ?? false;
-    if (!package && !deck) showReToast(context, 'جزوه مال تو شد!', ReToastType.success);
+    if (!package && !deck) showReToast(context, 'این جزوه حالا مال شماست.', ReToastType.success);
     NotesStore.instance.changed();
     await _load(force: true);
     final d = _detail;
     if (deck && d != null && mounted) {
-      // Straight to the pick: which of its cards go into the box.
-      await _pickCards(justBought: true);
+      // Straight to the first review: how many new cards a day.
+      await _startCards(justBought: true);
       return;
     }
     if (!package || d == null || !mounted) return;
-    // Every part is the student's now; next, which cards go into the box.
+    // Every part is the student's now; next, which chapter to start with.
     if (d.items.any((n) => !n.isExam && n.cardCount > 0)) {
-      await _pickCards(justBought: true);
+      await _startCards(justBought: true);
     } else {
-      showReToast(context, 'بسته مال تو شد!', ReToastType.success);
+      showReToast(context, 'این بسته حالا مال شماست.', ReToastType.success);
     }
   }
 
-  Future<void> _pickCards({bool justBought = false}) async {
+  /// Which chapter (of a package), how many new cards a day, first review.
+  Future<void> _startCards({bool justBought = false}) async {
     final d = _detail;
     if (d == null || _offlineStop()) return;
     await Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => d.note.isDeck
-          ? CardPickScreen(parts: [d.note], justBought: justBought, title: justBought ? 'فلش‌کارت‌ها مال تو شد' : d.note.title)
-          : CardPickScreen(parts: d.items, justBought: justBought),
+      builder: (_) => StartCardsScreen(parts: d.note.isDeck ? [d.note] : d.items, justBought: justBought),
     ));
+    await _load(force: true);
+  }
+
+  /// A deck's cards, to pick by hand; one not started yet starts first.
+  Future<void> _pickCards() async {
+    final d = _detail;
+    if (d == null) return;
+    if (d.note.progress?.cardsInBox == 0) return _startCards();
+    if (_offlineStop()) return;
+    await pickNoteCards(context, [d.note], title: d.note.title);
     await _load(force: true);
   }
 
@@ -241,14 +317,14 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
   /// note's own page first.
   Future<void> _openSample(NoteSample s) async {
     final repo = NotesStore.instance.repository;
-    if (repo == null || _openingSample || _offlineStop('درسنامه‌ها آنلاین باز میشن؛ وقتی وصل شدی بزن.')) return;
+    if (repo == null || _openingSample || _offlineStop('درسنامه‌ها آنلاین باز می‌شوند؛ وقتی اینترنت وصل شد، بزنید.')) return;
     _openingSample = true;
     try {
       final d = await repo.detail(s.noteId);
       if (!mounted) return;
       await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NoteReaderScreen(detail: d, sectionKey: s.sectionKey)));
     } catch (error) {
-      if (mounted) showReToast(context, errorText(error, 'این بخش باز نشد. دوباره امتحان کن.'), ReToastType.error);
+      if (mounted) showReToast(context, errorText(error, 'این بخش باز نشد. دوباره امتحان کنید.'), ReToastType.error);
     } finally {
       _openingSample = false;
     }
@@ -266,7 +342,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
       child: _failed && d == null
           ? Column(children: [
               const NotesTopBar(title: 'جزوه'),
-              Expanded(child: NMessage(title: 'جزوه باز نشد', body: 'اینترنتت رو چک کن.', action: 'دوباره امتحان کن', onAction: _load)),
+              Expanded(child: NMessage(title: 'جزوه باز نشد', body: 'اینترنت خود را بررسی کنید.', action: 'دوباره امتحان کنید', onAction: _load)),
             ])
           : RefreshIndicator(
               color: AppColors.black1,
@@ -276,7 +352,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                 children: [
                   // A package and a deck have their own coloured hero.
                   if (note != null && (note.isPackage || note.isDeck))
-                    NotesTopBar(title: note.isDeck ? 'فلش‌کارت' : 'بسته')
+                    NotesTopBar(title: note.isDeck ? 'فلش‌کارت' : isCardPackage(note) ? 'بستهٔ فلش‌کارت' : 'بسته')
                   else
                     _hero(note),
                   Padding(
@@ -329,25 +405,12 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
         detail: d,
         onOpen: _openOther,
         onPick: _pickCards,
-        onReview: () => _offlineStop('مرور اینترنت می‌خواد؛ وقتی وصل شدی بزن.') ? null : openReview(context, noteId: note.id),
+        onDaily: _startCards,
+        onReview: () => _offlineStop('مرور به اینترنت نیاز دارد؛ وقتی وصل شد، بزنید.') ? null : openReview(context, noteId: note.id),
       );
     }
     if (note.isPackage) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        PackageBody(detail: d, onOpen: _openOther, onSample: _openSample),
-        if (note.owned && d.items.any((n) => !n.isExam && n.cardCount > 0)) ...[
-          const SizedBox(height: 12),
-          NCard(
-            onTap: _pickCards,
-            child: const Row(children: [
-              BoxIcon(size: 22, color: AppColors.black1),
-              SizedBox(width: 10),
-              Expanded(child: NText('کارت‌های بسته رو انتخاب کن', size: 14, weight: 700)),
-              Icon(Icons.chevron_right_rounded, color: AppColors.gray),
-            ]),
-          ),
-        ],
-      ]);
+      return PackageBody(detail: d, onOpen: _openOther, onSample: _openSample, onCards: _startCards);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -390,7 +453,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                   tint: kBlueSoft,
                   iconColor: kBlueInk,
                   title: 'پیش‌آزمون',
-                  trailing: '${faNum(d.pretestCount)} سوال',
+                  trailing: '${faNum(d.pretestCount)} سؤال',
                   onTap: note.owned ? () => _startTest(NoteTestKind.pretest) : null,
                 ),
               if (d.chapters case final chapters?)
@@ -417,7 +480,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
         if (note.owned && (note.progress?.boxCount ?? 0) > 0) ...[
           const SizedBox(height: 12),
           NCard(
-            onTap: () => _offlineStop('مرور اینترنت می‌خواد؛ وقتی وصل شدی بزن.') ? null : openReview(context, noteId: note.id),
+            onTap: () => _offlineStop('مرور به اینترنت نیاز دارد؛ وقتی وصل شد، بزنید.') ? null : openReview(context, noteId: note.id),
             child: Row(children: [
               const BoxIcon(size: 22, color: AppColors.black1),
               const SizedBox(width: 10),
@@ -442,12 +505,12 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
           color: AppColors.whiteSec,
           boxShadow: [BoxShadow(color: Color(0x0F000000), blurRadius: 24, offset: Offset(0, -6))],
         ),
-        child: PackageBuyBar(note: note, buying: _buying, onBuy: _buy),
+        child: PackageBuyBar(note: note, buying: _buying, confirming: _confirming != null, onBuy: _buy),
       );
     }
     if (!note.owned && note.comesWithNote && d.packages.isNotEmpty) {
       // Sold only inside a package: the button opens it.
-      button = ReButton(text: 'بسته‌ش رو ببین', onPressed: () => _openOther(d.packages.first));
+      button = ReButton(text: 'دیدن بسته', onPressed: () => _openOther(d.packages.first));
     } else if (note.isDeck) {
       if (note.owned) return null;
       return Container(
@@ -456,7 +519,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
           color: AppColors.whiteSec,
           boxShadow: [BoxShadow(color: Color(0x0F000000), blurRadius: 24, offset: Offset(0, -6))],
         ),
-        child: PackageBuyBar(note: note, buying: _buying, onBuy: _buy, label: 'خرید فلش‌کارت‌ها'),
+        child: PackageBuyBar(note: note, buying: _buying, confirming: _confirming != null, onBuy: _buy, label: 'خرید فلش‌کارت‌ها'),
       );
     } else if (!note.owned) {
       final free = d.sections.where((s) => s.free).firstOrNull;
@@ -465,6 +528,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           NText(note.isFree ? 'رایگان' : faNum(note.priceToman), size: 18, weight: 900),
+          if (note.listPriceToman > note.priceToman && !note.isFree) DiscountLine(note: note) else
           NText(note.isFree ? 'برای همیشه' : 'تومان، برای همیشه', size: 11, weight: 600, color: AppColors.gray),
         ],
       );
@@ -482,20 +546,24 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
           ),
           const SizedBox(width: 8),
         ],
-        Expanded(child: ReButton(text: note.isFree ? 'برداشتن رایگان' : 'خرید جزوه', isLoading: _buying, onPressed: _buy)),
+        Expanded(
+          child: _confirming != null
+              ? const ConfirmingPayment()
+              : ReButton(text: note.isFree ? 'برداشتن رایگان' : 'خرید جزوه', isLoading: _buying, onPressed: _buy),
+        ),
       ]);
     } else if (d.pretestPending) {
       button = Column(mainAxisSize: MainAxisSize.min, children: [
         ReButton(text: 'شروع پیش‌آزمون', onPressed: () => _startTest(NoteTestKind.pretest)),
         TextButton(
           onPressed: _skipPretest,
-          child: const NText('بدون پیش‌آزمون برو سراغ درسنامه', size: 13, weight: 600, color: AppColors.gray, align: TextAlign.center),
+          child: const NText('رفتن به درسنامه بدون پیش‌آزمون', size: 13, weight: 600, color: AppColors.gray, align: TextAlign.center),
         ),
       ]);
     } else {
       final next = d.nextSection;
       button = ReButton(
-        text: next == null ? 'شروع' : (next.read ? 'دوباره بخون: ${next.title}' : 'ادامه: ${next.title}'),
+        text: next == null ? 'شروع' : (next.read ? 'دوباره بخوانید: ${next.title}' : 'ادامه: ${next.title}'),
         onPressed: next == null ? null : () => _openSection(next),
       );
     }

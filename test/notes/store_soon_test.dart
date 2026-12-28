@@ -32,7 +32,7 @@ void main() {
     ));
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    expect(find.text('فروشگاه داره آماده می‌شه'), findsOneWidget);
+    expect(find.text('فروشگاه به‌زودی باز می‌شود'), findsOneWidget);
     expect(find.text('جزوه‌های هوشمند'), findsOneWidget);
 
     const dir = String.fromEnvironment('SHOT_DIR');
@@ -45,7 +45,7 @@ void main() {
       File('$dir/store-soon.png').writeAsBytesSync(bytes!);
     }
 
-    await tester.tap(find.text('باشه، منتظرم'));
+    await tester.tap(find.text('منتظر می‌مانم'));
     await tester.pumpAndSettle();
     expect(find.byType(StoreSoonScreen), findsNothing);
   });

@@ -141,9 +141,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('۲ کارت انتخاب شد'), findsOneWidget);
     await shoot(tester, 'picked');
-    await tester.tap(find.text('ببر به دستهٔ دیگه'));
+    await tester.tap(find.text('بردن به دستهٔ دیگر'));
     await tester.pumpAndSettle();
-    expect(find.text('ببرشون به کدوم دسته؟'), findsOneWidget);
+    expect(find.text('به کدام دسته بروند؟'), findsOneWidget);
     await shoot(tester, 'move');
     await tester.tap(find.text('گردش مواد'));
     await tester.pumpAndSettle();
@@ -151,7 +151,7 @@ void main() {
     expect(repo.moves.single.$2, 'گردش مواد');
     expect(find.text('۱ کارت'), findsOneWidget);
     await shoot(tester, 'moved');
-    await tester.tap(find.text('برگردون'));
+    await tester.tap(find.text('برگرداندن'));
     await tester.pumpAndSettle();
     expect(repo.moves.last.$2, 'زیست');
     expect(find.text('۳ کارت'), findsOneWidget);
@@ -211,7 +211,7 @@ void main() {
       await tester.pumpAndSettle();
     }
     await tester.pump(const Duration(seconds: 5));
-    expect(find.text('این کارت‌ها تموم شد'), findsOneWidget);
+    expect(find.text('این کارت‌ها تمام شد'), findsOneWidget);
     expect(repo.rated, ['1']);
     await shoot(tester, 'done');
   });

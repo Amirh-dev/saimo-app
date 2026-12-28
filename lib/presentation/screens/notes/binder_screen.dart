@@ -25,12 +25,17 @@ class BinderActions {
     required this.addTopics,
     required this.reload,
     required this.deleteNotes,
+    required this.review,
   });
+
+  /// Today's cards of [noteIds] together; [title] names them at the end.
+  final Future<void> Function(List<String> noteIds, String title) review;
 
   final Future<void> Function(OwnNote note) openOwn;
   final Future<void> Function(StoreNote note) openBought;
 
-  /// A new note, starting in [subject] and [chapter].
+  /// A new note, in [subject] ('' = no binder); [chapter] null: the sheet
+  /// offers the binder's chapters, the one written in last chosen.
   final Future<void> Function({String? subject, String? chapter}) write;
 
   /// A long press on an own note (edit, name, subject and chapter, delete).
@@ -167,9 +172,12 @@ class BinderScreen extends StatefulWidget {
 class _BinderScreenState extends State<BinderScreen> {
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<List<Binder>>(
-      valueListenable: widget.binders,
-      builder: (context, all, _) {
+    return ListenableBuilder(
+      // The store has the cards waiting today.
+      listenable: Listenable.merge([widget.binders, NotesStore.instance]),
+      builder: (context, _) {
+        final all = widget.binders.value;
+        final due = _dueByNote();
         Binder? binder;
         for (final b in all) {
           if (b.key == widget.binderKey) binder = b;
@@ -184,15 +192,21 @@ class _BinderScreenState extends State<BinderScreen> {
             children: [
               NotesTopBar(
                 title: loose ? 'بقیه جزوه‌ها' : b.label,
-                trailing: loose ? null : _NewChapterPill(onTap: () => widget.actions.addTopics(b.label, null, context)),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (!loose) ...[
+                    _BarPill(key: const ValueKey('new-chapter'), label: 'فصل تازه', onTap: () => widget.actions.addTopics(b.label, null, context)),
+                    const SizedBox(width: 8),
+                  ],
+                  _BarPill(key: const ValueKey('new-note'), label: 'جزوه', main: true, onTap: () => widget.actions.write(subject: b.label)),
+                ]),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
                 child: ValueListenableBuilder<String?>(
                   valueListenable: ReadingSpots.instance.lastNote,
                   builder: (context, last, _) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    _Hero(binder: b, loose: loose),
-                    for (final c in chapters) _chapter(b, c, last: last),
+                    _Hero(binder: b, loose: loose, due: _dueIn(b, due), onReview: () => _review(b, due)),
+                    for (final c in chapters) _chapter(b, c, due, last: last),
                   ]),
                 ),
               ),
@@ -203,13 +217,33 @@ class _BinderScreenState extends State<BinderScreen> {
     );
   }
 
-  Widget _chapter(Binder b, BinderChapter c, {String? last}) {
+  static Map<String, int> _dueByNote() {
+    final out = <String, int>{};
+    for (final n in NotesStore.instance.box.notes) {
+      if (n.due > 0) out[n.noteId] = (out[n.noteId] ?? 0) + n.due;
+    }
+    return out;
+  }
+
+  static Iterable<String> _ids(Binder b) => [...b.own.map((n) => n.id), ...b.bought.map((n) => n.id)];
+
+  static int _dueIn(Binder b, Map<String, int> due) => _ids(b).fold(0, (s, id) => s + (due[id] ?? 0));
+
+  void _review(Binder b, Map<String, int> due) => widget.actions.review(
+        [
+          for (final id in _ids(b))
+            if ((due[id] ?? 0) > 0) id
+        ],
+        b.loose ? 'بقیه جزوه‌ها' : 'دفتر ${b.label}',
+      );
+
+  Widget _chapter(Binder b, BinderChapter c, Map<String, int> due, {String? last}) {
     final rows = [
       for (final n in c.own)
         isPending(n)
             ? _PendingRow(note: n, onTap: () => widget.actions.openOwn(n), onLongPress: () => widget.actions.ownActions(n, context))
-            : _OwnRow(note: n, last: n.id == last, onTap: () => widget.actions.openOwn(n), onLongPress: () => widget.actions.ownActions(n, context)),
-      for (final n in c.bought) _BoughtRow(note: n, last: n.id == last, onTap: () => widget.actions.openBought(n)),
+            : _OwnRow(note: n, due: due[n.id] ?? 0, last: n.id == last, onTap: () => widget.actions.openOwn(n), onLongPress: () => widget.actions.ownActions(n, context)),
+      for (final n in c.bought) _BoughtRow(note: n, due: due[n.id] ?? 0, last: n.id == last, onTap: () => widget.actions.openBought(n)),
     ];
     final pending = c.pending.length;
     return _Card(
@@ -289,7 +323,11 @@ class _BinderScreenState extends State<BinderScreen> {
 }
 
 class _Hero extends StatelessWidget {
-  const _Hero({required this.binder, required this.loose});
+  const _Hero({required this.binder, required this.loose, required this.due, required this.onReview});
+
+  /// Cards of this binder waiting today.
+  final int due;
+  final VoidCallback onReview;
 
   final Binder binder;
   final bool loose;
@@ -302,28 +340,77 @@ class _Hero extends StatelessWidget {
     final parts = [
       if (chapters > 0) '${faNum(chapters)} فصل',
       '${faNum(binder.count - pending)} جزوه',
-      if (pending > 0) '${faNum(pending)} مونده',
+      if (pending > 0) '${faNum(pending)} مانده',
       if (cards > 0) '${faNum(cards)} کارت',
     ];
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(color: AppColors.white, borderRadius: BorderRadius.circular(24), boxShadow: notesSoftShadow),
-      child: Row(children: [
-        BinderCover(label: binder.label, loose: loose, tabs: loose ? 0 : chapters, width: 58, showLabel: false),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            NText(loose ? 'جزوه‌های بدون درس' : 'دفتر ${binder.label}', size: 16, weight: 1000, maxLines: 1),
-            NText(parts.join('، '), size: 12, weight: 700, color: AppColors.gray, maxLines: 1),
-            if (loose) ...[
-              const SizedBox(height: 4),
-              const NText('جزوه رو نگه دار و «درس و فصل» رو بزن تا بره تو دفترش.', size: 11.5, weight: 600, color: AppColors.gray, height: 1.7),
-            ],
+      child: Column(children: [
+        Row(children: [
+          BinderCover(label: binder.label, loose: loose, tabs: loose ? 0 : chapters, width: 58, showLabel: false),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              NText(loose ? 'جزوه‌های بدون درس' : 'دفتر ${binder.label}', size: 16, weight: 1000, maxLines: 1),
+              NText(parts.join('، '), size: 12, weight: 700, color: AppColors.gray, maxLines: 1),
+              if (loose) ...[
+                const SizedBox(height: 4),
+                const NText('روی جزوه نگه دارید و «درس و فصل» را بزنید تا به دفترش برود.', size: 11.5, weight: 600, color: AppColors.gray, height: 1.7),
+              ],
+            ]),
+          ),
+        ]),
+        if (due > 0) ...[
+          const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Divider(color: AppColors.gray2, height: 1)),
+          Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                NText('${faNum(due)} کارت برای مرور امروز', size: 14, weight: 900, maxLines: 1),
+                // 15 seconds a card, as everywhere.
+                NText('${loose ? 'فقط از همین جزوه‌ها' : 'فقط از همین دفتر'}، حدود ${faNum((due / 4).ceil())} دقیقه', size: 11.5, weight: 600, color: AppColors.gray, maxLines: 1),
+              ]),
+            ),
+            const SizedBox(width: 10),
+            Semantics(
+              container: true,
+              button: true,
+              label: 'مرور کارت‌های این دفتر',
+              excludeSemantics: true,
+              child: GestureDetector(
+                key: const ValueKey('binder-review'),
+                onTap: onReview,
+                child: Container(
+                  height: 44,
+                  padding: const EdgeInsetsDirectional.fromSTEB(14, 0, 18, 0),
+                  decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(100)),
+                  child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                    Directionality(textDirection: TextDirection.ltr, child: Icon(Icons.play_arrow_rounded, size: 20, color: Colors.white)),
+                    SizedBox(width: 6),
+                    NText('مرور', size: 13.5, weight: 900, color: Colors.white, maxLines: 1),
+                  ]),
+                ),
+              ),
+            ),
           ]),
-        ),
+        ],
       ]),
     );
   }
+}
+
+/// «۴ کارت امروز» at the end of a note's row.
+class _DuePill extends StatelessWidget {
+  const _DuePill(this.due);
+
+  final int due;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(color: AppColors.primary.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(100)),
+        child: NText('${faNum(due)} کارت امروز', size: 11, weight: 900, color: AppColors.primary, maxLines: 1),
+      );
 }
 
 class _Card extends StatelessWidget {
@@ -429,7 +516,9 @@ class _Row extends StatelessWidget {
 }
 
 class _OwnRow extends StatelessWidget {
-  const _OwnRow({required this.note, required this.onTap, required this.onLongPress, this.last = false});
+  const _OwnRow({required this.note, required this.onTap, required this.onLongPress, this.due = 0, this.last = false});
+
+  final int due;
 
   final OwnNote note;
   final VoidCallback onTap;
@@ -444,6 +533,7 @@ class _OwnRow extends StatelessWidget {
       lead: _Dotted(on: last, child: const NoteIcon(Icons.description_outlined)),
       title: note.title,
       sub: note.cardCount > 0 ? '${faNum(note.cardCount)} کارت' : 'بدون کارت',
+      trailing: due > 0 ? _DuePill(due) : null,
       onTap: onTap,
       onLongPress: onLongPress,
     );
@@ -482,7 +572,9 @@ class ReadDot extends StatelessWidget {
 }
 
 class _BoughtRow extends StatelessWidget {
-  const _BoughtRow({required this.note, required this.onTap, this.last = false});
+  const _BoughtRow({required this.note, required this.onTap, this.due = 0, this.last = false});
+
+  final int due;
 
   final StoreNote note;
   final VoidCallback onTap;
@@ -490,7 +582,7 @@ class _BoughtRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _Row(lead: _Dotted(on: last, child: const NoteIcon(Icons.auto_stories_outlined)), title: note.title, sub: 'جزوه آماده', onTap: onTap);
+    return _Row(lead: _Dotted(on: last, child: const NoteIcon(Icons.auto_stories_outlined)), title: note.title, sub: 'جزوه آماده', trailing: due > 0 ? _DuePill(due) : null, onTap: onTap);
   }
 }
 
@@ -519,7 +611,7 @@ class NoteIcon extends StatelessWidget {
   }
 }
 
-/// A topic only named so far: faded, with «بنویس».
+/// A topic only named so far: faded, with «نوشتن».
 class _PendingRow extends StatelessWidget {
   const _PendingRow({required this.note, required this.onTap, required this.onLongPress});
 
@@ -536,7 +628,7 @@ class _PendingRow extends StatelessWidget {
       trailing: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(100)),
-        child: const NText('بنویس', size: 12, weight: 900, maxLines: 1),
+        child: const NText('نوشتن', size: 12, weight: 900, maxLines: 1),
       ),
       onTap: onTap,
       onLongPress: onLongPress,
@@ -544,29 +636,34 @@ class _PendingRow extends StatelessWidget {
   }
 }
 
-/// «فصل تازه» in the binder's top bar.
-class _NewChapterPill extends StatelessWidget {
-  const _NewChapterPill({required this.onTap});
+/// «+ جزوه» (dark) and «فصل تازه» in the binder's top bar.
+class _BarPill extends StatelessWidget {
+  const _BarPill({super.key, required this.label, required this.onTap, this.main = false});
 
+  final String label;
+  final bool main;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final ink = main ? Colors.white : AppColors.black1;
     return Semantics(
       button: true,
-      label: 'فصل تازه',
+      label: main ? 'جزوهٔ تازه در این دفتر' : label,
       excludeSemantics: true,
       child: GestureDetector(
-        key: const ValueKey('new-chapter'),
         onTap: onTap,
         child: Container(
-          height: 38,
-          padding: const EdgeInsetsDirectional.fromSTEB(10, 0, 14, 0),
-          decoration: BoxDecoration(color: AppColors.white, borderRadius: BorderRadius.circular(100), border: Border.all(color: AppColors.gray2, width: 1.5)),
-          child: const Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.add_rounded, size: 18, color: AppColors.black1),
-            SizedBox(width: 4),
-            NText('فصل تازه', size: 12.5, weight: 900, maxLines: 1),
+          height: 40,
+          padding: EdgeInsetsDirectional.fromSTEB(main ? 10 : 14, 0, 14, 0),
+          decoration: BoxDecoration(
+            color: main ? AppColors.inverse : AppColors.white,
+            borderRadius: BorderRadius.circular(100),
+            border: main ? null : Border.all(color: AppColors.gray2, width: 1.5),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (main) ...[Icon(Icons.add_rounded, size: 18, color: ink), const SizedBox(width: 4)],
+            NText(label, size: 12.5, weight: 900, color: ink, maxLines: 1),
           ]),
         ),
       ),

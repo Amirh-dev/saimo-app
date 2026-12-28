@@ -104,7 +104,7 @@ void main() {
     expect(find.byType(CardsLeftHint), findsNothing);
     await tester.tap(find.text('روی عکس'));
     await tester.pumpAndSettle();
-    expect(find.text('کارت‌های رایگان روی عکس تموم شده'), findsOneWidget);
+    expect(find.text('کارت‌های رایگان روی عکس تمام شده'), findsOneWidget);
     await shoot(tester, 'hint-picture');
   });
 
@@ -121,18 +121,18 @@ void main() {
     await openSheet(tester, repo);
     await tester.tap(find.text('جای خالی'));
     await tester.pumpAndSettle();
-    expect(find.text('۱ کارت جای خالی رایگان دیگه می‌تونی بسازی'), findsOneWidget);
+    expect(find.text('۱ کارت جای خالی رایگان دیگر می‌توانید بسازید'), findsOneWidget);
     await tester.enterText(find.byType(TextField).first, 'میتوکندری انرژی سلول رو به شکل ATP می‌سازه.');
     await tester.pumpAndSettle();
     await tester.tap(find.text('میتوکندری'));
     await tester.tap(find.text('ATP'));
     await tester.pumpAndSettle();
     await shoot(tester, 'hint-blank');
-    await tester.tap(find.text('۲ کارت بذار تو جعبه'));
+    await tester.tap(find.text('۲ کارت را به جعبه ببرید'));
     await tester.pumpAndSettle();
     expect(repo.made, isEmpty);
     expect(find.byType(CardLimitSheet), findsOneWidget);
-    expect(find.text('فقط ۱ کارت جای خالی رایگان مونده'), findsOneWidget);
+    expect(find.text('فقط ۱ کارت جای خالی رایگان مانده'), findsOneWidget);
     expect(find.text('۴۹ از ۵۰'), findsOneWidget);
     await shoot(tester, 'sheet-batch');
     await tester.tap(find.text('باشه'));
@@ -142,7 +142,7 @@ void main() {
     // «همه در یک کارت» makes one card: it fits.
     await tester.tap(find.text('همه در یک کارت'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('بذارش تو جعبه'));
+    await tester.tap(find.text('به جعبه ببرید'));
     await tester.pumpAndSettle();
     expect(repo.made.length, 1);
   });
@@ -157,24 +157,24 @@ void main() {
     }
 
     await write();
-    await tester.tap(find.text('بساز و بعدی'));
+    await tester.tap(find.text('ساختن و بعدی'));
     await tester.pumpAndSettle();
     expect(repo.made.length, 1);
-    expect(find.text('کارت‌های رایگان سوال و جواب تموم شده'), findsOneWidget);
+    expect(find.text('کارت‌های رایگان سؤال و جواب تمام شده'), findsOneWidget);
 
     await write();
-    await tester.tap(find.text('بساز و بعدی'));
+    await tester.tap(find.text('ساختن و بعدی'));
     await tester.pumpAndSettle();
     expect(repo.made.length, 1);
-    expect(find.text('کارت‌های رایگان سوال و جواب تموم شد'), findsOneWidget);
+    expect(find.text('کارت‌های رایگان سؤال و جواب تمام شد'), findsOneWidget);
     expect(find.text('۵۰ از ۵۰'), findsOneWidget);
     await shoot(tester, 'sheet');
     await tester.tap(find.text('باشه'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('برگردون'));
+    await tester.tap(find.text('برگرداندن'));
     await tester.pumpAndSettle();
-    expect(find.text('۱ کارت سوال و جواب رایگان دیگه می‌تونی بسازی'), findsOneWidget);
+    expect(find.text('۱ کارت سؤال و جواب رایگان دیگر می‌توانید بسازید'), findsOneWidget);
   });
 
   testWidgets('the server refuses (the phone was behind): the lock shows', (tester) async {
@@ -184,9 +184,9 @@ void main() {
     await tester.enterText(find.byType(TextField).at(0), 'یکای شتاب');
     await tester.enterText(find.byType(TextField).at(1), 'متر بر مجذور ثانیه');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('بذارش تو جعبه'));
+    await tester.tap(find.text('به جعبه ببرید'));
     await tester.pumpAndSettle();
     expect(find.byType(CardLimitSheet), findsOneWidget);
-    expect(find.text('کارت‌های رایگان سوال و جواب تموم شد'), findsOneWidget);
+    expect(find.text('کارت‌های رایگان سؤال و جواب تمام شد'), findsOneWidget);
   });
 }

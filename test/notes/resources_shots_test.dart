@@ -177,16 +177,16 @@ void main() {
     NotesStore.instance.attach(_FakeRepo());
     NotesStore.instance.set(_box());
     await show(tester, const BoxScreen(), height: 1250);
-    expect(find.text('هفته پیش رو'), findsOneWidget);
+    expect(find.text('هفتهٔ پیش رو'), findsOneWidget);
     await shoot(tester, 'box');
   });
 
   for (final (name, box, expectText) in [
-    ('box-midway', _box(due: 7, reviewed: 5), '۵ از ۱۲ کارت رو مرور کردی'),
-    ('box-spread', _box(due: 16, spread: 84), '۸۴ کارت از روزهای قبل مونده بود؛ پخششون کردیم تو ۳ روز، از امروز.'),
-    ('box-done', _box(due: 0, reviewed: 12), 'امروز تمومه!'),
+    ('box-midway', _box(due: 7, reviewed: 5), '۵ از ۱۲ کارت را مرور کردید'),
+    ('box-spread', _box(due: 16, spread: 84), '۸۴ کارت از روزهای قبل مانده بود؛ آن‌ها را پخش کردیم در ۳ روز، از امروز.'),
+    ('box-done', _box(due: 0, reviewed: 12), 'امروز تمام شد!'),
     ('box-rest', _box(due: 0), 'امروز استراحت'),
-    ('box-empty', _box(due: 0, total: 0), 'جعبه‌ت هنوز خالیه'),
+    ('box-empty', _box(due: 0, total: 0), 'جعبهٔ شما هنوز خالی است'),
   ]) {
     testWidgets('box page: $name', (tester) async {
       NotesStore.instance.attach(_FakeRepo());
@@ -221,7 +221,7 @@ void main() {
     NotesStore.instance.attach(_FakeRepo());
     NotesStore.instance.set(_box(due: 7, reviewed: 5));
     await show(tester, const BoxScreen(), height: 1250);
-    expect(find.text('تموم'), findsOneWidget);
+    expect(find.text('تمام'), findsOneWidget);
     expect(find.text('ادامه مرور، ۷ کارت'), findsOneWidget);
     await shoot(tester, 'box-midway');
   });
@@ -230,9 +230,9 @@ void main() {
     NotesStore.instance.attach(_FakeRepo());
     NotesStore.instance.set(_box());
     await show(tester, const BoxScreen(), height: 1250);
-    await tester.tap(find.bySemanticsLabel('جعبه چطوری کار می‌کنه؟'));
+    await tester.tap(find.bySemanticsLabel('جعبه چطور کار می‌کند؟'));
     await tester.pumpAndSettle();
-    expect(find.text('یادت نبود'), findsOneWidget);
+    expect(find.text('یادم نبود'), findsOneWidget);
     await shoot(tester, 'box-help');
   });
 
@@ -240,9 +240,9 @@ void main() {
     NotesStore.instance.attach(_FakeRepo());
     NotesStore.instance.set(_box());
     await show(tester, const BoxScreen(), height: 1250);
-    await tester.tap(find.bySemanticsLabel('خونه ۱: ۲۲ کارت'));
+    await tester.tap(find.bySemanticsLabel('خانهٔ ۱: ۲۲ کارت'));
     await tester.pumpAndSettle();
-    expect(find.text('خونه اول'), findsOneWidget);
+    expect(find.text('خانهٔ اول'), findsOneWidget);
     expect(find.text('۱۱ کارت'), findsOneWidget);
     expect(find.text('۷ کارت'), findsOneWidget);
     await shoot(tester, 'box-compartment');

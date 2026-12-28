@@ -166,37 +166,37 @@ void main() {
   testWidgets('question and answer, several in a row, undo, then done', (tester) async {
     final repo = await openSheet(tester);
     expect(find.text('کارت تازه'), findsOneWidget);
-    expect(find.text('سوال رو بنویس'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).at(0), 'یکای شتاب در SI چیه؟');
+    expect(find.text('سؤال را بنویسید'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).at(0), 'یکای شتاب در SI چیست؟');
     await tester.enterText(find.byType(TextField).at(1), 'متر بر مجذور ثانیه');
     await tester.tap(find.text('فیزیک'));
     await tester.pumpAndSettle();
     await shoot(tester, 'question');
 
-    await tester.tap(find.text('بساز و بعدی'));
+    await tester.tap(find.text('ساختن و بعدی'));
     await tester.pumpAndSettle();
-    expect(repo.made.single, {'kind': 'basic', 'front': 'یکای شتاب در SI چیه؟', 'back': 'متر بر مجذور ثانیه', 'subject': 'فیزیک'});
-    expect(find.text('۱ کارت ساختی و رفت تو جعبه'), findsOneWidget);
-    expect(find.text('تموم'), findsOneWidget);
+    expect(repo.made.single, {'kind': 'basic', 'front': 'یکای شتاب در SI چیست؟', 'back': 'متر بر مجذور ثانیه', 'subject': 'فیزیک'});
+    expect(find.text('۱ کارت ساختید و به جعبه رفت'), findsOneWidget);
+    expect(find.text('تمام'), findsOneWidget);
     // The form is empty again; the subject stays.
-    expect(find.text('یکای شتاب در SI چیه؟'), findsNothing);
+    expect(find.text('یکای شتاب در SI چیست؟'), findsNothing);
 
     await tester.enterText(find.byType(TextField).at(0), 'فرمول سرعت متوسط');
     await tester.enterText(find.byType(TextField).at(1), 'جابه‌جایی تقسیم بر زمان');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('بساز و بعدی'));
+    await tester.tap(find.text('ساختن و بعدی'));
     await tester.pumpAndSettle();
     expect(repo.made.length, 2);
     expect(repo.made.last['subject'], 'فیزیک');
-    expect(find.text('۲ کارت ساختی و رفت تو جعبه'), findsOneWidget);
+    expect(find.text('۲ کارت ساختید و به جعبه رفت'), findsOneWidget);
     await shoot(tester, 'row');
 
-    await tester.tap(find.text('برگردون'));
+    await tester.tap(find.text('برگرداندن'));
     await tester.pumpAndSettle();
     expect(repo.deleted, ['f2']);
-    expect(find.text('۱ کارت ساختی و رفت تو جعبه'), findsOneWidget);
+    expect(find.text('۱ کارت ساختید و به جعبه رفت'), findsOneWidget);
 
-    await tester.tap(find.text('تموم'));
+    await tester.tap(find.text('تمام'));
     await tester.pumpAndSettle();
     expect(find.text('کارت تازه'), findsNothing);
     expect((await SharedPreferences.getInstance()).getStringList(RecentDecks.key), ['فیزیک']);
@@ -217,8 +217,8 @@ void main() {
     expect(find.text('ساختن دستهٔ «زی»'), findsOneWidget);
     await shoot(tester, 'deck-live');
     await type('فیزیگ');
-    expect(find.text('شاید منظورت اینه'), findsOneWidget);
-    expect(find.text('نه، دستهٔ «فیزیگ» رو بساز'), findsOneWidget);
+    expect(find.text('شاید منظورتان این است'), findsOneWidget);
+    expect(find.text('نه، دستهٔ «فیزیگ» ساخته شود'), findsOneWidget);
     await shoot(tester, 'deck-similar');
     await type('فیزیک');
     expect(find.byKey(const ValueKey('deck-new')), findsNothing); // it is there already
@@ -235,7 +235,7 @@ void main() {
     await tester.enterText(find.byType(TextField).at(0), 'کتاب');
     await tester.enterText(find.byType(TextField).at(1), 'کتاب‌ها');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('بذارش تو جعبه'));
+    await tester.tap(find.text('به جعبه ببرید'));
     await tester.pumpAndSettle();
     expect(repo.made.single['subject'], 'عربی');
   });
@@ -262,7 +262,7 @@ void main() {
     await tester.enterText(find.byType(TextField).at(0), 'سرعت متوسط:');
     await tester.enterText(find.byType(TextField).at(1), 'جابه‌جایی تقسیم بر زمان');
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('فرمول، رو: سوال'));
+    await tester.tap(find.bySemanticsLabel('فرمول، روی کارت: سؤال'));
     await tester.pumpAndSettle();
     expect(find.byType(FormulaSheet), findsOneWidget);
     final field = tester.widget<TextField>(find.descendant(of: find.byType(FormulaSheet), matching: find.byType(TextField)));
@@ -274,7 +274,7 @@ void main() {
     // Typeset under the field and on the preview card.
     expect(find.byType(MathText), findsNWidgets(2));
     await shoot(tester, 'formula');
-    await tester.tap(find.text('بذارش تو جعبه'));
+    await tester.tap(find.text('به جعبه ببرید'));
     await tester.pumpAndSettle();
     expect((repo.made.single['front'] as String).replaceAll(' ', ''), r'سرعتمتوسط:$v=\frac{d}{t}$');
     handle.dispose();
@@ -286,12 +286,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'میتوکندری انرژی سلول رو به شکل ATP می‌سازه.');
     await tester.pumpAndSettle();
-    expect(find.text('روی کلمه‌ای که باید جای خالی بشه بزن'), findsWidgets);
+    expect(find.text('روی کلمه‌ای که باید جای خالی شود بزنید'), findsWidgets);
     await tester.tap(find.text('میتوکندری'));
     await tester.tap(find.text('ATP'));
     await tester.tap(find.text('زیست'));
     await tester.pumpAndSettle();
-    expect(find.text('۲ کارت بذار تو جعبه'), findsOneWidget);
+    expect(find.text('۲ کارت را به جعبه ببرید'), findsOneWidget);
     expect(find.text('کارت ۱ از ۲'), findsOneWidget);
     await shoot(tester, 'blank');
 
@@ -314,13 +314,13 @@ void main() {
     expect(find.text('۲'), findsOneWidget);
     await tester.tap(find.text('همه در یک کارت'));
     await tester.pumpAndSettle();
-    expect(find.text('بذارش تو جعبه'), findsOneWidget);
+    expect(find.text('به جعبه ببرید'), findsOneWidget);
     expect(find.text('۱'), findsNothing);
     await shoot(tester, 'blank-together');
     await tester.tap(find.text('همه در یک کارت'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('۲ کارت بذار تو جعبه'));
+    await tester.tap(find.text('۲ کارت را به جعبه ببرید'));
     await tester.pumpAndSettle();
     expect(repo.made.length, 2);
     expect(repo.made.every((m) => m['kind'] == 'cloze' && m['subject'] == 'زیست'), isTrue);
@@ -337,11 +337,11 @@ void main() {
       await tester.tap(find.text(w));
       await tester.pumpAndSettle();
     }
-    expect(find.text('کلمه‌های کنار هم با هم یه جای خالی می‌شن'), findsOneWidget);
+    expect(find.text('کلمه‌های کنار هم با هم یک جای خالی می‌شوند'), findsOneWidget);
     expect(find.text('همه در یک کارت'), findsNothing); // one blank: no switch
-    expect(find.text('بذارش تو جعبه'), findsOneWidget);
+    expect(find.text('به جعبه ببرید'), findsOneWidget);
     await shoot(tester, 'blank-joined');
-    await tester.tap(find.text('بذارش تو جعبه'));
+    await tester.tap(find.text('به جعبه ببرید'));
     await tester.pumpAndSettle();
     final parts = (repo.made.single['cloze'] as List).where((p) => p['blank'] == true);
     expect(parts.single['text'], 'متر بر مجذور ثانیه');
@@ -351,7 +351,7 @@ void main() {
     await openSheet(tester);
     await tester.tap(find.text('روی عکس'));
     await tester.pumpAndSettle();
-    expect(find.text('یه عکس بذار'), findsWidgets);
+    expect(find.text('یک عکس بگذارید'), findsWidgets);
     await shoot(tester, 'picture');
   });
 }

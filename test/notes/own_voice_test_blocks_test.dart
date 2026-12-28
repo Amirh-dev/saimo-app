@@ -262,14 +262,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('tool-voice')));
       await tester.pumpAndSettle();
-      expect(find.text('۱۰ تا ویس رایگانت پر شد'), findsOneWidget);
+      expect(find.text('۱۰ تا ویس رایگان شما پر شد'), findsOneWidget);
       expect(opened, isFalse);
       await shoot(tester, 'voice-limit');
       await tester.tap(find.text('باشه'));
       await tester.pumpAndSettle();
       // Deleting one of this note's voices makes room again.
       n.blocks.removeAt(0);
-      expect(find.text('۱۰ تا ویس رایگانت پر شد'), findsNothing);
+      expect(find.text('۱۰ تا ویس رایگان شما پر شد'), findsNothing);
     });
 
     testWidgets('without premium, the 21st block (not a heading or text) opens the lock; text still goes in', (tester) async {
@@ -288,14 +288,14 @@ void main() {
       }
 
       await add('تعریف');
-      expect(find.text('۲۰ تا بلاک رایگانت پر شد'), findsOneWidget);
+      expect(find.text('۲۰ تا بلاک رایگان شما پر شد'), findsOneWidget);
       expect(n.blocks.where((b) => b.type == OwnBlockType.def), isEmpty);
       await shoot(tester, 'block-limit');
       await tester.tap(find.text('باشه'));
       await tester.pumpAndSettle();
       await add('تیتر');
       expect(n.blocks.where((b) => b.type == OwnBlockType.h2), hasLength(1), reason: 'headings are always free');
-      expect(find.text('۲۰ تا بلاک رایگانت پر شد'), findsNothing);
+      expect(find.text('۲۰ تا بلاک رایگان شما پر شد'), findsNothing);
       await tester.pump(const Duration(seconds: 3));
     });
 
@@ -329,7 +329,7 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
       expect(n.blocks.where((b) => b.type == OwnBlockType.voice).map((b) => b.audio), ['u1/ab.m4a']);
-      expect(find.text('۱۰ تا ویس رایگانت پر شد'), findsOneWidget);
+      expect(find.text('۱۰ تا ویس رایگان شما پر شد'), findsOneWidget);
     });
   });
 }

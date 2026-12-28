@@ -51,12 +51,12 @@ class CardLimitSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final left = limits[kind.serverKind]?.left ?? 0;
-    final title = left == 0 ? 'کارت‌های رایگان ${kind.label} تموم شد' : 'فقط ${faNum(left)} کارت ${kind.label} رایگان مونده';
+    final title = left == 0 ? 'کارت‌های رایگان ${kind.label} تمام شد' : 'فقط ${faNum(left)} کارت ${kind.label} رایگان مانده';
     final body = left == 0
-        ? 'با اشتراک ویژه هر چقدر بخوای کارت می‌سازی.'
+        ? 'با اشتراک ویژه هر چقدر بخواهید کارت می‌سازید.'
         : kind == FreeCardKind.question || !together
-            ? 'با اشتراک ویژه هر چقدر بخوای کارت می‌سازی.'
-            : 'این‌ها ${faNum(wanted)} کارت می‌شن. می‌تونی «همه در یک کارت» رو روشن کنی، یا با اشتراک ویژه بی‌حساب بسازی.';
+            ? 'با اشتراک ویژه هر چقدر بخواهید کارت می‌سازید.'
+            : 'این‌ها ${faNum(wanted)} کارت می‌شوند. می‌توانید «همه در یک کارت» را روشن کنید، یا با اشتراک ویژه بی‌حساب بسازیدید.';
     return SafeArea(
       top: false,
       child: Padding(
@@ -94,7 +94,7 @@ class CardLimitSheet extends StatelessWidget {
             Icon(Icons.check_circle_rounded, size: 17, color: kRightInk),
             SizedBox(width: 6),
             Expanded(
-              child: NText('کارت‌هایی که ساختی سر جاشون می‌مونن و مرورشون همیشه رایگانه.', size: 12, weight: 700, color: AppColors.gray, maxLines: 2),
+              child: NText('کارت‌هایی که ساخته‌اید سر جایشان می‌مانند و مرورشان همیشه رایگان است.', size: 12, weight: 700, color: AppColors.gray, maxLines: 2),
             ),
           ]),
           const SizedBox(height: 18),
@@ -203,7 +203,7 @@ class CardsLeftHint extends StatelessWidget {
         const SizedBox(width: 7),
         Expanded(
           child: NText(
-            left == 0 ? 'کارت‌های رایگان ${kind.label} تموم شده' : '${faNum(left)} کارت ${kind.label} رایگان دیگه می‌تونی بسازی',
+            left == 0 ? 'کارت‌های رایگان ${kind.label} تمام شده' : '${faNum(left)} کارت ${kind.label} رایگان دیگر می‌توانید بسازید',
             size: 12.5,
             weight: 800,
             color: _goldInk,
@@ -213,7 +213,7 @@ class CardsLeftHint extends StatelessWidget {
         const SizedBox(width: 8),
         GestureDetector(
           onTap: onPremium,
-          child: const NText('بی‌حساب بساز', size: 12.5, weight: 900, color: _goldInk, maxLines: 1),
+          child: const NText('بی‌حساب بسازید', size: 12.5, weight: 900, color: _goldInk, maxLines: 1),
         ),
       ]),
     );
@@ -269,19 +269,19 @@ class MediaLimitSheet extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          NText('${faNum(limit)} تا $what رایگانت پر شد', size: 18, weight: 1000, align: TextAlign.center, maxLines: 2),
+          NText('${faNum(limit)} تا $what رایگان شما پر شد', size: 18, weight: 1000, align: TextAlign.center, maxLines: 2),
           const SizedBox(height: 6),
           NText(
               kind == OwnMediaKind.block
-                  ? 'بدون اشتراک، تو همه‌ی جزوه‌هات روی هم ${faNum(limit)} تا بلاک می‌تونی داشته باشی؛ تیتر و متن حساب نمی‌شن و همیشه آزادن. با اشتراک ویژه هر چقدر بخوای بلاک بذار.'
-                  : 'بدون اشتراک، تو همه‌ی جزوه‌هات روی هم ${faNum(limit)} تا $what می‌تونی داشته باشی؛ چه بلاک جدا باشه چه وسط متن. با اشتراک ویژه هر چقدر بخوای $what بذار.',
+                  ? 'بدون اشتراک، در همهٔ جزوه‌هایتان روی هم ${faNum(limit)} بلاک می‌توانید داشته باشید؛ تیتر و متن حساب نمی‌شوند و همیشه آزادند. با اشتراک ویژه هر چقدر بخواهید بلاک بگذارید.'
+                  : 'بدون اشتراک، در همهٔ جزوه‌هایتان روی هم ${faNum(limit)} تا $what می‌توانید داشته باشید؛ چه بلاک جدا باشد چه وسط متن. با اشتراک ویژه هر چقدر بخواهید $what بگذارید.',
               size: 13.5, weight: 700, color: AppColors.gray, align: TextAlign.center, maxLines: 4),
           const SizedBox(height: 12),
           Row(children: [
             const Icon(Icons.check_circle_rounded, size: 17, color: kRightInk),
             const SizedBox(width: 6),
             Expanded(
-              child: NText('$what‌هایی که گذاشتی سر جاشون می‌مونن. اگه یکی رو پاک کنی، جاش آزاد میشه.',
+              child: NText('$what‌هایی که گذاشته‌اید سر جایشان می‌مانند. اگر یکی را پاک کنید، جایش آزاد می‌شود.',
                   size: 12, weight: 700, color: AppColors.gray, maxLines: 2),
             ),
           ]),

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
+import 'package:simo_learn/features/notes/notes_repository.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
 import 'package:simo_learn/presentation/screens/chat/attachments/chat_format.dart' show voiceTimeLabel;
 import 'package:simo_learn/presentation/screens/chat/attachments/voice_player.dart';
@@ -29,7 +30,7 @@ import 'package:simo_learn/utils/_utils.dart';
 /// A self-graded answer («یادم بود» / «یادم نبود») is sent a few seconds late,
 /// so «برگردون» can take it back without the server ever seeing it.
 class ReviewScreen extends StatefulWidget {
-  const ReviewScreen({super.key, this.noteId, this.subject, this.initialItems, this.cards});
+  const ReviewScreen({super.key, this.noteId, this.subject, this.initialItems, this.cards, this.again = false, this.noteIds, this.title});
 
   /// Only this note's cards; all due cards when null.
   final String? noteId;
@@ -43,6 +44,15 @@ class ReviewScreen extends StatefulWidget {
   /// Just these cards (from the search). The ones due today are graded as
   /// always; the others are only practice, so their turn doesn't move.
   final List<ReviewItem>? cards;
+
+  /// «یک دور دیگر»: all of [cards] are only practice, even those due.
+  final bool again;
+
+  /// The notes of one binder, reviewed together.
+  final List<String>? noteIds;
+
+  /// The binder's name, for the end page («مرور دفتر فیزیک تمام شد»).
+  final String? title;
 
   /// How long «برگردون» stays.
   static Duration undoWindow = const Duration(seconds: 4);
@@ -63,6 +73,7 @@ class _Pending {
     required this.forgottenCount,
     required this.itemCount,
     required this.practiceSet,
+    required this.missed,
   });
 
   final ReviewItem item;
@@ -70,6 +81,7 @@ class _Pending {
   final bool practice;
   final int index, reviewed, rememberedCount, forgottenCount, itemCount;
   final Set<int> practiceSet;
+  final List<ReviewItem> missed;
   Timer? timer;
 }
 
@@ -93,6 +105,11 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
 
   /// Practice cards that aren't due yet (see [ReviewScreen.cards]).
   final Set<int> _early = {};
+
+  /// Cards not remembered the first time they were asked, for the end page,
+  /// and how many were.
+  final List<ReviewItem> _missed = [];
+  int _asked = 0;
   bool _revealed = false;
   bool _failed = false;
   _Pending? _pending;
@@ -119,9 +136,10 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
       _items = [...given];
       _total = given.length;
     } else if (widget.cards case final cards?) {
-      _items = [...cards.where((c) => c.due), ...cards.where((c) => !c.due)];
+      bool graded(ReviewItem c) => c.due && !widget.again;
+      _items = [...cards.where(graded), ...cards.where((c) => !graded(c))];
       _total = cards.length;
-      for (var i = cards.where((c) => c.due).length; i < cards.length; i++) {
+      for (var i = cards.where(graded).length; i < cards.length; i++) {
         _practice.add(i);
         _early.add(i);
       }
@@ -136,7 +154,8 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
     if (repo == null) return;
     setState(() => _failed = false);
     try {
-      final items = await repo.reviewQueue(noteId: widget.noteId, subject: widget.subject);
+      final ids = widget.noteIds;
+      final items = ids == null ? await repo.reviewQueue(noteId: widget.noteId, subject: widget.subject) : await _binderQueue(repo, ids);
       if (!mounted) return;
       setState(() {
         _items = items;
@@ -147,6 +166,15 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
     } catch (_) {
       if (mounted) setState(() => _failed = true);
     }
+  }
+
+  /// Today's cards of several notes. The first request goes alone: it may
+  /// spread leftover cards over the next days on the server.
+  static Future<List<ReviewItem>> _binderQueue(NotesRepository repo, List<String> ids) async {
+    if (ids.isEmpty) return const [];
+    final first = await repo.reviewQueue(noteId: ids.first, limit: 200);
+    final rest = await Future.wait([for (final id in ids.skip(1)) repo.reviewQueue(noteId: id, limit: 200)]);
+    return [...first, for (final r in rest) ...r];
   }
 
   void _resetCard() {
@@ -194,6 +222,8 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
     if (items == null || _index >= items.length) return;
     final item = items[_index];
     final practice = _practice.contains(_index);
+    // Asked for the first time, not the repeat at the end of this review.
+    final first = !practice || _early.contains(_index);
     // The answer before this one is final now.
     _commitPending();
     final p = _Pending(
@@ -206,9 +236,14 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
       forgottenCount: _forgotten,
       itemCount: items.length,
       practiceSet: {..._practice},
+      missed: [..._missed],
     );
     HapticFeedback.selectionClick();
     setState(() {
+      if (first) {
+        _asked++;
+        if (!remembered) _missed.add(item);
+      }
       if (!practice) {
         _reviewed++;
         if (remembered) {
@@ -259,6 +294,10 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
       _reviewed = p.reviewed;
       _remembered = p.rememberedCount;
       _forgotten = p.forgottenCount;
+      if (!p.practice || _early.contains(p.index)) _asked--;
+      _missed
+        ..clear()
+        ..addAll(p.missed);
       _resetCard();
       _revealed = true;
       _flip.value = 1;
@@ -278,7 +317,7 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
       NotesStore.instance.changed();
     } catch (_) {
       if (!mounted) return;
-      showReToast(context, 'ثبت ناموفق بود. دوباره امتحان کن.', ReToastType.error);
+      showReToast(context, 'ثبت ناموفق بود. دوباره امتحان کنید.', ReToastType.error);
       // Ask the card again, graded, at the end of this session.
       setState(() {
         _reviewed--;
@@ -286,17 +325,20 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
           _remembered--;
         } else {
           _forgotten--;
+          _missed.remove(p.item);
         }
+        _asked--;
         _items?.add(p.item);
       });
     }
   }
 
+  /// The card's place in its note, opened over the review: coming back shows
+  /// the same card (or the end page) again.
   Future<void> _openInNote(ReviewItem item) async {
     final nav = Navigator.of(context);
-    nav.pop();
     if (item.ownNote) {
-      await nav.push(MaterialPageRoute<void>(builder: (_) => OwnNoteScreen(noteId: item.noteId)));
+      await nav.push(MaterialPageRoute<void>(builder: (_) => OwnNoteScreen(noteId: item.noteId, jumpToCard: item.itemKey, reviewing: _cardLine(item))));
       return;
     }
     final repo = NotesStore.instance.repository;
@@ -314,6 +356,9 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
     if (!mounted) return;
     await nav.push(MaterialPageRoute<void>(builder: (_) => NoteDetailScreen(noteId: item.noteId)));
   }
+
+  /// The missed cards once more, only as practice.
+  void _goAgain() => Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => ReviewScreen(cards: [..._missed], again: true)));
 
   void _menu(ReviewItem item) {
     Widget row(IconData icon, String title, String sub, VoidCallback onTap) => InkWell(
@@ -356,9 +401,13 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
                   decoration: BoxDecoration(color: AppColors.gray2, borderRadius: BorderRadius.circular(100)),
                 ),
               ),
-              row(Icons.menu_book_rounded, 'این کارت تو جزوه', item.noteTitle, () => _openInNote(item)),
+              if (!item.free)
+                row(Icons.menu_book_rounded, 'این کارت در جزوه', item.noteTitle, () {
+                  Navigator.of(sheet).pop();
+                  _openInNote(item);
+                }),
               if (!item.ownNote)
-                row(Icons.flag_rounded, 'اشکال داره؟ گزارش بده', 'جواب غلط، غلط تایپی، عکس خراب', () {
+                row(Icons.flag_rounded, 'اشکال دارد؟ گزارش بدهید', 'جواب غلط، غلط تایپی، عکس خراب', () {
                   Navigator.of(sheet).pop();
                   showNoteReportSheet(context, noteId: item.noteId, questionKey: item.itemKey);
                 }),
@@ -443,14 +492,20 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
     if (done) {
       return _Done(
         reviewed: widget.cards == null ? _reviewed : _total,
-        title: widget.cards == null ? null : 'این کارت‌ها تموم شد',
-        remembered: _remembered,
-        forgotten: _forgotten,
+        title: widget.cards != null
+            ? 'این کارت‌ها تمام شد'
+            : widget.title == null
+                ? null
+                : 'مرور ${widget.title} تمام شد',
+        asked: _asked,
+        missed: _missed,
+        onOpen: _openInNote,
+        onAgain: _goAgain,
         movedUp: _movedUp,
         learnedNow: _learnedNow,
         minutes: (DateTime.now().difference(_started).inSeconds / 60).ceil().clamp(1, 999),
         noteTitle: widget.noteId == null ? null : items.first.noteTitle,
-        onlyOneNote: widget.noteId != null,
+        onlyOneNote: widget.noteId != null || widget.noteIds != null,
       );
     }
     final pending = _pending;
@@ -466,13 +521,13 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
               if (active) _topBar() else const NotesTopBar(title: 'مرور امروز', close: true),
               Expanded(
                 child: _failed
-                    ? NMessage(title: 'کارت‌ها باز نشدن', body: 'اینترنتت رو چک کن.', action: 'دوباره امتحان کن', onAction: _load)
+                    ? NMessage(title: 'کارت‌ها باز نشدند', body: 'اینترنت خود را بررسی کنید.', action: 'دوباره امتحان کنید', onAction: _load)
                     : items == null
                         ? const Center(child: ReDotsLoader(color: AppColors.black1))
                         : items.isEmpty
                             ? NMessage(
                                 title: 'فعلا کارتی برای مرور نیست',
-                                body: 'دکمه جعبه‌ی کنار جمله‌های مهم جزوه رو بزن تا بیاد تو جعبه‌ت.',
+                                body: 'دکمهٔ جعبه را کنار جمله‌های مهم جزوه بزنید تا به جعبهٔ شما بیایند.',
                                 iconWidget: const BoxIcon(size: 30),
                                 action: 'باشه',
                                 onAction: () => Navigator.of(context).pop(),
@@ -674,7 +729,7 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
             Flexible(child: NPill(item.noteTitle)),
             const SizedBox(width: 8),
             _LevelDots(level: item.level),
-            if (practice) ...[const SizedBox(width: 8), NPill(_early.contains(_index) ? 'فقط تمرین' : 'یه بار دیگه، برای تمرین')],
+            if (practice) ...[const SizedBox(width: 8), NPill(_early.contains(_index) ? 'فقط تمرین' : 'یک بار دیگر، برای تمرین')],
             const Spacer(),
             Semantics(
               container: true,
@@ -716,7 +771,7 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
               child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 Icon(Icons.touch_app_rounded, size: 16, color: AppColors.gray),
                 SizedBox(width: 6),
-                NText('یادت اومد؟ بزن تا برگرده', size: 12, weight: 600, color: AppColors.gray, maxLines: 1),
+                NText('یادتان آمد؟ بزنید تا برگردد', size: 12, weight: 600, color: AppColors.gray, maxLines: 1),
               ]),
             ),
         ]),
@@ -783,7 +838,7 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
                 decoration: InputDecoration(
                   isCollapsed: true,
                   border: InputBorder.none,
-                  hintText: 'جوابت رو بنویس',
+                  hintText: 'جواب خود را بنویسید',
                   hintStyle: TextStyle(fontFamily: AppFonts.iranSansVar, fontVariations: AppFonts.fontVariations(500), fontSize: 15, color: AppColors.gray),
                 ),
               ),
@@ -799,7 +854,7 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (_typedAnswer.isNotEmpty) ...[
               Row(children: [
-                const NText('تو نوشتی', size: 12.5, weight: 700, color: AppColors.gray, maxLines: 1),
+                const NText('شما نوشتید', size: 12.5, weight: 700, color: AppColors.gray, maxLines: 1),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
@@ -907,7 +962,7 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
     // name has to sit on its own place.
     final below = targets.length > 1 ? '' : (targets.isEmpty ? item.back.trim() : _maskAnswer(item, targets.first));
     return [
-      NText(revealed ? 'بخشی که علامت خورده:' : (item.front.trim().isEmpty ? 'زیر «؟» چی بود؟' : item.front), size: 15, weight: 800, color: revealed ? AppColors.gray : AppColors.black1),
+      NText(revealed ? 'بخش علامت‌خورده:' : (item.front.trim().isEmpty ? 'زیر «؟» چه بود؟' : item.front), size: 15, weight: 800, color: revealed ? AppColors.gray : AppColors.black1),
       const SizedBox(height: 12),
       if (url != null)
         ClipRRect(
@@ -1002,9 +1057,9 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
   Widget _bottom(ReviewItem item) {
     if (!_revealed) {
       final Widget main = switch (item.kind) {
-        ReviewKind.typed => ReButton(text: 'بررسی کن', background: AppColors.inverse, onPressed: _typed.text.trim().isEmpty ? null : () => _checkTyped(item)),
-        ReviewKind.choice => ReButton(text: 'نمی‌دونم، نشونم بده', background: AppColors.inverse, onPressed: _reveal),
-        _ => ReButton(text: 'نشونم بده', background: AppColors.inverse, onPressed: _reveal),
+        ReviewKind.typed => ReButton(text: 'بررسی جواب', background: AppColors.inverse, onPressed: _typed.text.trim().isEmpty ? null : () => _checkTyped(item)),
+        ReviewKind.choice => ReButton(text: 'نمی‌دانم، جواب را نشان بده', background: AppColors.inverse, onPressed: _reveal),
+        _ => ReButton(text: 'دیدن جواب', background: AppColors.inverse, onPressed: _reveal),
       };
       return Padding(
         padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
@@ -1013,7 +1068,7 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
           if (item.kind == ReviewKind.typed)
             TextButton(
               onPressed: _reveal,
-              child: const NText('نمی‌دونم، نشونم بده', size: 13, weight: 700, color: AppColors.gray, align: TextAlign.center),
+              child: const NText('نمی‌دانم، جواب را نشان بده', size: 13, weight: 700, color: AppColors.gray, align: TextAlign.center),
             ),
         ]),
       );
@@ -1031,11 +1086,11 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
             Flexible(
               child: NText(
                 right
-                    ? (practice ? 'آفرین، درست بود.' : 'آفرین، درست بود؛ ${dueLabel(item.intervals[2])} میاد.')
+                    ? (practice ? 'آفرین، درست بود.' : 'آفرین، درست بود؛ ${dueLabel(item.intervals[2])} می‌آید.')
                     : (_early.contains(_index)
-                        ? 'اشکال نداره؛ به نوبتش دوباره می‌پرسیم.'
+                        ? 'اشکالی ندارد؛ به نوبتش دوباره می‌پرسیم.'
                         : practice
-                            ? 'اشکال نداره؛ فردا دوباره می‌پرسیم.' : 'اشکال نداره؛ آخر همین مرور دوباره می‌پرسیم.'),
+                            ? 'اشکالی ندارد؛ فردا دوباره می‌پرسیم.' : 'اشکالی ندارد؛ آخر همین مرور دوباره می‌پرسیم.'),
                 size: 13,
                 weight: 700,
                 color: right ? kRightInk : AppColors.dark9Color,
@@ -1055,7 +1110,7 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
         Expanded(
           child: _RateButton(
             yes: false,
-            sub: early ? 'نوبتش عوض نمی‌شه' : practice ? 'فردا دوباره' : 'فردا، و یه بار آخر همین مرور',
+            sub: early ? 'نوبتش عوض نمی‌شود' : practice ? 'فردا دوباره' : 'فردا، و یک بار آخر همین مرور',
             onTap: () => _rate(false),
           ),
         ),
@@ -1063,7 +1118,7 @@ class _ReviewScreenState extends State<ReviewScreen> with SingleTickerProviderSt
         Expanded(
           child: _RateButton(
             yes: true,
-            sub: early ? 'نوبتش عوض نمی‌شه' : practice ? 'فردا هم میاد' : dueLabel(item.intervals[2]),
+            sub: early ? 'نوبتش عوض نمی‌شود' : practice ? 'فردا هم می‌آید' : dueLabel(item.intervals[2]),
             onTap: () => _rate(true),
           ),
         ),
@@ -1082,7 +1137,7 @@ class _LevelDots extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       container: true,
-      label: level == 5 ? 'یاد گرفتم' : 'خونه ${faNum(level)}',
+      label: level == 5 ? 'یاد گرفتم' : 'خانهٔ ${faNum(level)}',
       excludeSemantics: true,
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         for (var i = 1; i <= 5; i++)
@@ -1171,10 +1226,10 @@ class _UndoBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final yes = pending.remembered;
     final text = pending.practice
-        ? (yes ? 'یادت بود' : 'یادت نبود')
+        ? (yes ? 'یادم بود' : 'یادم نبود')
         : yes
-            ? 'یادت بود؛ ${dueLabel(pending.item.intervals[2])} میاد'
-            : 'یادت نبود؛ فردا دوباره میاد';
+            ? 'یادتان بود؛ ${dueLabel(pending.item.intervals[2])} می‌آید'
+            : 'یادتان نبود؛ فردا دوباره می‌آید';
     return Material(
       type: MaterialType.transparency,
       child: Directionality(
@@ -1190,7 +1245,7 @@ class _UndoBar extends StatelessWidget {
             Semantics(
               container: true,
               button: true,
-              label: 'برگردون',
+              label: 'برگرداندن',
               excludeSemantics: true,
               child: InkWell(
                 onTap: onUndo,
@@ -1203,7 +1258,7 @@ class _UndoBar extends StatelessWidget {
                     // LTR so the arrow reads as undo, not redo.
                     Icon(Icons.undo_rounded, size: 18, color: Colors.white, textDirection: TextDirection.ltr),
                     SizedBox(width: 6),
-                    NText('برگردون', size: 13.5, weight: 900, color: Colors.white, maxLines: 1),
+                    NText('برگرداندن', size: 13.5, weight: 900, color: Colors.white, maxLines: 1),
                   ]),
                 ),
               ),
@@ -1255,7 +1310,7 @@ class _ChoiceOption extends StatelessWidget {
                 if (option.imageUrl != null) NoteImage(option.imageUrl!, height: 90),
               ]),
             ),
-            if (state == _OptState.wrong) const NText('جواب تو', size: 11.5, weight: 800, color: kWrongInk, maxLines: 1),
+            if (state == _OptState.wrong) const NText('جواب شما', size: 11.5, weight: 800, color: kWrongInk, maxLines: 1),
             if (state == _OptState.right) const Icon(Icons.check_rounded, size: 20, color: kRightInk),
           ]),
         ),
@@ -1269,21 +1324,28 @@ class _ChoiceOption extends StatelessWidget {
 class _Done extends StatefulWidget {
   const _Done({
     required this.reviewed,
-    required this.remembered,
-    required this.forgotten,
+    required this.asked,
+    required this.missed,
     required this.movedUp,
     required this.learnedNow,
     required this.minutes,
     required this.noteTitle,
     required this.onlyOneNote,
+    required this.onOpen,
+    required this.onAgain,
     this.title,
   });
 
-  /// Instead of «مرور … تموم شد».
+  /// Instead of «مرور … تمام شد».
   final String? title;
-  final int reviewed, remembered, forgotten, movedUp, learnedNow, minutes;
+  final int reviewed, asked, movedUp, learnedNow, minutes;
+
+  /// The cards not remembered the first time they were asked.
+  final List<ReviewItem> missed;
   final String? noteTitle;
   final bool onlyOneNote;
+  final void Function(ReviewItem item) onOpen;
+  final VoidCallback onAgain;
 
   @override
   State<_Done> createState() => _DoneState();
@@ -1303,39 +1365,41 @@ class _DoneState extends State<_Done> {
       listenable: NotesStore.instance,
       builder: (context, _) {
         final box = NotesStore.instance.box;
-        final graded = widget.remembered + widget.forgotten;
+        final missed = widget.missed;
+        final knew = math.max(0, widget.asked - missed.length);
         final more = widget.onlyOneNote ? box.dueToday : 0;
-        Widget stat(String n, String label, Color color) => Expanded(
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                decoration: BoxDecoration(color: AppColors.white, borderRadius: BorderRadius.circular(22), boxShadow: notesSoftShadow),
-                child: Column(children: [
-                  NText(n, size: 24, weight: 1000, color: color, align: TextAlign.center, maxLines: 1),
-                  NText(label, size: 11.5, weight: 700, color: AppColors.gray, align: TextAlign.center, maxLines: 1),
-                ]),
-              ),
-            );
         final rows = [
-          if (widget.movedUp > 0) (Icons.north_rounded, kRightInk, '${faNum(widget.movedUp)} کارت رفتن خونه بعد'),
-          if (widget.learnedNow > 0) (Icons.emoji_events_rounded, const Color(0xFF1C9A62), '${faNum(widget.learnedNow)} کارت رسیدن به «یاد گرفتم»'),
-          (Icons.wb_sunny_rounded, AppColors.black1, box.tomorrow > 0 ? 'فردا ${faNum(box.tomorrow)} کارت داری' : 'فردا خبری نیست'),
+          if (widget.movedUp > 0) (Icons.north_rounded, kRightInk, '${faNum(widget.movedUp)} کارت به خانهٔ بعد رفتند'),
+          if (widget.learnedNow > 0) (Icons.emoji_events_rounded, const Color(0xFF1C9A62), '${faNum(widget.learnedNow)} کارت به «یاد گرفتم» رسیدند'),
+          (Icons.wb_sunny_rounded, AppColors.black1, box.tomorrow > 0 ? 'فردا ${faNum(box.tomorrow)} کارت دارید' : 'فردا خبری نیست'),
         ];
         return NotesPage(
           bottom: Padding(
             padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              if (more > 0) ...[
+              if (more > 0)
                 ReButton(
                   text: 'بقیه کارت‌ها (${faNum(more)} کارت)',
                   onPressed: () => Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => const ReviewScreen())),
-                ),
-                const SizedBox(height: 6),
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const NText('برگرد به جعبه', size: 14, weight: 800, color: AppColors.black1),
-                ),
-              ] else
+                )
+              else if (missed.isNotEmpty)
+                ReButton(text: 'یک دور دیگر، ${faNum(missed.length)} کارت', onPressed: widget.onAgain)
+              else
                 ReButton(text: 'باشه', onPressed: () => Navigator.of(context).pop()),
+              if (more > 0 || missed.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  if (more > 0 && missed.isNotEmpty)
+                    TextButton(
+                      onPressed: widget.onAgain,
+                      child: NText('یک دور دیگر، ${faNum(missed.length)} کارت', size: 14, weight: 800, color: AppColors.black1),
+                    ),
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const NText('پایان', size: 14, weight: 800, color: AppColors.black1),
+                  ),
+                ]),
+              ],
             ]),
           ),
           child: ListView(padding: const EdgeInsets.fromLTRB(24, 16, 24, 24), children: [
@@ -1355,20 +1419,18 @@ class _DoneState extends State<_Done> {
                 ),
             ]),
             const SizedBox(height: 18),
-            const Center(child: SizedBox(height: 170, child: BoxArt(state: BoxArtState.done))),
+            Center(child: SizedBox(height: missed.isEmpty ? 170 : 120, child: const BoxArt(state: BoxArtState.done))),
             const SizedBox(height: 8),
-            NText(widget.title ?? (widget.noteTitle != null ? 'مرور ${widget.noteTitle} تموم شد' : 'مرور امروز تموم شد'), size: 21, weight: 1000, align: TextAlign.center),
-            const SizedBox(height: 4),
-            NText('${faNum(widget.reviewed)} کارت، ${faNum(widget.minutes)} دقیقه', size: 13, weight: 600, color: AppColors.gray, align: TextAlign.center),
-            const SizedBox(height: 22),
-            if (widget.title == null || graded > 0) Row(children: [
-              // A lone «۰» reads as a dot, so nothing shows as «-».
-              stat(widget.remembered == 0 ? '-' : faNum(widget.remembered), 'یادت بود', kRightInk),
-              const SizedBox(width: 10),
-              stat(widget.forgotten == 0 ? '-' : faNum(widget.forgotten), 'یادت نبود', AppColors.black1),
-              const SizedBox(width: 10),
-              stat(graded == 0 ? '-' : '${faNum((widget.remembered * 100 / graded).round())}٪', 'درست', AppColors.black1),
-            ]),
+            NText(widget.title ?? (widget.noteTitle != null ? 'مرور ${widget.noteTitle} تمام شد' : 'مرور امروز تمام شد'), size: 21, weight: 1000, align: TextAlign.center),
+            const SizedBox(height: 16),
+            if (widget.asked > 0)
+              _Score(knew: knew, missed: missed.length, minutes: widget.minutes)
+            else
+              NText('${faNum(widget.reviewed)} کارت، ${faNum(widget.minutes)} دقیقه', size: 13, weight: 600, color: AppColors.gray, align: TextAlign.center),
+            if (missed.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              _MissedCards(cards: missed, onOpen: widget.onOpen),
+            ],
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(14),
@@ -1392,6 +1454,109 @@ class _DoneState extends State<_Done> {
   }
 }
 
+/// A card's question in one line, for lists.
+String _cardLine(ReviewItem c) {
+  var t = c.front.trim();
+  if (c.kind == ReviewKind.cloze && c.cloze.isNotEmpty) t = [for (final p in c.cloze) p.blank ? '…' : p.text.trim()].join(' ');
+  if (t.isEmpty) t = c.kind == ReviewKind.occlusion ? 'کارت تصویری' : c.back.trim();
+  return t.replaceAll('\n', ' ');
+}
+
+/// «۹ از ۱۲», with a small bar per card (one long bar for many cards).
+class _Score extends StatelessWidget {
+  const _Score({required this.knew, required this.missed, required this.minutes});
+
+  final int knew, missed, minutes;
+
+  static const _missedFill = ThemeColor(0xFFF3B3A5, 0xFF8A4A4A);
+
+  @override
+  Widget build(BuildContext context) {
+    final all = knew + missed;
+    Widget bar(Color color) => Container(height: 8, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(8)));
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+      decoration: BoxDecoration(color: AppColors.white, borderRadius: BorderRadius.circular(22), boxShadow: notesSoftShadow),
+      child: Column(children: [
+        NText('${faNum(knew)} از ${faNum(all)}', size: 28, weight: 1000, color: knew > 0 ? kRightInk : AppColors.black1, align: TextAlign.center, maxLines: 1),
+        NText('یادتان بود، در ${faNum(minutes)} دقیقه', size: 12.5, weight: 700, color: AppColors.gray, align: TextAlign.center, maxLines: 1),
+        const SizedBox(height: 12),
+        ExcludeSemantics(
+          child: Row(children: [
+            if (all <= 20)
+              for (var i = 0; i < all; i++) ...[
+                if (i > 0) const SizedBox(width: 4),
+                Expanded(child: bar(i < knew ? kRightFill : _missedFill)),
+              ]
+            else ...[
+              if (knew > 0) Expanded(flex: knew, child: bar(kRightFill)),
+              if (knew > 0 && missed > 0) const SizedBox(width: 4),
+              if (missed > 0) Expanded(flex: missed, child: bar(_missedFill)),
+            ],
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+/// «این ۳ کارت یادتان نبود»: each with the way to its place in the note.
+class _MissedCards extends StatelessWidget {
+  const _MissedCards({required this.cards, required this.onOpen});
+
+  final List<ReviewItem> cards;
+  final void Function(ReviewItem item) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+      decoration: BoxDecoration(color: AppColors.white, borderRadius: BorderRadius.circular(22), boxShadow: notesSoftShadow),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        NText(cards.length == 1 ? 'این کارت یادتان نبود' : 'این ${faNum(cards.length)} کارت یادتان نبود', size: 15, weight: 1000, maxLines: 1),
+        for (final (i, c) in cards.indexed) ...[
+          if (i > 0) const Divider(color: AppColors.gray2, height: 1),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 9),
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  NText(_cardLine(c), size: 13.5, weight: 800, maxLines: 2, height: 1.6),
+                  NText(c.noteTitle, size: 11.5, weight: 600, color: AppColors.gray, maxLines: 1),
+                ]),
+              ),
+              if (c.linked && !c.free) ...[
+                const SizedBox(width: 10),
+                Semantics(
+                  container: true,
+                  button: true,
+                  label: 'دیدن در جزوه، ${_cardLine(c)}',
+                  excludeSemantics: true,
+                  child: GestureDetector(
+                    onTap: () => onOpen(c),
+                    behavior: HitTestBehavior.opaque,
+                    child: Container(
+                      height: 40,
+                      padding: const EdgeInsetsDirectional.fromSTEB(14, 0, 8, 0),
+                      decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(100)),
+                      child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                        NText('دیدن در جزوه', size: 12.5, weight: 900, maxLines: 1),
+                        SizedBox(width: 2),
+                        // Mirrors by itself in a right-to-left page.
+                        Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.black1),
+                      ]),
+                    ),
+                  ),
+                ),
+              ],
+            ]),
+          ),
+        ],
+      ]),
+    );
+  }
+}
+
 /// «ویس خودت»: the student's recorded explanation on a card's back.
 class _BackVoice extends StatelessWidget {
   const _BackVoice({required this.id, required this.url});
@@ -1409,12 +1574,12 @@ class _BackVoice extends StatelessWidget {
         final playing = current && player.playing;
         return Semantics(
           button: true,
-          label: playing ? 'مکث' : 'پخش ویس خودت',
+          label: playing ? 'مکث' : 'پخش ویس خودتان',
           excludeSemantics: true,
           child: GestureDetector(
             key: const ValueKey('review-back-voice'),
             onTap: () => player.toggleUrl(id, url, markHeard: false).catchError((Object _) {
-              if (context.mounted) showReToast(context, 'ویس پخش نشد. اینترنتت رو چک کن.', ReToastType.error);
+              if (context.mounted) showReToast(context, 'ویس پخش نشد. اینترنت خود را بررسی کنید.', ReToastType.error);
             }),
             child: Container(
               padding: const EdgeInsetsDirectional.fromSTEB(8, 8, 18, 8),
@@ -1429,7 +1594,7 @@ class _BackVoice extends StatelessWidget {
                       : Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: AppColors.onDark, size: 22),
                 ),
                 const SizedBox(width: 10),
-                NText(current && player.position > Duration.zero ? 'ویس خودت، ${voiceTimeLabel(player.position)}' : 'ویس خودت رو گوش بده',
+                NText(current && player.position > Duration.zero ? 'ویس خودتان، ${voiceTimeLabel(player.position)}' : 'به ویس خودتان گوش بدهید',
                     size: 13.5, weight: 800, maxLines: 1),
               ]),
             ),

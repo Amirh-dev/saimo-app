@@ -1,11 +1,13 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:simo_learn/features/notes/binders.dart';
 import 'package:simo_learn/features/notes/card_limits.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
+import 'package:simo_learn/features/notes/own_auto_cards.dart';
 import 'package:simo_learn/features/notes/own_card_formats.dart';
 import 'package:simo_learn/features/notes/own_notes.dart';
 import 'package:simo_learn/presentation/screens/notes/binder_screen.dart';
@@ -16,6 +18,7 @@ import 'package:simo_learn/presentation/screens/notes/notes_ui.dart';
 import 'package:simo_learn/presentation/screens/notes/own/box_draw_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_block_view.dart';
 import 'package:simo_learn/presentation/screens/notes/own/own_kit.dart';
+import 'package:simo_learn/presentation/screens/notes/own/own_reorder_screen.dart' show ownTypeSwatch;
 import 'package:simo_learn/presentation/widgets/math_text.dart';
 import 'package:simo_learn/presentation/widgets/net_image.dart';
 import 'package:simo_learn/presentation/screens/premium/index.dart' show openPremium;
@@ -731,68 +734,145 @@ class _RewordSheetState extends State<_RewordSheet> {
   }
 }
 
-/// «جواب کارتش عوض شد»: asked once, only when the answer really changed.
-Future<bool> askStartOver(BuildContext context, {required String before, required String after}) async {
-  final r = await _sheet<bool>(
-    context,
-    (context) => Padding(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const _Grab(),
-        Center(
-          child: Container(
-            width: 56,
-            height: 56,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(18)),
-            child: const BoxIcon(size: 30),
-          ),
-        ),
-        const SizedBox(height: 10),
-        const NText('جواب کارتش عوض شد', size: 18, weight: 1000, align: TextAlign.center),
-        const NText('غلط تایپی رو خودم می‌فهمم و چیزی نمی‌پرسم؛ این بار خود جواب فرق کرده.',
-            size: 12.5, weight: 600, color: AppColors.gray, align: TextAlign.center, height: 1.8),
-        const SizedBox(height: 12),
-        Row(children: [
-          Expanded(child: _DiffBox(label: 'الان', text: after, now: true)),
-          const SizedBox(width: 8),
-          Expanded(child: _DiffBox(label: 'قبلاً', text: before, now: false)),
-        ]),
-        const SizedBox(height: 14),
-        ReButton(text: 'از اول ازم بپرس', onPressed: () => Navigator.of(context).pop(true)),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: const NText('نه، همون جای قبلیش بمونه', size: 14, weight: 900, align: TextAlign.center),
-        ),
-      ]),
-    ),
-  );
-  return r ?? false;
-}
+/// A row with a check box, for sheets where several things are chosen.
+class _PickRow extends StatelessWidget {
+  const _PickRow({super.key, required this.on, required this.title, required this.sub, required this.onTap, this.end});
 
-class _DiffBox extends StatelessWidget {
-  const _DiffBox({required this.label, required this.text, required this.now});
-
-  final String label;
-  final String text;
-  final bool now;
+  final bool on;
+  final String title;
+  final String sub;
+  final VoidCallback onTap;
+  final Widget? end;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(color: now ? kRightSoft : AppColors.gray1, borderRadius: BorderRadius.circular(14)),
-      child: Column(children: [
-        NText(label, size: 10.5, weight: 700, color: AppColors.gray, align: TextAlign.center),
-        Text(text,
-            textAlign: TextAlign.center,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            style: Kit.style(size: 13, weight: 800, height: 1.6, color: now ? kRightInk : AppColors.gray)
-                .copyWith(decoration: now ? null : TextDecoration.lineThrough)),
-      ]),
+    return Semantics(
+      container: true,
+      checked: on,
+      label: '$title، $sub',
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Row(children: [
+            Icon(on ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded, size: 24, color: on ? AppColors.black1 : AppColors.gray),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                NText(title, size: 13.5, weight: 800, maxLines: 2, height: 1.6),
+                NText(sub, size: 11.5, weight: 600, color: AppColors.gray, maxLines: 1),
+              ]),
+            ),
+            if (end != null) ...[const SizedBox(width: 8), end!],
+          ]),
+        ),
+      ),
     );
   }
+}
+
+class _Tag extends StatelessWidget {
+  const _Tag(this.text, {required this.color, this.ink = AppColors.black1});
+
+  final String text;
+  final Color color, ink;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(100)),
+        child: NText(text, size: 11, weight: 900, color: ink, maxLines: 1),
+      );
+}
+
+/// After «تمام»: [cards] (already up the box) answer differently now. Returns
+/// the ids to review from the start; null when it's closed.
+Future<Set<String>?> showStartOverSheet(BuildContext context, List<({String id, String title, int level})> cards) {
+  final picked = {for (final c in cards) c.id};
+  return _sheet<Set<String>>(
+    context,
+    (context) => StatefulBuilder(
+      builder: (context, setState) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const _Grab(),
+          NText(cards.length == 1 ? 'جواب یک کارت تغییر کرده است' : 'جواب ${faNum(cards.length)} کارت تغییر کرده است', size: 18, weight: 1000, maxLines: 2),
+          NText(cards.length == 1 ? 'اگر می‌خواهید از اول مرور شود، علامتش را نگه دارید.' : 'کدام‌ها را از اول مرور می‌کنید؟',
+              size: 12.5, weight: 600, color: AppColors.gray, height: 1.8),
+          const SizedBox(height: 6),
+          Flexible(
+            child: SingleChildScrollView(
+              child: Column(children: [
+                for (final (i, c) in cards.indexed) ...[
+                  if (i > 0) const Divider(color: AppColors.gray2, height: 1),
+                  _PickRow(
+                    on: picked.contains(c.id),
+                    title: c.title,
+                    sub: c.level >= 5 ? 'در «یاد گرفتم» است' : 'در خانهٔ ${faNum(c.level)} جعبه است',
+                    onTap: () => setState(() => picked.remove(c.id) || picked.add(c.id)),
+                  ),
+                ],
+              ]),
+            ),
+          ),
+          const SizedBox(height: 10),
+          ReButton(text: 'تمام', onPressed: () => Navigator.of(context).pop(picked)),
+        ]),
+      ),
+    ),
+  );
+}
+
+/// «کدام بخش‌ها کارت شوند؟»: blocks without a card, several at once.
+/// Returns the ids of the chosen blocks.
+Future<Set<String>?> showBlockPickSheet(BuildContext context, List<AutoCards> options) {
+  final picked = <String>{};
+  return _sheet<Set<String>>(
+    context,
+    (context) => StatefulBuilder(builder: (context, setState) {
+      final all = picked.length == options.length;
+      final cards = options.where((o) => picked.contains(o.block.id)).fold(0, (n, o) => n + o.cards.length);
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const _Grab(),
+          Row(children: [
+            const Expanded(child: NText('کدام بخش‌ها کارت شوند؟', size: 18, weight: 1000, maxLines: 1)),
+            TextButton(
+              onPressed: () => setState(() => all ? picked.clear() : picked.addAll(options.map((o) => o.block.id))),
+              child: NText(all ? 'هیچ‌کدام' : 'انتخاب همه', size: 13, weight: 900, color: AppColors.primary, maxLines: 1),
+            ),
+          ]),
+          Flexible(
+            child: SingleChildScrollView(
+              child: Column(children: [
+                for (final (i, o) in options.indexed) ...[
+                  if (i > 0) const Divider(color: AppColors.gray2, height: 1),
+                  _PickRow(
+                    key: ValueKey('pick-${o.block.id}'),
+                    on: picked.contains(o.block.id),
+                    title: o.title,
+                    sub: '${faNum(o.cards.length)} کارت، ${o.kind}',
+                    end: _Tag(o.block.type.label, color: ownTypeSwatch(o.block.type)),
+                    onTap: () => setState(() => picked.remove(o.block.id) || picked.add(o.block.id)),
+                  ),
+                ],
+              ]),
+            ),
+          ),
+          const SizedBox(height: 6),
+          const NText('برای متن ساده، هنگام خواندن آن را به چپ بکشید و کلمه‌ها را خودتان انتخاب کنید.', size: 11.5, weight: 600, color: AppColors.gray, height: 1.8),
+          const SizedBox(height: 10),
+          ReButton(text: cards == 0 ? 'بخش‌ها را انتخاب کنید' : 'ساخت ${faNum(cards)} کارت', onPressed: cards == 0 ? null : () => Navigator.of(context).pop(picked)),
+        ]),
+      );
+    }),
+  );
 }
 
 /// A section of the note: a heading and the blocks under it.
@@ -1734,16 +1814,19 @@ Future<List<String>?> showQuizResultSheet(
   BuildContext context, {
   required int remembered,
   required int answered,
-  required List<({String id, String title, String kind})> forgot,
+  required List<({String id, String title, ForgotPlace place})> forgot,
 }) =>
     _sheet<List<String>>(context, (context) => _QuizResult(remembered: remembered, answered: answered, forgot: forgot));
+
+/// Whether a part not remembered has a card, and when it's asked.
+enum ForgotPlace { none, later, today }
 
 class _QuizResult extends StatefulWidget {
   const _QuizResult({required this.remembered, required this.answered, required this.forgot});
 
   final int remembered;
   final int answered;
-  final List<({String id, String title, String kind})> forgot;
+  final List<({String id, String title, ForgotPlace place})> forgot;
 
   @override
   State<_QuizResult> createState() => _QuizResultState();
@@ -1759,14 +1842,14 @@ class _QuizResultState extends State<_QuizResult> {
       padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const _Grab(),
-        NText('${faNum(widget.remembered)} از ${faNum(widget.answered)} یادت بود', size: 22, weight: 1000, maxLines: 1),
+        NText('${faNum(widget.remembered)} از ${faNum(widget.answered)} یادتان بود', size: 22, weight: 1000, maxLines: 1),
         const SizedBox(height: 2),
         NText(
             none
-                ? 'همه‌ش یادت بود. آفرین!'
+                ? 'همه را به یاد داشتید. آفرین!'
                 : widget.forgot.length == 1
-                    ? 'این یکی یادت نبود. بفرستش تو جعبه تا سر وقتش دوباره ازت بپرسه.'
-                    : 'این‌ها یادت نبود. بفرستشون تو جعبه تا سر وقتش دوباره ازت بپرسه.',
+                    ? 'این مورد را دوباره از شما می‌پرسیم.'
+                    : 'این ${faNum(widget.forgot.length)} مورد را دوباره از شما می‌پرسیم.',
             size: 12.5,
             weight: 600,
             color: AppColors.gray,
@@ -1779,24 +1862,22 @@ class _QuizResultState extends State<_QuizResult> {
             child: SingleChildScrollView(
               child: Column(children: [
                 for (final f in widget.forgot)
-                  Semantics(
-                    checked: _picked.contains(f.id),
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => setState(() => _picked.contains(f.id) ? _picked.remove(f.id) : _picked.add(f.id)),
-                      child: Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                        decoration: BoxDecoration(color: const ThemeColor(0xFFF3F3F7, 0xFF141930), borderRadius: BorderRadius.circular(14)),
-                        child: Row(children: [
-                          Icon(_picked.contains(f.id) ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
-                              size: 22, color: _picked.contains(f.id) ? AppColors.black1 : AppColors.gray),
-                          const SizedBox(width: 8),
-                          Expanded(child: NText(f.title, size: 13.5, weight: 800, maxLines: 2)),
-                          const SizedBox(width: 8),
-                          NText(f.kind, size: 11.5, weight: 800, color: AppColors.gray, maxLines: 1),
-                        ]),
-                      ),
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(color: const ThemeColor(0xFFF3F3F7, 0xFF141930), borderRadius: BorderRadius.circular(16)),
+                    child: _PickRow(
+                      on: _picked.contains(f.id),
+                      title: f.title,
+                      sub: switch (f.place) {
+                        ForgotPlace.none => 'هنوز کارت ندارد',
+                        ForgotPlace.later => 'کارتش نوبت امروز نیست',
+                        ForgotPlace.today => 'کارتش در مرور امروز است',
+                      },
+                      end: f.place == ForgotPlace.none
+                          ? const _Tag('کارت تازه', color: Kit.blue)
+                          : _Tag('مرور از امروز', color: AppColors.primary.withValues(alpha: 0.12), ink: AppColors.primary),
+                      onTap: () => setState(() => _picked.remove(f.id) || _picked.add(f.id)),
                     ),
                   ),
               ]),
@@ -1807,7 +1888,7 @@ class _QuizResultState extends State<_QuizResult> {
           ReButton(text: 'بستن', onPressed: () => Navigator.of(context).pop(const <String>[]))
         else ...[
           ReButton(
-            text: _picked.isEmpty ? 'یکی رو انتخاب کن' : '${faNum(_picked.length)} کارت بساز و بفرست تو جعبه',
+            text: _picked.isEmpty ? 'یک مورد را انتخاب کنید' : 'افزودن ${faNum(_picked.length)} کارت به مرور امروز',
             onPressed: _picked.isEmpty
                 ? null
                 : () => Navigator.of(context).pop([

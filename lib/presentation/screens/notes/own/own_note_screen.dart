@@ -10,6 +10,7 @@ import 'package:simo_learn/features/notes/card_limits.dart';
 import 'package:simo_learn/features/notes/notes_cache.dart';
 import 'package:simo_learn/features/notes/notes_models.dart' show ReviewKind;
 import 'package:simo_learn/features/notes/notes_store.dart';
+import 'package:simo_learn/features/notes/own_auto_cards.dart';
 import 'package:simo_learn/features/notes/own_card_formats.dart';
 import 'package:simo_learn/features/notes/reading_spots.dart';
 import 'package:simo_learn/features/notes/inline_media.dart';
@@ -37,7 +38,7 @@ List<OwnBlock> starterBlocks() => [OwnBlock(type: OwnBlockType.p)];
 /// A student's own note: «جزوه» to read and write it block by block, and
 /// «فلش‌کارت‌ها» for the cards made from its blocks.
 class OwnNoteScreen extends StatefulWidget {
-  const OwnNoteScreen({super.key, required this.noteId, this.startEditing = false, this.initial, this.listed, this.jumpTo});
+  const OwnNoteScreen({super.key, required this.noteId, this.startEditing = false, this.initial, this.listed, this.jumpTo, this.jumpToCard, this.reviewing});
 
   final String noteId;
   final bool startEditing;
@@ -51,6 +52,13 @@ class OwnNoteScreen extends StatefulWidget {
 
   /// A block to open the note at (from search), blinking for a moment.
   final String? jumpTo;
+
+  /// Like [jumpTo], for the block that made this card (from a review).
+  final String? jumpToCard;
+
+  /// Opened from the review of this card: its question stays at the bottom,
+  /// with the way back.
+  final String? reviewing;
 
   @override
   State<OwnNoteScreen> createState() => _OwnNoteScreenState();
@@ -160,14 +168,61 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
       _note = given;
       _title.text = given.title;
       _snapNow();
-      _maybeJump();
-      _maybeSpot();
+      _noteShown();
     } else {
       _load();
     }
     _loadHint();
     _loadLimits();
   }
+
+  /// The note is on the screen: go to its place, or be ready to write.
+  void _noteShown() {
+    _maybeJump();
+    _maybeSpot();
+    if (!_editing) return;
+    // A topic only named so far. The empty text block isn't saved by itself:
+    // leaving without writing keeps it «not written yet».
+    if (_blocks.isEmpty) {
+      _note!.blocks = starterBlocks();
+      _unwritten = _title.text.trim();
+    }
+    _answersBefore ??= _answers();
+    if (_blocks.any((b) => b.cards.isNotEmpty)) unawaited(_loadStates());
+    final only = _blocks.length == 1 ? _blocks.first : null;
+    if (only != null && only.type == OwnBlockType.p && only.isEmpty) _takeKeyboard(only);
+  }
+
+  /// The title of a topic opened to write with nothing written yet; null for
+  /// every other note, and from the first change on.
+  String? _unwritten;
+
+  bool get _nothingWritten => _unwritten != null && _title.text.trim() == _unwritten && _blocks.every((b) => b.isEmpty);
+
+  Timer? _keyboardTimer;
+
+  /// The keyboard for [b], once it is built and again after the page (or a
+  /// closing sheet) has settled.
+  void _takeKeyboard(OwnBlock b, {bool atEnd = false}) {
+    void take() {
+      if (!mounted || !_editing || !_blocks.contains(b)) return;
+      final state = _keyFor(b.id).currentState;
+      if (state is OwnBlockViewState && !state.hasFocus) atEnd ? state.focusEnd() : state.focusFirst();
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) => take());
+    _keyboardTimer?.cancel();
+    _keyboardTimer = Timer(const Duration(milliseconds: 350), take);
+  }
+
+  /// Every card's answer when writing began; «تمام» asks once about the ones
+  /// that say something else now.
+  Map<String, String>? _answersBefore;
+
+  Map<String, String> _answers() => {
+        for (final b in _blocks)
+          for (final c in b.cards) c.id: c.answer
+      };
 
   // ---------------------------------------------------------------- card limits
 
@@ -377,7 +432,21 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     if (mounted) setState(() {});
   }
 
-  void _startEditing() => setState(() => _editing = true);
+  void _startEditing() {
+    setState(() => _editing = true);
+    _answersBefore = _answers();
+    if (_answersBefore!.isNotEmpty) unawaited(_loadStates());
+  }
+
+  /// Two taps on a block while reading: write right there.
+  void _editBlock(OwnBlock b) {
+    if (_editing || _quiz != null || !_blocks.contains(b)) return;
+    HapticFeedback.selectionClick();
+    _startEditing();
+    setState(() => _selected = b.id);
+    _jumpTo(b.id);
+    _takeKeyboard(b, atEnd: true);
+  }
 
   @override
   void dispose() {
@@ -390,6 +459,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
       unawaited(_flush());
     }
     _autofocusTimer?.cancel();
+    _keyboardTimer?.cancel();
     _flashTimer?.cancel();
     _madeTimer?.cancel();
     NotesStore.instance.openOwnNotes.remove(widget.noteId);
@@ -414,8 +484,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
         _title.text = kept.title;
       });
       _snapNow();
-      _maybeJump();
-      _maybeSpot();
+      _noteShown();
     }
     // Changes made on this phone that never reached the server win: send them.
     if (kept != null && OwnNotesRepository.hasDraft(widget.noteId)) {
@@ -434,8 +503,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
         _title.text = n.title;
       });
       _snapNow();
-      _maybeJump();
-      _maybeSpot();
+      _noteShown();
     } catch (error) {
       NotesStore.instance.reportResult(error);
       if (mounted && _note == null) setState(() => _failed = true);
@@ -445,6 +513,11 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
   // ---------------------------------------------------------------- saving
 
   void _changed() {
+    if (_nothingWritten) {
+      setState(() {});
+      return;
+    }
+    _unwritten = null;
     setState(() => _save = _Save.saving);
     final note = _note;
     if (note != null) {
@@ -462,7 +535,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     _saveTimer?.cancel();
     _retryTimer?.cancel();
     final note = _note, repo = NotesStore.instance.own;
-    if (note == null || repo == null) return;
+    if (note == null || repo == null || _nothingWritten) return;
     if (_holds > 0) {
       _heldSave = true;
       return;
@@ -630,7 +703,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
   bool _spotDone = false;
 
   void _maybeSpot() {
-    if (_spotDone || _note == null || widget.jumpTo != null || _editing) return;
+    if (_spotDone || _note == null || widget.jumpTo != null || widget.jumpToCard != null || _editing) return;
     _spotDone = true;
     final id = ReadingSpots.instance.spot(widget.noteId);
     final b = id == null ? null : _blocks.where((b) => b.id == id && !b.isEmpty).firstOrNull;
@@ -663,9 +736,9 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
 
   /// Opened from search: show the block once the note is there.
   void _maybeJump() {
-    final id = widget.jumpTo;
-    if (id == null || _jumped || _note == null) return;
-    final b = _blocks.where((b) => b.id == id).firstOrNull;
+    final id = widget.jumpTo, card = widget.jumpToCard;
+    if ((id == null && card == null) || _jumped || _note == null) return;
+    final b = _blocks.where((b) => id != null ? b.id == id : b.cards.any((c) => c.id == card)).firstOrNull;
     if (b == null) return;
     _jumped = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -955,22 +1028,39 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     _makeCards(b, words: words);
   }
 
-  /// A field of [b] lost focus: its cards follow the new text, and a block
-  /// worth a card offers «کارتش کنم؟».
-  Future<void> _blockEdited(OwnBlock b) async {
+  /// A field of [b] lost focus: its cards follow the new text.
+  void _blockEdited(OwnBlock b) {
     if (!_blocks.contains(b)) return;
-    final before = {for (final c in b.cards) c.id: c.answer};
-    final rebuilt = rebuildCards(b, heading: _heading(b));
-    final changed = [
-      for (final c in rebuilt)
-        if (before[c.id] != null && answerChanged(before[c.id]!, c.answer)) c
-    ];
-    setState(() => b.cards = rebuilt);
-    if (changed.isNotEmpty && mounted) {
-      final again = await askStartOver(context, before: before[changed.first.id]!, after: changed.first.answer);
-      if (again) _resets.addAll(changed.map((c) => c.id));
-    }
+    setState(() => b.cards = rebuildCards(b, heading: _heading(b)));
     _changed();
+  }
+
+  /// After «تمام»: the cards whose answer says something else now, asked
+  /// about together. Those never moved up the box have nothing to lose, so
+  /// they are left out; small typing fixes don't count.
+  Future<void> _askStartOver() async {
+    final before = _answersBefore;
+    _answersBefore = null;
+    if (before == null || _note == null) return;
+    final changed = [
+      for (final b in _blocks)
+        for (final c in b.cards)
+          if (before[c.id] case final old? when answerChanged(old, c.answer)) c
+    ];
+    if (changed.isEmpty) return;
+    if (_states == null) await _loadStates();
+    final states = _states;
+    if (!mounted || _editing || states == null) return;
+    final asked = [
+      for (final c in changed)
+        if ((states[c.id]?.level ?? 1) > 1) (id: c.id, title: c.question, level: states[c.id]!.level)
+    ];
+    if (asked.isEmpty) return;
+    final again = await showStartOverSheet(context, asked);
+    if (!mounted || again == null || again.isEmpty) return;
+    _resets.addAll(again);
+    _changed();
+    unawaited(_flush());
   }
 
   /// Can this block become a card at all?
@@ -1177,6 +1267,8 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
       _quizMarks.clear();
       _selected = null;
     });
+    // The end tells the cards asked today from the ones asked later.
+    if (_blocks.any((b) => b.cards.isNotEmpty)) unawaited(_loadStates());
   }
 
   void _leaveQuiz() => setState(() {
@@ -1195,23 +1287,36 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     }
     final forgot = answered.where((q) => _quizMarks[q.id] == QuizMark.forgot).toList();
     OwnBlock? blockOf(QuizItem q) => _blocks.where((b) => b.id == q.blockId).firstOrNull;
+    // The cards of [q] already in the box (empty: it has none yet).
+    List<OwnCard> kept(QuizItem q, OwnBlock b) => [
+          for (final c in quizCards(q, b, heading: _heading(b)))
+            if (b.cards.any((x) => x.id == c.id)) c
+        ];
+    ForgotPlace place(QuizItem q, OwnBlock b) {
+      final cards = kept(q, b);
+      if (cards.isEmpty) return ForgotPlace.none;
+      final states = _states;
+      return states != null && cards.every((c) => states[c.id]?.due ?? true) ? ForgotPlace.today : ForgotPlace.later;
+    }
+
     final picked = await showQuizResultSheet(
       context,
       remembered: answered.length - forgot.length,
       answered: answered.length,
       forgot: [
         for (final q in forgot)
-          if (blockOf(q) case final b?) (id: q.id, title: quizItemTitle(q, b, heading: _heading(b)), kind: quizItemKind(q)),
+          if (blockOf(q) case final b?) (id: q.id, title: quizItemTitle(q, b, heading: _heading(b)), place: place(q, b)),
       ],
     );
     if (!mounted || picked == null) return;
     _leaveQuiz();
     if (picked.isEmpty) return;
-    var made = 0;
+    final back = <String>{};
     final next = <OwnBlock, List<OwnCard>>{};
     for (final q in forgot.where((q) => picked.contains(q.id))) {
       final b = blockOf(q);
       if (b == null) continue;
+      back.addAll(kept(q, b).map((c) => c.id));
       // Several items of one block add up.
       final fresh = quizCards(q, b, heading: _heading(b));
       next[b] = {
@@ -1221,20 +1326,41 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     if (!_roomFor(next.values.expand((c) => c))) return;
     setState(() {
       for (final MapEntry(key: b, value: cards) in next.entries) {
-        made += cards.length - b.cards.length;
         b.cards = cards;
       }
     });
     HapticFeedback.mediumImpact();
     _changed();
-    showReToast(
-        context,
-        made == 0
-            ? 'کارتشون از قبل تو جعبه بود.'
-            : made == 1
-                ? 'کارتش رفت تو جعبه.'
-                : '${faNum(made)} کارت رفت تو جعبه.',
-        ReToastType.success);
+    if (back.isNotEmpty) {
+      try {
+        await NotesStore.instance.own!.reviewToday(widget.noteId, back.toList());
+        NotesStore.instance.changed();
+        unawaited(_loadStates());
+      } catch (_) {
+        if (mounted) showReToast(context, 'برگرداندن کارت‌ها به مرور امروز ناموفق بود. دوباره امتحان کنید.', ReToastType.error);
+        return;
+      }
+    }
+    if (!mounted) return;
+    showReToast(context, '${faNum(picked.length)} کارت به مرور اضافه شد.', ReToastType.success);
+  }
+
+  /// «ساخت کارت از این جزوه»: several blocks at once, each with its usual
+  /// kind of card.
+  Future<void> _pickBlocks(List<AutoCards> options) async {
+    final picked = await showBlockPickSheet(context, options);
+    if (!mounted || picked == null || picked.isEmpty) return;
+    final chosen = options.where((o) => picked.contains(o.block.id) && _blocks.contains(o.block)).toList();
+    final cards = [for (final o in chosen) ...o.cards];
+    if (cards.isEmpty || !_roomFor(cards)) return;
+    setState(() {
+      for (final o in chosen) {
+        o.block.cards = [...o.block.cards, ...o.cards];
+      }
+    });
+    HapticFeedback.mediumImpact();
+    _changed();
+    showReToast(context, '${faNum(cards.length)} کارت به جعبهٔ شما اضافه شد.', ReToastType.success);
   }
 
   Widget _quizProgress() {
@@ -1281,7 +1407,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
           if (!didPop && _editing) _finishWriting();
         },
         child: Scaffold(
-          backgroundColor: _editing && _tab == 0 ? AppColors.whiteSec : Kit.paper,
+          backgroundColor: Kit.paper,
           body: Directionality(
             textDirection: TextDirection.rtl,
             child: SafeArea(
@@ -1390,6 +1516,9 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
   }
 
   void _finishWriting() {
+    // The block being typed in hasn't been left yet: its cards follow now.
+    final at = _blocks.where((b) => b.id == _selected).firstOrNull;
+    if (at != null && at.cards.isNotEmpty) at.cards = rebuildCards(at, heading: _heading(at));
     FocusScope.of(context).unfocus();
     setState(() {
       _editing = false;
@@ -1398,6 +1527,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     });
     _saveTimer?.cancel();
     _flush();
+    unawaited(_askStartOver());
   }
 
   Widget _writingTop(Widget statusLine) {
@@ -1576,7 +1706,6 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     );
     final padding = EdgeInsets.fromLTRB(18, 14, 18, _editing ? 160 : 120);
     return KitPaper(
-      plain: _editing,
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onTap: () {
@@ -1627,6 +1756,9 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
       ),
     );
   }
+
+  /// Blocks whose own taps do something (a picture, a voice, a test).
+  static const _noDoubleTap = {OwnBlockType.figure, OwnBlockType.voice, OwnBlockType.test};
 
   Widget _blockTile(OwnBlock b, int index, int headingIndex, {required bool isLead}) {
     final selected = _editing && _selected == b.id;
@@ -1688,6 +1820,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     final pill = reading && _cardable(b) && !b.isEmpty;
     // Reading: text of a block that can hide words is selectable, with
     // «جای خالیش کن» in the menu over it.
+    final content = reading && !_noDoubleTap.contains(b.type) ? _DoubleTap(onDoubleTap: () => _editBlock(b), child: view) : view;
     final Widget body = reading && usableFormats(b).any((f) => f.input == FormatInput.pick)
         ? SelectionArea(
             onSelectionChanged: (c) => _selection = c?.plainText ?? '',
@@ -1699,9 +1832,9 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
               for (final i in st.contextMenuButtonItems)
                 if (i.type == ContextMenuButtonType.copy) KitMenuButton.text('کپی', onTap: i.onPressed),
             ]),
-            child: view,
+            child: content,
           )
-        : view;
+        : content;
     // Writing: every other block has a faint dashed outline with its kind
     // on the edge, so each one's start and end show.
     final faint = working && !selected && _flash != b.id;
@@ -1844,7 +1977,36 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
     ]);
   }
 
+  /// Back from the review: the note may have been changed in a second copy
+  /// of this page, opened from one of its cards.
+  void _afterReview() {
+    NotesStore.instance.openOwnNotes.add(widget.noteId);
+    final kept = OwnNotesRepository.cached(widget.noteId), note = _note;
+    unawaited(_loadStates());
+    if (kept == null || note == null || _editing || _save != _Save.saved || kept.updatedAt == note.updatedAt) return;
+    setState(() {
+      _note = kept;
+      _title.text = kept.title;
+    });
+    _undo.clear();
+    _redo.clear();
+    _savedCards = _cardIds();
+    _savedMedia = _mediaIds();
+    _snapNow();
+  }
+
   List<Widget> _bottom(OwnNote note) {
+    final reviewing = widget.reviewing;
+    if (reviewing != null && !_editing && _quiz == null) {
+      return [
+        Positioned(
+          left: 16,
+          right: 16,
+          bottom: 16 + MediaQuery.paddingOf(context).bottom,
+          child: _BackToReview(question: reviewing, onTap: () => Navigator.of(context).maybePop()),
+        ),
+      ];
+    }
     if (_tab == 1) {
       final due = NotesStore.instance.box.notes.where((n) => n.noteId == note.id).fold<int>(0, (s, n) => s + n.due);
       return [
@@ -1859,11 +2021,13 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
                 label: '${faNum(due)} کارت امروز',
                 onTap: () async {
                   if (_offline) {
-                    showReToast(context, 'مرور اینترنت می‌خواد؛ وقتی وصل شدی بزن.', ReToastType.info);
+                    showReToast(context, 'مرور به اینترنت نیاز دارد؛ وقتی وصل شد، بزنید.', ReToastType.info);
                     return;
                   }
                   await _flush();
-                  if (mounted) await openReview(context, noteId: note.id);
+                  if (!mounted) return;
+                  await openReview(context, noteId: note.id);
+                  if (mounted) _afterReview();
                 },
               ),
             ),
@@ -1979,14 +2143,19 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
       _ => all,
     };
     final children = <Widget>[];
+    final without = blocksWithoutCards(_blocks);
+    if (without.isNotEmpty) {
+      children.add(_MakeCardsRow(count: without.length, onTap: () => _pickBlocks(without)));
+      children.add(const SizedBox(height: 14));
+    }
     if (all.isEmpty) {
       children.add(Container(
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(22), boxShadow: notesSoftShadow),
         child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          NText('هنوز کارتی نساختی', size: 15, weight: 900),
+          NText('هنوز کارتی نساخته‌اید', size: 15, weight: 900),
           SizedBox(height: 4),
-          NText('هر بلاکو به سمت چپ بکش تا به جعبه‌ات اضافه بشه.', size: 13, weight: 600, color: AppColors.gray, height: 1.8),
+          NText('هنگام خواندن جزوه، هر بخش را به چپ بکشید تا به جعبهٔ شما اضافه شود.', size: 13, weight: 600, color: AppColors.gray, height: 1.8),
         ]),
       ));
     } else {
@@ -2056,7 +2225,7 @@ class _OwnNoteScreenState extends State<OwnNoteScreen> {
       _flash = b.id;
     });
     _flashTimer?.cancel();
-    _flashTimer = Timer(const Duration(milliseconds: 1600), () {
+    _flashTimer = Timer(Duration(milliseconds: widget.reviewing == null ? 1600 : 4000), () {
       if (mounted) setState(() => _flash = null);
     });
     _jumpTo(b.id);
@@ -2130,6 +2299,138 @@ class _AfterBuildState extends State<_AfterBuild> {
 
   @override
   Widget build(BuildContext context) => widget.builder(context);
+}
+
+/// Two quick taps on [child]. It only listens, so single taps, selecting
+/// text and swipes inside keep working with no delay.
+class _DoubleTap extends StatefulWidget {
+  const _DoubleTap({required this.onDoubleTap, required this.child});
+
+  final VoidCallback onDoubleTap;
+  final Widget child;
+
+  @override
+  State<_DoubleTap> createState() => _DoubleTapState();
+}
+
+class _DoubleTapState extends State<_DoubleTap> {
+  Offset? _down, _first;
+  Timer? _wait;
+
+  @override
+  void dispose() {
+    _wait?.cancel();
+    super.dispose();
+  }
+
+  void _up(PointerUpEvent e) {
+    final down = _down, first = _first;
+    _down = null;
+    // Moved: a scroll or a swipe.
+    if (down == null || (e.position - down).distance > 18) return;
+    _wait?.cancel();
+    if (first != null && (e.position - first).distance < 60) {
+      _first = null;
+      widget.onDoubleTap();
+      return;
+    }
+    _first = e.position;
+    _wait = Timer(const Duration(milliseconds: 300), () => _first = null);
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+        onPointerDown: (e) => _down = e.position,
+        onPointerCancel: (_) => _down = null,
+        onPointerUp: _up,
+        child: widget.child,
+      );
+}
+
+/// At the bottom of a note opened from a review: the card's question and the
+/// way back to it.
+class _BackToReview extends StatelessWidget {
+  const _BackToReview({required this.question, required this.onTap});
+
+  final String question;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      container: true,
+      button: true,
+      label: 'برگشت به مرور، $question',
+      excludeSemantics: true,
+      child: Pressable(
+        key: const ValueKey('back-to-review'),
+        onTap: onTap,
+        child: Container(
+          height: 56,
+          padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 20, 0),
+          decoration: BoxDecoration(
+            color: AppColors.inverse,
+            borderRadius: BorderRadius.circular(100),
+            boxShadow: const [BoxShadow(color: Color(0x3323232B), blurRadius: 20, offset: Offset(0, 8))],
+          ),
+          child: Row(children: [
+            const Icon(Icons.style_outlined, size: 20, color: Color(0xFFFFB599)),
+            const SizedBox(width: 10),
+            Expanded(child: NText(question, size: 13, weight: 700, color: Colors.white, maxLines: 1)),
+            const SizedBox(width: 12),
+            const NText('برگشت به مرور', size: 13.5, weight: 900, color: Color(0xFFFFB599), maxLines: 1),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// On top of the flashcards tab: how many blocks have no card yet.
+class _MakeCardsRow extends StatelessWidget {
+  const _MakeCardsRow({required this.count, required this.onTap});
+
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(22), boxShadow: notesSoftShadow),
+      child: Row(children: [
+        Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(color: AppColors.primary.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(14)),
+          child: const Icon(Icons.style_outlined, size: 22, color: AppColors.primary),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const NText('ساخت کارت از این جزوه', size: 14.5, weight: 900, maxLines: 1),
+            NText('${faNum(count)} بخش هنوز کارت ندارد', size: 12, weight: 600, color: AppColors.gray, maxLines: 1),
+          ]),
+        ),
+        const SizedBox(width: 10),
+        Semantics(
+          container: true,
+          button: true,
+          child: Pressable(
+            key: const ValueKey('pick-blocks'),
+            onTap: onTap,
+            child: Container(
+              height: 44,
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(100)),
+              child: const NText('انتخاب', size: 13.5, weight: 900, color: Colors.white, maxLines: 1),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
 }
 
 class _CardMark extends StatelessWidget {

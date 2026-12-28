@@ -117,7 +117,7 @@ class _NotesSearchScreenState extends State<NotesSearchScreen> {
 
   Future<void> _review(List<ReviewItem> cards) async {
     if (_offline) {
-      showReToast(context, 'مرور اینترنت می‌خواد؛ وقتی وصل شدی بزن.', ReToastType.info);
+      showReToast(context, 'مرور به اینترنت نیاز دارد؛ وقتی وصل شد، بزنید.', ReToastType.info);
       return;
     }
     // As they are after today's answers, so nothing is graded twice.
@@ -131,7 +131,7 @@ class _NotesSearchScreenState extends State<NotesSearchScreen> {
     final repo = NotesStore.instance.repository;
     if (sectionKey != null && repo != null) {
       if (_offline) {
-        showReToast(context, 'خوندن جزوه اینترنت می‌خواد.', ReToastType.info);
+        showReToast(context, 'خواندن جزوه به اینترنت نیاز دارد.', ReToastType.info);
         return;
       }
       try {
@@ -172,7 +172,7 @@ class _NotesSearchScreenState extends State<NotesSearchScreen> {
                 NRoundButton(label: 'برگشت', icon: Icons.arrow_back_rounded, onTap: () => Navigator.of(context).maybePop()),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: SearchPill(controller: _field, focusNode: _focus, hint: 'توی جزوه‌ها و کارت‌هات بگرد', autofocus: true, onChanged: _typed, onSubmitted: _run),
+                  child: SearchPill(controller: _field, focusNode: _focus, hint: 'جست‌وجو در جزوه‌ها و کارت‌ها', autofocus: true, onChanged: _typed, onSubmitted: _run),
                 ),
               ]),
             ),
@@ -206,15 +206,15 @@ class _NotesSearchScreenState extends State<NotesSearchScreen> {
     if (q.length < 2) {
       return _Note(
         icon: Icons.search_rounded,
-        title: q.isEmpty ? 'دنبال چی می‌گردی؟' : 'یه حرف دیگه هم بنویس',
+        title: q.isEmpty ? 'دنبال چه می‌گردید؟' : 'یک حرف دیگر هم بنویسید',
         body: _offline
-            ? 'بدون اینترنت فقط چیزهایی پیدا می‌شه که قبلاً روی گوشیت باز شده.'
-            : 'جزوه‌های خودت، جزوه‌هایی که خریدی (اسم درس‌ها) و همهٔ فلش‌کارت‌های جعبه.',
+            ? 'بدون اینترنت فقط چیزهایی پیدا می‌شود که قبلاً روی گوشی شما باز شده است.'
+            : 'جزوه‌های خودتان، جزوه‌هایی که خریده‌اید (نام درس‌ها) و همهٔ فلش‌کارت‌های جعبه.',
       );
     }
     if (shown.isEmpty) {
       if (_backpack.busy) return const SizedBox.shrink();
-      return const _Note(icon: Icons.search_off_rounded, title: 'چیزی پیدا نشد', body: 'یه کلمهٔ کوتاه‌تر یا جور دیگه بنویسش.');
+      return const _Note(icon: Icons.search_off_rounded, title: 'چیزی پیدا نشد', body: 'کلمهٔ کوتاه‌تری بنویسید یا آن را جور دیگری بنویسید.');
     }
     // Names on top, then the deck or the notes of the best hit.
     final groups = <String, List<SearchHit>>{};
@@ -269,7 +269,7 @@ class _NotesSearchScreenState extends State<NotesSearchScreen> {
               onTap: () => setState(() => _rows[key] = rows + _step),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),
-                child: NText('${faNum(rest)} ${unit == 'جا' ? 'جای' : unit} دیگه', size: 12.5, weight: 900, align: TextAlign.center, maxLines: 1),
+                child: NText('${faNum(rest)} ${unit == 'جا' ? 'جای' : unit} دیگر', size: 12.5, weight: 900, align: TextAlign.center, maxLines: 1),
               ),
             ),
           ),
@@ -389,7 +389,7 @@ class NotesSearchBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: 'جستجو توی جزوه‌ها و کارت‌ها',
+      label: 'جست‌وجو در جزوه‌ها و کارت‌ها',
       excludeSemantics: true,
       child: GestureDetector(
         onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const NotesSearchScreen())),
@@ -404,7 +404,7 @@ class NotesSearchBar extends StatelessWidget {
           child: const Row(children: [
             Icon(Icons.search_rounded, size: 22, color: AppColors.gray),
             SizedBox(width: 8),
-            Expanded(child: NText('توی جزوه‌ها و کارت‌هات بگرد', size: 14, weight: 700, color: AppColors.gray, maxLines: 1)),
+            Expanded(child: NText('جست‌وجو در جزوه‌ها و کارت‌ها', size: 14, weight: 700, color: AppColors.gray, maxLines: 1)),
           ]),
         ),
       ),

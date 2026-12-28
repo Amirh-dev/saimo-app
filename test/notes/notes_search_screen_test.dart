@@ -93,9 +93,9 @@ void main() {
       builder: (_, child) => RepaintBoundary(child: child!),
       home: const Scaffold(body: Center(child: SizedBox(width: 340, child: NotesSearchBar()))),
     ));
-    await tester.tap(find.text('توی جزوه‌ها و کارت‌هات بگرد'));
+    await tester.tap(find.text('جست‌وجو در جزوه‌ها و کارت‌ها'));
     await tester.pumpAndSettle();
-    expect(find.text('دنبال چی می‌گردی؟'), findsOneWidget);
+    expect(find.text('دنبال چه می‌گردید؟'), findsOneWidget);
     await shoot(tester, '1-empty');
 
     await tester.enterText(find.byType(TextField), 'شتاب');
@@ -114,10 +114,10 @@ void main() {
     expect(find.text('مرور همین ۱ کارت'), findsOneWidget);
     await tester.tap(find.textContaining('مجذور'));
     await tester.pumpAndSettle();
-    expect(find.text('برو سر درسش'), findsOneWidget);
+    expect(find.text('رفتن به درسش'), findsOneWidget);
     expect(find.text('متر بر مجذور ثانیه'), findsWidgets);
     await shoot(tester, '3-card');
-    Navigator.of(tester.element(find.text('برو سر درسش'))).pop();
+    Navigator.of(tester.element(find.text('رفتن به درسش'))).pop();
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('خریدهای من ۱')); // back to all

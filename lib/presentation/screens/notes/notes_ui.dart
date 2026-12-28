@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/presentation/widgets/math_text.dart';
 import 'package:simo_learn/presentation/widgets/re_text.dart';
 import 'package:simo_learn/utils/_utils.dart';
@@ -84,6 +85,49 @@ class NText extends StatelessWidget {
 
 String faNum(num n) => toPersianNumber(n.toString(), separated: true);
 
+/// The price before the discount, crossed out, and the percent off.
+class DiscountLine extends StatelessWidget {
+  const DiscountLine({super.key, required this.note, this.color = AppColors.gray, this.size = 12, this.short = false});
+  final StoreNote note;
+
+  /// Only the percent, without the word «تخفیف», for narrow tiles.
+  final bool short;
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final percent = note.discountPercent;
+    return Semantics(
+      label: 'قیمت پیش از تخفیف ${faNum(note.listPriceToman)} تومان${percent > 0 ? '، ${faNum(percent)} درصد تخفیف' : ''}',
+      excludeSemantics: true,
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Text(
+          faNum(note.listPriceToman),
+          maxLines: 1,
+          style: TextStyle(
+            fontSize: size,
+            letterSpacing: -0.5,
+            fontFamily: AppFonts.iranSansVar,
+            fontVariations: AppFonts.fontVariations(600),
+            color: color,
+            decoration: TextDecoration.lineThrough,
+            decorationColor: color,
+          ),
+        ),
+        if (percent > 0) ...[
+          const SizedBox(width: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+            decoration: BoxDecoration(color: kRightSoft, borderRadius: BorderRadius.circular(100)),
+            child: NText(short ? '${faNum(percent)}٪' : '${faNum(percent)}٪ تخفیف', size: size - 1, weight: 900, color: kRightInk, maxLines: 1),
+          ),
+        ],
+      ]),
+    );
+  }
+}
+
 String priceLabel(int toman) => toman == 0 ? 'رایگان' : '${faNum(toman)} تومان';
 
 /// "۳ دقیقه", "۲ روز"… for the review buttons.
@@ -92,7 +136,7 @@ String dueLabel(int seconds) {
   final days = (seconds / 86400).ceil();
   if (days <= 1) return 'فردا';
   if (days == 2) return 'پس‌فردا';
-  return '${waitLabel(seconds)} دیگه';
+  return '${waitLabel(seconds)} دیگر';
 }
 
 /// The Leitner box icon: a plain box with a lid, used wherever the box is.

@@ -174,7 +174,7 @@ class BoxCompartments extends StatefulWidget {
   static int heightFor(int count, int most) => count <= 0 ? 0 : (count / (most < 1 ? 1 : most) * heights).round().clamp(1, heights);
 
   /// What a screen reader says for compartment [i].
-  static String spoken(int i, int count) => '${i == 4 ? 'یاد گرفتم' : 'خونه ${_fa(i + 1)}'}: ${_fa(count)} کارت';
+  static String spoken(int i, int count) => '${i == 4 ? 'یاد گرفتم' : 'خانهٔ ${_fa(i + 1)}'}: ${_fa(count)} کارت';
 
   @override
   State<BoxCompartments> createState() => _BoxCompartmentsState();

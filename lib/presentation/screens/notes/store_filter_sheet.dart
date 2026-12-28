@@ -59,13 +59,13 @@ class _StoreFilterSheetState extends State<_StoreFilterSheet> {
                     if (widget.tags.where((t) => t.kind == k).toList() case final tags when tags.isNotEmpty) ...[
                       Padding(padding: const EdgeInsets.fromLTRB(2, 14, 2, 8), child: NText(k.label, size: 14, weight: 900, maxLines: 1)),
                       if (k == NoteTagKind.chapter && needSubject)
-                        const NText('برای دیدن فصل‌ها، اول از بالای فروشگاه درست رو انتخاب کن.', size: 12.5, weight: 600, color: AppColors.gray, height: 1.8)
+                        const NText('برای دیدن فصل‌ها، اول از بالای فروشگاه درستان را انتخاب کنید.', size: 12.5, weight: 600, color: AppColors.gray, height: 1.8)
                       else
                         Wrap(spacing: 8, runSpacing: 8, children: [for (final t in tags) _chip(t)]),
                     ],
               ]),
             ),
-            ReButton(text: 'ببینم چی هست', onPressed: () => Navigator.of(context).pop(_picked)),
+            ReButton(text: 'دیدن نتیجه', onPressed: () => Navigator.of(context).pop(_picked)),
           ]),
         ),
       ),

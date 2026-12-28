@@ -289,7 +289,7 @@ class _StoreScreenState extends State<StoreScreen> {
               padding: const EdgeInsets.fromLTRB(20, 14, 20, 40),
               children: [
                 if (_failed)
-                  NMessage(title: 'فروشگاه باز نشد', body: 'اینترنتت رو چک کن.', action: 'دوباره امتحان کن', onAction: load)
+                  NMessage(title: 'فروشگاه باز نشد', body: 'اینترنت خود را بررسی کنید.', action: 'دوباره امتحان کنید', onAction: load)
                 else if (lists == null)
                   const Padding(padding: EdgeInsets.all(40), child: Center(child: ReDotsLoader(color: AppColors.black1)))
                 else if (_kind == StoreKind.all)
@@ -312,10 +312,10 @@ class _StoreScreenState extends State<StoreScreen> {
   Widget _empty(bool searching) => NMessage(
         title: 'چیزی پیدا نشد',
         body: searching
-            ? 'یه کلمه دیگه رو امتحان کن.'
+            ? 'کلمهٔ دیگری را امتحان کنید.'
             : _picked.isNotEmpty
-                ? 'با این فیلترها چیزی نداریم؛ یکیشون رو بردار.'
-                : 'این‌جا هنوز چیزی نیست؛ یه درس یا بخش دیگه رو ببین.',
+                ? 'با این فیلترها چیزی نداریم؛ یکی از آن‌ها را بردارید.'
+                : 'این‌جا هنوز چیزی نیست؛ درس یا بخش دیگری را ببینید.',
         icon: SolarIconsOutline.magnifier,
       );
 
@@ -331,7 +331,7 @@ class _StoreScreenState extends State<StoreScreen> {
       for (final k in kinds) ...[
         _SectionHead(
           title: k.label,
-          more: lists[k]!.length > (k == StoreKind.packages ? 2 : _peek) ? 'همه رو ببین' : null,
+          more: lists[k]!.length > (k == StoreKind.packages ? 2 : _peek) ? 'دیدن همه' : null,
           onMore: () => _setKind(k),
         ),
         if (k == StoreKind.decks && _bought.isNotEmpty) ...[_boughtRow(), const SizedBox(height: 12)],
@@ -598,7 +598,7 @@ class _Banner extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 18),
                       decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(100)),
                       child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                        NText('ببین', size: 14, weight: 900, color: Colors.white, maxLines: 1),
+                        NText('ببینید', size: 14, weight: 900, color: Colors.white, maxLines: 1),
                         SizedBox(width: 6),
                         Icon(Icons.arrow_forward_rounded, size: 18, color: Colors.white),
                       ]),
@@ -630,7 +630,13 @@ class StoreNoteTile extends StatelessWidget {
     } else if (note.isFree) {
       price = const NText('رایگان', size: 15, weight: 1000, color: kRightInk, maxLines: 1);
     } else {
-      price = NText(faNum(note.priceToman), size: 15, weight: 1000, maxLines: 1);
+      final amount = NText(faNum(note.priceToman), size: 15, weight: 1000, maxLines: 1);
+      price = note.listPriceToman > note.priceToman
+          ? Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              FittedBox(fit: BoxFit.scaleDown, child: DiscountLine(note: note, size: 12, short: true)),
+              amount,
+            ])
+          : amount;
     }
     return GestureDetector(
       onTap: onTap,
@@ -694,7 +700,10 @@ class _PackageTile extends StatelessWidget {
                   const NPill('خریدی', background: kRightSoft, color: kRightInk, icon: SolarIconsBold.checkCircle)
                 else ...[
                   NText(package.isFree ? 'رایگان' : faNum(package.priceToman), size: 16, weight: 1000, maxLines: 1),
-                  if (separate > package.priceToman && !package.isFree) ...[
+                  if (package.listPriceToman > package.priceToman && !package.isFree) ...[
+                    const SizedBox(width: 8),
+                    Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: DiscountLine(note: package, color: Kit.muted))),
+                  ] else if (separate > package.priceToman && !package.isFree) ...[
                     const SizedBox(width: 8),
                     NText('جدا جدا ${faNum(separate)}', size: 11.5, weight: 600, color: Kit.muted, maxLines: 1),
                   ],

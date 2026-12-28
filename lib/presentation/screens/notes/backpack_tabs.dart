@@ -255,7 +255,10 @@ class _OpenTop extends CustomClipper<Rect> {
 /// thing, the button is the one orange thing, and a thin line along the
 /// bottom fills as today's review goes. Done, it turns green.
 class TodayStrip extends StatelessWidget {
-  const TodayStrip({super.key, required this.onReview, required this.onBox});
+  const TodayStrip({super.key, required this.onReview, required this.onBox, this.onStart});
+
+  /// With an empty box but bought cards waiting: starts with those.
+  final VoidCallback? onStart;
 
   /// Starts (or goes on with) today's review.
   final VoidCallback onReview;
@@ -274,7 +277,13 @@ class TodayStrip extends StatelessWidget {
         final String title, sub, label;
         String? button;
         var green = false, empty = false;
-        if (box.total == 0) {
+        final start = box.total == 0 ? onStart : null;
+        if (start != null) {
+          title = 'کارت‌هایتان آماده است';
+          sub = 'انتخاب کنید از کجا شروع شود';
+          label = 'کارت‌هایتان آماده است، شروع';
+          button = 'شروع';
+        } else if (box.total == 0) {
           empty = true;
           title = 'کارت مرور بسازید';
           sub = 'از هر بخش جزوه یک کارت';
@@ -308,7 +317,7 @@ class TodayStrip extends StatelessWidget {
           child: GestureDetector(
             key: const ValueKey('today-strip'),
             behavior: HitTestBehavior.opaque,
-            onTap: due > 0 ? onReview : onBox,
+            onTap: start ?? (due > 0 ? onReview : onBox),
             child: Container(
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
@@ -481,7 +490,7 @@ List<ExamGroup> groupExams(List<StoreNote> exams) {
     if (e.chapter.isNotEmpty) {
       groups.putIfAbsent('0|${e.grade}|${e.subject}|${e.chapter}', () => ExamGroup(e.chapter, subject, [])).exams.add(e);
     } else {
-      groups.putIfAbsent('1|${e.subject}', () => ExamGroup(e.subject.isEmpty ? 'آزمون‌های دیگه' : e.subject, gradeLabel(e.grade), [])).exams.add(e);
+      groups.putIfAbsent('1|${e.subject}', () => ExamGroup(e.subject.isEmpty ? 'آزمون‌های دیگر' : e.subject, gradeLabel(e.grade), [])).exams.add(e);
     }
   }
   final keys = groups.keys.toList()..sort((a, b) => _numbered(a).compareTo(_numbered(b)));
@@ -517,8 +526,8 @@ class ExamsTab extends StatelessWidget {
       ),
       if (exams.isEmpty)
         const NMessage(
-          title: 'هنوز آزمونی نداری',
-          body: 'آزمون‌ها رو از «فروشگاه سایمو» بردار، یا با یه بسته بگیر.',
+          title: 'هنوز آزمونی ندارید',
+          body: 'آزمون‌ها را از «فروشگاه سایمو» بردارید یا همراه یک بسته بگیرید.',
           icon: SolarIconsOutline.clipboardCheck,
         )
       else
@@ -576,7 +585,7 @@ class _ExamGroupCardState extends State<_ExamGroupCard> {
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     NText(e.title, size: 14, weight: 900, maxLines: 1),
-                    NText('${faNum(e.questionCount)} سوال', size: 11.5, weight: 600, color: AppColors.gray, maxLines: 1),
+                    NText('${faNum(e.questionCount)} سؤال', size: 11.5, weight: 600, color: AppColors.gray, maxLines: 1),
                   ]),
                 ),
                 if (e.progress?.bestExamPercent != null)
@@ -593,7 +602,7 @@ class _ExamGroupCardState extends State<_ExamGroupCard> {
             child: Padding(
               padding: const EdgeInsets.only(top: 4, bottom: 6),
               child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                NText('${faNum(rest)} آزمون دیگه', size: 12.5, weight: 900, maxLines: 1),
+                NText('${faNum(rest)} آزمون دیگر', size: 12.5, weight: 900, maxLines: 1),
                 const Icon(Icons.expand_more_rounded, size: 20, color: AppColors.gray),
               ]),
             ),
@@ -605,6 +614,29 @@ class _ExamGroupCardState extends State<_ExamGroupCard> {
 
 // ------------------------------------------------------------ flashcards
 
+/// A bought package's decks, shown together in the package's order.
+class DeckGroup {
+  const DeckGroup(this.package, this.decks);
+  final StoreNote package;
+  final List<StoreNote> decks;
+
+  /// Two decks or more of one package make a group; a deck in two packages
+  /// goes with the first.
+  static List<DeckGroup> of(List<StoreNote> packages, List<StoreNote> notes) {
+    final byId = {for (final n in notes) if (n.isDeck) n.id: n};
+    final out = <DeckGroup>[];
+    for (final p in packages) {
+      final decks = [for (final id in p.itemIds) if (byId[id] case final n?) n];
+      if (decks.length < 2) continue;
+      out.add(DeckGroup(p, decks));
+      for (final n in decks) {
+        byId.remove(n.id);
+      }
+    }
+    return out;
+  }
+}
+
 /// «فلش‌کارت‌ها»: today's review on top (the box card), then the decks: the
 /// ones with cards due today first, then bought notes with cards still to
 /// pick, then, under «برای امروز تموم شده», the rest. The store is one row at
@@ -614,6 +646,7 @@ class CardsTab extends StatelessWidget {
       {super.key,
       this.onBox,
       required this.notes,
+      this.packages = const [],
       required this.onReview,
       required this.onPick,
       this.help,
@@ -638,6 +671,9 @@ class CardsTab extends StatelessWidget {
 
   /// The student's bought notes and card decks, for cards still to pick.
   final List<StoreNote> notes;
+
+  /// Bought packages: their decks show as one group (see [DeckGroup]).
+  final List<StoreNote> packages;
   final void Function(ReviewBoxNote deck) onReview;
   final ValueChanged<StoreNote> onPick;
 
@@ -654,8 +690,10 @@ class CardsTab extends StatelessWidget {
             if (!hidden.contains(deckKey(d))) d
         ]..sort((a, b) => (a.free ? 1 : 0).compareTo(b.free ? 1 : 0));
         final byId = {for (final n in notes) n.id: n};
+        final groups = DeckGroup.of(packages, notes);
+        final grouped = {for (final g in groups) for (final n in g.decks) n.id};
         // Bought notes with cards not yet in the box and no deck yet.
-        final waiting = notes.where((n) => n.cardsLeft > 0 && !decks.any((d) => d.noteId == n.id)).toList();
+        final waiting = notes.where((n) => n.cardsLeft > 0 && !grouped.contains(n.id) && !decks.any((d) => d.noteId == n.id)).toList();
 
         Widget deck(int i) {
           final d = decks[i], note = byId[d.noteId];
@@ -675,10 +713,10 @@ class CardsTab extends StatelessWidget {
           );
         }
 
-        final due = [for (var i = 0; i < decks.length; i++) if (decks[i].due > 0) i];
-        final done = [for (var i = 0; i < decks.length; i++) if (decks[i].due == 0) i];
+        final due = [for (var i = 0; i < decks.length; i++) if (decks[i].due > 0 && !grouped.contains(decks[i].noteId)) i];
+        final done = [for (var i = 0; i < decks.length; i++) if (decks[i].due == 0 && !grouped.contains(decks[i].noteId)) i];
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (decks.isNotEmpty || waiting.isNotEmpty || onNewCard != null) ...[
+          if (decks.isNotEmpty || waiting.isNotEmpty || groups.isNotEmpty || onNewCard != null) ...[
             const SizedBox(height: 10),
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
@@ -690,6 +728,17 @@ class CardsTab extends StatelessWidget {
               ]),
             ),
           ],
+          for (final g in groups)
+            _PackageDecks(
+              key: ValueKey('package-${g.package.id}'),
+              group: g,
+              inBox: {for (final d in decks) if (!d.free) d.noteId: d},
+              hidden: hidden,
+              startOpen: groups.length <= 2,
+              onReview: onReview,
+              onPick: onPick,
+              onDeckActions: onDeckActions,
+            ),
           for (final i in due) deck(i),
           for (var i = 0; i < waiting.length; i++)
             _Deck(
@@ -705,10 +754,10 @@ class CardsTab extends StatelessWidget {
               onPick: () => onPick(waiting[i]),
             ),
           if (done.isNotEmpty) ...[
-            if (due.isNotEmpty || waiting.isNotEmpty)
+            if (due.isNotEmpty || waiting.isNotEmpty || groups.isNotEmpty)
               const Padding(
                 padding: EdgeInsets.fromLTRB(4, 14, 4, 4),
-                child: NText('برای امروز تموم شده', size: 12.5, weight: 900, color: AppColors.gray, maxLines: 1),
+                child: NText('برای امروز تمام شده', size: 12.5, weight: 900, color: AppColors.gray, maxLines: 1),
               ),
             for (final i in done) deck(i),
           ],
@@ -720,6 +769,174 @@ class CardsTab extends StatelessWidget {
       },
     );
   }
+}
+
+/// One bought package: its name on top, its chapters inside.
+class _PackageDecks extends StatefulWidget {
+  const _PackageDecks({
+    super.key,
+    required this.group,
+    required this.inBox,
+    required this.hidden,
+    required this.startOpen,
+    required this.onReview,
+    required this.onPick,
+    this.onDeckActions,
+  });
+
+  final DeckGroup group;
+
+  /// The box's decks by note.
+  final Map<String, ReviewBoxNote> inBox;
+  final Set<String> hidden;
+  final bool startOpen;
+  final void Function(ReviewBoxNote deck) onReview;
+  final ValueChanged<StoreNote> onPick;
+  final ValueChanged<ReviewBoxNote>? onDeckActions;
+
+  @override
+  State<_PackageDecks> createState() => _PackageDecksState();
+}
+
+class _PackageDecksState extends State<_PackageDecks> {
+  late bool _open = widget.startOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.group.package, decks = widget.group.decks;
+    final names = DeckNames(decks);
+    final started = [for (final n in decks) if (widget.inBox[n.id] case final d?) d];
+    final due = started.fold(0, (a, d) => a + d.due);
+    final unit = names.unit;
+    final count = started.length == decks.length
+        ? 'هر ${faNum(decks.length)} $unit در جعبه'
+        : started.isEmpty
+            ? '${faNum(decks.length)} $unit'
+            : '${faNum(started.length)} $unit از ${faNum(decks.length)} $unit در جعبه';
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 5),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(color: AppColors.whiteSec, borderRadius: BorderRadius.circular(26), boxShadow: notesSoftShadow),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Semantics(
+          button: true,
+          expanded: _open,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => _open = !_open),
+            child: Row(children: [
+              BookCover(title: p.title, subject: p.subject, cover: p.coverUrl, width: 46, showLabel: false),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  NText(p.title, size: 15.5, weight: 1000, maxLines: 2, height: 1.5),
+                  NText(!_open && due > 0 ? '$count، ${faNum(due)} کارت امروز' : count, size: 12, weight: 600, color: AppColors.gray, maxLines: 1),
+                ]),
+              ),
+              Icon(_open ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: AppColors.gray),
+            ]),
+          ),
+        ),
+        if (_open) ...[
+          const SizedBox(height: 12),
+          Container(height: 1, color: AppColors.gray1),
+          const SizedBox(height: 4),
+          for (final (i, n) in decks.indexed) _row(i, n, names.parts[i]),
+        ],
+      ]),
+    );
+  }
+
+  Widget _row(int i, StoreNote n, (String?, String) name) {
+    final d = widget.inBox[n.id];
+    // Just taken out of the box and still undoable: nothing to tap.
+    final leaving = d == null && widget.hidden.contains(n.id);
+    final left = n.cardsLeft;
+    final Widget end;
+    if (d != null && d.due > 0) {
+      end = NPill('${faNum(d.due)} کارت امروز', background: const ThemeColor(0xFFFFE6DE, 0xFF3C2C39), color: AppColors.primary);
+    } else if (d != null) {
+      end = const Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(Icons.check_rounded, size: 17, color: kRightInk),
+        SizedBox(width: 3),
+        NText('تمام', size: 12.5, weight: 900, color: kRightInk, maxLines: 1),
+      ]);
+    } else if (leaving || left == 0) {
+      end = const SizedBox.shrink();
+    } else {
+      end = Container(
+        height: 34,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(100)),
+        child: const Center(widthFactor: 1, child: NText('افزودن', size: 12.5, weight: 900, maxLines: 1)),
+      );
+    }
+    final onTap = d != null
+        ? () => widget.onReview(d)
+        : leaving || left == 0
+            ? null
+            : () => widget.onPick(n);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Semantics(
+        button: onTap != null,
+        child: GestureDetector(
+          key: ValueKey('deck-${n.id}'),
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          onLongPress: d == null || widget.onDeckActions == null ? null : () => widget.onDeckActions!(d),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(children: [
+              ChapterBadge(index: i, number: name.$1, size: 36),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  NText(name.$2, size: 13.5, weight: 900, maxLines: 2, height: 1.5),
+                  Row(children: [
+                    Flexible(
+                      child: NText(d == null ? '${faNum(n.cardCount)} کارت' : '${faNum(d.total)} کارت در جعبه',
+                          size: 11.5, weight: 600, color: AppColors.gray, maxLines: 1),
+                    ),
+                    if (d != null && d.levels.length == 5) ...[const SizedBox(width: 8), LevelBars(levels: d.levels)],
+                  ]),
+                ]),
+              ),
+              const SizedBox(width: 8),
+              end,
+            ]),
+          ),
+        ),
+      ),
+      if (d != null && left > 0)
+        Padding(
+          padding: const EdgeInsetsDirectional.only(start: 46, bottom: 8),
+          child: Align(alignment: AlignmentDirectional.centerStart, child: _MoreCards(left: left, onTap: () => widget.onPick(n))),
+        ),
+    ]);
+  }
+}
+
+/// «+ ۱۱۶ کارت دیگر»: the cards of a started deck that aren't in the box.
+class _MoreCards extends StatelessWidget {
+  const _MoreCards({required this.left, required this.onTap});
+  final int left;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        key: const ValueKey('deck-more'),
+        onTap: onTap,
+        child: Container(
+          height: 30,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(100)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            NText('+ ${faNum(left)} کارت دیگر', size: 12, weight: 900, maxLines: 1),
+            const SizedBox(width: 6),
+            const NText('در جعبه نیست، ببینید', size: 12, weight: 700, color: AppColors.gray, maxLines: 1),
+          ]),
+        ),
+      );
 }
 
 /// «جعبهٔ لایتنر»: one quiet row to the whole box.
@@ -815,7 +1032,7 @@ class _Deck extends StatelessWidget {
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.check_rounded, size: 17, color: kRightInk),
           SizedBox(width: 3),
-          NText('تموم', size: 12.5, weight: 900, color: kRightInk, maxLines: 1),
+          NText('تمام', size: 12.5, weight: 900, color: kRightInk, maxLines: 1),
         ]),
       );
     } else {
@@ -838,7 +1055,7 @@ class _Deck extends StatelessWidget {
                 NText(title, size: 14.5, weight: 900, maxLines: 1),
                 const SizedBox(height: 3),
                 Row(children: [
-                  NText(total > 0 ? '${faNum(total)} کارت' : '${faNum(left)} کارت، هنوز تو جعبه نیست', size: 12, weight: 600, color: AppColors.gray, maxLines: 1),
+                  NText(total > 0 ? '${faNum(total)} کارت' : '${faNum(left)} کارت، هنوز در جعبه نیست', size: 12, weight: 600, color: AppColors.gray, maxLines: 1),
                   if (total > 0 && levels.length == 5) ...[
                     const SizedBox(width: 8),
                     LevelBars(levels: levels),
@@ -853,20 +1070,7 @@ class _Deck extends StatelessWidget {
         if (left > 0 && onPick != null && total > 0)
           Padding(
             padding: const EdgeInsetsDirectional.only(start: 62, top: 8),
-            child: GestureDetector(
-              key: const ValueKey('deck-more'),
-              onTap: onPick,
-              child: Container(
-                height: 30,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(color: AppColors.gray1, borderRadius: BorderRadius.circular(100)),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  NText('+ ${faNum(left)} کارت دیگه', size: 12, weight: 900, maxLines: 1),
-                  const SizedBox(width: 6),
-                  NText('تو جعبه نیست، ببین', size: 12, weight: 700, color: AppColors.gray, maxLines: 1),
-                ]),
-              ),
-            ),
+            child: _MoreCards(left: left, onTap: onPick!),
           ),
       ]),
     );
