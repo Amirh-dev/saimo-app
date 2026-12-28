@@ -26,6 +26,7 @@ import 'package:simo_learn/features/profile/avatar_uploader.dart';
 import 'package:simo_learn/features/profile/profile_cubit.dart';
 import 'package:simo_learn/features/profile/profile_repository.dart';
 import 'package:simo_learn/features/profile/user_major.dart';
+import 'package:simo_learn/features/support/learn_link.dart';
 import 'package:simo_learn/features/support/support_link.dart';
 import 'package:simo_learn/presentation/screens/chat/chat_models.dart';
 import 'package:simo_learn/presentation/screens/chat/chat_repository.dart';
@@ -782,6 +783,16 @@ class _ProfileAccountMenu extends StatelessWidget {
             title: 'تنظیمات',
             icon: SolarIconsOutline.settings,
             onTap: onSettings,
+          ),
+          const SizedBox(height: 10),
+          _ProfileAccountMenuTile(
+            key: const ValueKey('open-learn'),
+            title: 'آموزش سایمو',
+            subtitle: 'با همه‌ی بخش‌ها آشنا شو',
+            icon: SolarIconsOutline.squareAcademicCap,
+            iconColor: AppColors.primary,
+            iconBackground: const ThemeColor(0xFFFFE9E2, 0xFF3B2C39),
+            onTap: () => openLearn(context),
           ),
           const SizedBox(height: 10),
           _ProfileAccountMenuTile(

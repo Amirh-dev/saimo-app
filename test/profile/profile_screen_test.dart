@@ -13,7 +13,6 @@ import 'package:simo_learn/utils/app_theme.dart';
 import 'package:simo_learn/utils/colors.dart';
 import '../tasks/support/app_fonts.dart';
 import 'package:simo_learn/features/goals/cubit/goals_cubit.dart';
-import 'package:simo_learn/features/goals/cubit/goals_cubit.dart';
 import 'package:simo_learn/features/goals/goals_repository.dart';
 import 'package:simo_learn/presentation/screens/goals/index.dart' show GoalScreen;
 // gql_exec is exposed by Ferry for the in-memory test link.
@@ -333,6 +332,30 @@ void main() {
     expect(find.text('اشتراک ویژه رایگان شد!'), findsOneWidget);
     expect(find.text('فعلاً اشتراک ویژه برای همه رایگانه.'), findsOneWidget);
     expect(find.byKey(const ValueKey('purchase-premium-plan')), findsNothing);
+  });
+
+  testWidgets('«آموزش سایمو» sits right above feedback and opens the lessons on the site',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1100));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    SharedPreferences.setMockInitialValues({});
+    final repository = _ProfileGraphQLRepository(await TokenStorage.create());
+    await tester.pumpWidget(_profileTestApp(repository, const ProfileScreen()));
+    await tester.pumpAndSettle();
+
+    final learn = find.byKey(const ValueKey('open-learn'));
+    final feedback = find.byKey(const ValueKey('open-feedback'));
+    final settings = find.byKey(const ValueKey('open-profile-settings'));
+    await tester.ensureVisible(feedback);
+    await tester.pumpAndSettle();
+    expect(tester.getBottomLeft(settings).dy, lessThan(tester.getTopLeft(learn).dy));
+    expect(tester.getTopLeft(feedback).dy - tester.getBottomLeft(learn).dy, 10);
+
+    final launcher = _FakeUrlLauncher();
+    UrlLauncherPlatform.instance = launcher;
+    await tester.tap(learn);
+    await tester.pumpAndSettle();
+    expect(launcher.launched, ['https://saimo.app/learn']);
   });
 
   testWidgets('«اهداف من» in the account menu opens the goals page', (tester) async {
