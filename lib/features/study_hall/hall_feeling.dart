@@ -22,6 +22,27 @@ class HallFeeling {
 
   /// Draws its own brows, so the brow add-on is left out.
   final bool ownBrows;
+
+  /// The mood as a sentence, under someone's name or under your own.
+  String sentence({bool me = false}) {
+    final (they, you) = _sentences[id] ?? (name, name);
+    return 'امروز ${me ? you : they}';
+  }
+
+  static const _sentences = {
+    'happy': ('خوشحاله', 'خوشحالی'),
+    'excited': ('ذوق‌زده‌ست', 'ذوق‌زده‌ای'),
+    'brave': ('مصممه', 'مصممی'),
+    'love': ('عاشقه', 'عاشقی'),
+    'naughty': ('شیطون شده', 'شیطون شدی'),
+    'shy': ('خجالتی شده', 'خجالتی شدی'),
+    'surprised': ('متعجبه', 'متعجبی'),
+    'dizzy': ('یه کم گیجه', 'یه کم گیجی'),
+    'bored': ('بی‌حوصله‌ست', 'بی‌حوصله‌ای'),
+    'sleepy': ('خواب‌آلوئه', 'خواب‌آلویی'),
+    'sad': ('غمگینه', 'غمگینی'),
+    'angry': ('عصبانیه', 'عصبانی‌ای'),
+  };
 }
 
 /// The mood called [id], or null (also for one from a newer app).

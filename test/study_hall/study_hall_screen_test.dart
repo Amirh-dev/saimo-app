@@ -6,8 +6,10 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar.dart';
+import 'package:simo_learn/features/study_hall/hall_feeling.dart';
 import 'package:simo_learn/features/study_hall/study_hall_api.dart';
 import 'package:simo_learn/presentation/screens/study_hall/buildings_screen.dart';
+import 'package:simo_learn/presentation/screens/study_hall/hall_people.dart';
 import 'package:simo_learn/presentation/screens/study_hall/observatory_screen.dart';
 import 'package:simo_learn/presentation/screens/study_hall/study_hall_screen.dart';
 
@@ -80,6 +82,19 @@ Map<String, dynamic> _quietJson({int today = (4 * 60 + 10) * 60, bool studying =
   };
 }
 
+/// People who picked a mood today; the ninth did not.
+const _moodNames = ['نگار', 'آرین', 'مهسا', 'پارسا', 'ستایش', 'امیر', 'سارا', 'کیان', 'هلیا', 'رضا', 'یلدا'];
+const _moods = ['happy', 'excited', 'love', 'brave', 'sad', 'naughty', 'sleepy', 'bored', '', 'angry', 'shy'];
+String _moodLook(String mood, int color) =>
+    '{"mochi":{"color":$color,"feeling":"$mood","feelingDay":"${hallDayKey(DateTime.now())}"}}';
+Map<String, dynamic> _moodPerson(int i) => {
+      'userID': 'p$i',
+      'name': _moodNames[i],
+      'avatar': _moodLook(_moods[i], i % 6),
+      'todaySeconds': 4 * 3600 + 420 * i,
+      'studyingNow': i < 5,
+    };
+
 class _Server {
   _Server(this.hall);
   Map<String, dynamic> hall;
@@ -91,6 +106,9 @@ class _Server {
   /// Today's study of the first person a floor page lists.
   int floorSeconds = 4 * 3600;
   final offsets = <int>[];
+
+  /// The floor lists [_moodPerson]s instead.
+  bool moods = false;
 
   /// The card of whoever is tapped; null behaves like an older backend.
   Map<String, dynamic>? profile = {
@@ -117,6 +135,7 @@ class _Server {
     if (query.contains('studyHallFloor')) {
       final from = variables['offset'] as int;
       offsets.add(from);
+      if (moods) return {'studyHallFloor': [for (var i = from; i < _moodNames.length; i++) _moodPerson(i)]};
       return {
         'studyHallFloor': [
           for (var i = from; i < floorOthers && i < from + 60; i++)
@@ -528,6 +547,44 @@ void main() {
   });
 
   final shotDir = Platform.environment['SCREENSHOT_DIR'];
+  testWidgets('the mood of the day is said in words: on the floor list and on the card', (tester) async {
+    if (shotDir != null) await tester.runAsync(loadAppFonts);
+    tester.view
+      ..physicalSize = const Size(390, 844)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Future<void> shoot(String name) async {
+      if (shotDir == null) return;
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 400)));
+      await tester.pump();
+      final b = tester.renderObject<RenderRepaintBoundary>(find.byKey(const ValueKey('shot')));
+      final png = await tester.runAsync(
+          () async => (await (await b.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List());
+      File('$shotDir/$name.png').writeAsBytesSync(png!);
+    }
+
+    final json = _hallJson(studying: true);
+    final h = json['studyHall'] as Map<String, dynamic>;
+    h['avatar'] = _moodLook('excited', 1);
+    h['neighbors'] = [for (var i = 0; i < 6; i++) _moodPerson(i)];
+    await tester.pumpWidget(_app(StudyHallScreen(repository: (_Server(json)..moods = true).repo)));
+    await tester.pumpAndSettle();
+    await shoot('mood_building');
+    await tester.tapAt(tester.getCenter(find.text('سالن ۳').first));
+    await tester.pumpAndSettle();
+    Finder on(String id, String text) => find.descendant(of: find.byKey(ValueKey('floor-person-$id')), matching: find.text(text));
+    expect(on('p1', 'ذوق‌زده'), findsOneWidget);
+    expect(on('p7', 'بی‌حوصله'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('floor-person-p8')), matching: find.byType(HallMoodPill)), findsNothing);
+    await shoot('mood_floor');
+    await tester.tap(find.byKey(const ValueKey('floor-person-p1')));
+    await tester.pumpAndSettle();
+    expect(find.text('امروز ذوق‌زده‌ست'), findsOneWidget);
+    await shoot('mood_person');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('screenshots', skip: shotDir == null, (tester) async {
     await tester.runAsync(loadAppFonts);
     tester.view

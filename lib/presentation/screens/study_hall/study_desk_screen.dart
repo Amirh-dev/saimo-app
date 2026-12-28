@@ -21,6 +21,7 @@ import 'package:simo_learn/features/study_hall/study_hall_api.dart';
 import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
 import 'package:simo_learn/presentation/screens/study_hall/aquarium_screen.dart';
 import 'package:simo_learn/presentation/screens/study_hall/desk_mood.dart';
+import 'package:simo_learn/presentation/screens/study_hall/hall_people.dart';
 import 'package:simo_learn/presentation/screens/study_hall/desk_sheets.dart';
 import 'package:simo_learn/presentation/screens/study_hall/desk_free_sheet.dart';
 import 'package:simo_learn/presentation/screens/study_hall/desk_tasks_sheet.dart';
@@ -1360,8 +1361,7 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
                           height: 34,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(11),
-                            gradient: const LinearGradient(
-                                begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFFFE7B0), Color(0xFFFFC566)]),
+                            gradient: hallFaceLight(hall.neighbors[i].avatar ?? HallAvatar.fallback),
                             border: Border.all(color: day ? AppColors.whiteSec : const Color(0xFF1A1D31), width: 2),
                           ),
                           clipBehavior: Clip.antiAlias,

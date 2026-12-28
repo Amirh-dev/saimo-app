@@ -515,6 +515,7 @@ class _PersonCard extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(4, 8, 4, 6),
                 child: Column(children: [
                   Expanded(child: SvgPicture.string(hallAvatarSvg(avatar), alignment: Alignment.bottomCenter)),
+                  if (avatar.look.feelingAt(DateTime.now()) case final f?) HallMoodPill(f),
                   ReText(name, fontSize: 11, fontWeight: 900, color: Colors.white, maxLines: 1, overflow: TextOverflow.ellipsis),
                   ReText(hallClock(seconds), fontSize: 10.5, fontWeight: 900, color: observatoryGold),
                 ]),

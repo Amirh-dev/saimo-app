@@ -724,7 +724,8 @@ class _Building extends StatelessWidget {
         duration: const Duration(milliseconds: 900),
         curve: Curves.easeOutBack,
         left: me.center.dx - 16,
-        top: me.top - 21,
+        // On the lower edge: above, it covered the face of whoever sits there.
+        top: me.bottom - 8,
         width: 32,
         child: Container(
           alignment: Alignment.center,
@@ -971,7 +972,7 @@ class _MyWindow extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(7),
-          gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFFFE7B0), Color(0xFFFFC566)]),
+          gradient: hallFaceLight(avatar),
           border: Border.all(color: AppColors.primary, width: 3),
           boxShadow: const [BoxShadow(color: Color(0x66F14922), blurRadius: 26, spreadRadius: 4)],
         ),

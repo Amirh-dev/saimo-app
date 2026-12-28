@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar.dart';
+import 'package:simo_learn/features/study_hall/hall_feeling.dart';
 import 'package:simo_learn/features/study_hall/hall_mochi.dart';
 import 'package:simo_learn/features/study_hall/study_hall_api.dart';
 import 'package:simo_learn/presentation/screens/study_hall/study_hall_screen.dart';
@@ -10,6 +11,42 @@ import 'package:simo_learn/presentation/widgets/re_text.dart';
 import 'package:simo_learn/utils/colors.dart';
 
 const _warmTop = Color(0xFFFFE7B0), _warmBottom = Color(0xFFFFC566);
+
+/// The light behind someone's face: the colours of the mood they picked
+/// today, or the warm window without one.
+LinearGradient hallFaceLight(HallAvatar avatar) {
+  final f = avatar.look.feelingAt(DateTime.now());
+  return LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: f == null ? const [_warmTop, _warmBottom] : [Color(f.top), Color(f.bottom)]);
+}
+
+/// Today's mood in words, in its own colour: its name on small faces, a
+/// [sentence] on the card.
+class HallMoodPill extends StatelessWidget {
+  const HallMoodPill(this.feeling, {super.key, this.sentence, this.edge});
+  final HallFeeling feeling;
+  final String? sentence;
+
+  /// A ring in the colour behind it, where the pill sits over a face.
+  final Color? edge;
+
+  @override
+  Widget build(BuildContext context) {
+    final big = sentence != null;
+    return Container(
+      padding: big ? const EdgeInsets.symmetric(horizontal: 18, vertical: 7) : const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+      decoration: BoxDecoration(
+        color: Color(feeling.bottom),
+        borderRadius: BorderRadius.circular(100),
+        border: edge == null ? null : Border.all(color: edge!, width: 2),
+      ),
+      child: ReText(sentence ?? feeling.name,
+          fontSize: big ? 15 : 10, fontWeight: 1000, color: AppColors.onLight, maxLines: 1, textAlign: TextAlign.center),
+    );
+  }
+}
 
 /// The card of someone in the hall: their character, first name and study.
 /// With a [repository] it adds the week, all study, a locked outfit they
@@ -129,7 +166,12 @@ class _HallPersonCardState extends State<HallPersonCard> {
         Center(child: _bigFace(widget.avatar, me: widget.isMe)),
         const SizedBox(height: 10),
         ReText(widget.name, key: const ValueKey('person-name'), fontSize: 19, fontWeight: 1000, color: AppColors.black1, textAlign: TextAlign.center),
-        const SizedBox(height: 2),
+        if (widget.avatar.look.feelingAt(DateTime.now()) case final f?) ...[
+          const SizedBox(height: 6),
+          Center(child: HallMoodPill(f, key: const ValueKey('person-mood'), sentence: f.sentence(me: widget.isMe))),
+          const SizedBox(height: 6),
+        ] else
+          const SizedBox(height: 2),
         ReText(_state, fontSize: 12, fontWeight: 900, color: widget.studyingNow ? AppColors.primary : AppColors.gray, textAlign: TextAlign.center),
         const SizedBox(height: 12),
         Row(
@@ -259,7 +301,7 @@ class HallFaceWindow extends StatelessWidget {
           height: size.height,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(10),
-            gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [_warmTop, _warmBottom]),
+            gradient: hallFaceLight(avatar),
             border: me ? Border.all(color: AppColors.primary, width: 2.5) : null,
             boxShadow: me ? const [BoxShadow(color: Color(0x55F14922), blurRadius: 16, spreadRadius: 1)] : null,
           ),
@@ -583,7 +625,7 @@ Widget _bigFace(HallAvatar avatar, {bool me = false}) => Container(
       height: 128,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(36),
-        gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [_warmTop, _warmBottom]),
+        gradient: hallFaceLight(avatar),
         border: me ? Border.all(color: AppColors.primary, width: 3) : null,
       ),
       clipBehavior: Clip.antiAlias,
@@ -612,6 +654,7 @@ class _Person extends StatelessWidget {
         child: Column(
           children: [
             Stack(
+              clipBehavior: Clip.none,
               children: [
                 Opacity(
                   opacity: live || me ? 1 : .55,
@@ -620,12 +663,15 @@ class _Person extends StatelessWidget {
                     height: 64,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(18),
-                      gradient: const LinearGradient(
-                          begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [_warmTop, _warmBottom]),
+                      gradient: hallFaceLight(avatar),
                       border: me ? Border.all(color: AppColors.primary, width: 2.5) : null,
                     ),
                     clipBehavior: Clip.antiAlias,
-                    child: SvgPicture.string(hallAvatarSvg(avatar, viewBox: '-62 -172 124 150'), alignment: Alignment.bottomCenter),
+                    // A little higher over a mood's name, so it leaves the mouth free.
+                    child: SvgPicture.string(
+                        hallAvatarSvg(avatar,
+                            viewBox: avatar.look.feelingAt(DateTime.now()) == null ? '-62 -172 124 150' : '-62 -156 124 150'),
+                        alignment: Alignment.bottomCenter),
                   ),
                 ),
                 if (live && !me)
@@ -639,11 +685,13 @@ class _Person extends StatelessWidget {
                           color: AppColors.primary, shape: BoxShape.circle, border: Border.all(color: AppColors.whiteSec, width: 1.5)),
                     ),
                   ),
+                if (avatar.look.feelingAt(DateTime.now()) case final f?)
+                  Positioned(left: -6, right: -6, bottom: -7, child: Center(child: HallMoodPill(f, edge: AppColors.whiteSec))),
               ],
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 8),
             ReText(name, fontSize: 11.5, fontWeight: 900, color: AppColors.black1, maxLines: 1, overflow: TextOverflow.ellipsis),
-            ReText([if (avatar.look.feelingAt(DateTime.now()) case final f?) f.name, hallClock(seconds)].join('، '),
+            ReText(hallClock(seconds),
                 fontSize: 10.5, fontWeight: 700, color: AppColors.gray, maxLines: 1, overflow: TextOverflow.ellipsis),
           ],
         ),

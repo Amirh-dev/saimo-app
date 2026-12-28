@@ -12,6 +12,7 @@ import 'dart:convert';
 
 import 'package:simo_learn/features/study_hall/hall_avatar.dart';
 import 'package:simo_learn/features/study_hall/hall_feeling.dart';
+import 'package:simo_learn/features/study_hall/hall_mood_face.dart';
 import 'package:simo_learn/features/study_hall/hall_wardrobe_first.dart';
 
 /// Body colours. All free.
@@ -587,8 +588,10 @@ String hallMochiElements(HallMochi m, {String mood = 'normal', bool phones = fal
       ..write('<path d="$arm" stroke="$color" stroke-width="10" stroke-linecap="round" fill="none"/>');
   }
   const ey = 122, gap = 19;
+  // Skins that cover the face draw the mood their own way.
+  final moodFace = feeling == null || skin == null ? null : hallMoodFace(skin, feeling);
   if (feeling != null) {
-    b.write(feeling.eyes);
+    if (moodFace == null) b.write(feeling.eyes);
     // Brow add-ons still go on; lashes would not fit these eyes.
     mood = 'normal';
   }
@@ -630,11 +633,12 @@ String hallMochiElements(HallMochi m, {String mood = 'normal', bool phones = fal
       });
     }
   }
-  b.write(feeling?.cheeks ??
+  b.write(moodFace?.cheeks ??
+      feeling?.cheeks ??
       '<ellipse cx="${100 - gap - 12}" cy="${ey + 13}" rx="8" ry="4.8" fill="#FF8E8E" opacity=".45"/>'
       '<ellipse cx="${100 + gap + 12}" cy="${ey + 13}" rx="8" ry="4.8" fill="#FF8E8E" opacity=".45"/>');
   for (final i in worn) {
-    b.write(i.face);
+    b.write(identical(i, skin) ? moodFace?.face ?? i.face : i.face);
   }
   final beardStyle = _styleIn(face, hallFaceGroups[1]);
   if (beardStyle != null) {
@@ -650,11 +654,13 @@ String hallMochiElements(HallMochi m, {String mood = 'normal', bool phones = fal
       _ => '<path d="$full" fill="$beard"/>$line',
     });
   }
-  b.write(feeling?.mouth ?? switch (mood) {
+  if (moodFace == null) {
+    b.write(feeling?.mouth ?? switch (mood) {
     'focus' => '<path d="M95 138 L105 138" stroke="$_ink" stroke-width="3.2" stroke-linecap="round"/>',
     'happy' => '<path d="M90 134 Q100 134 110 134 Q108 146 100 146 Q92 146 90 134Z" fill="$_ink"/><path d="M94 142 Q100 139 106 142 Q100 146 94 142Z" fill="#FF8E8E"/>',
     _ => '<path d="M93 136 Q100 143 107 136" stroke="$_ink" stroke-width="3.2" fill="none" stroke-linecap="round"/>',
-  });
+    });
+  }
   b.write(switch (_styleIn(face, hallFaceGroups[0])) {
     'moustache' => '<path d="M100 134 Q92 128 84 131 Q80 133 82 137 Q90 134 100 137 Q110 134 118 137 Q120 133 116 131 Q108 128 100 134Z" fill="$hairColor"/>',
     'handlebar' => '<path d="M100 134 Q93 129 84 132 Q77 135 73 130 Q71 127 73 125 M100 134 Q107 129 116 132 Q123 135 127 130 Q129 127 127 125" '
@@ -667,7 +673,12 @@ String hallMochiElements(HallMochi m, {String mood = 'normal', bool phones = fal
   for (final i in worn) {
     // A playing sound puts the ordinary headphones on, under any hat.
     if (identical(i, acc) && phones && !i.phones) b.write(_phones);
-    b.write(identical(i, hairItem) ? _hairPainted(i.top, m.hairColor) : i.top);
+    b.write(identical(i, hairItem)
+        ? _hairPainted(i.top, m.hairColor)
+        : identical(i, skin)
+            ? moodFace?.top ?? i.top
+            : i.top);
+    if (feeling != null && identical(i, acc)) b.write(hallMoodOnGlasses(acc, feeling));
   }
   if (phones && acc == null && skin == null) b.write(_phones);
   if (pet) {
