@@ -16,12 +16,13 @@ void main() {
   setUp(() => ThemeColor.isDark = true);
   tearDown(() => ThemeColor.isDark = was);
 
-  test('every cover design has its own three scenes, and a name keeps its scene', () {
+  test('every cover design has its own five scenes, and a name keeps its scene', () {
     expect(NightScene.values.length, PastelDesign.values.length * NightScene.perCover);
+    expect(NightScene.values.length, 50);
     final all = <NightScene>{};
     for (final d in PastelDesign.values) {
-      final mine = {for (var i = 0; i < 60; i++) nightScene(d, 'درس $i')};
-      expect(mine, NightScene.values.skip(d.index * 3).take(3).toSet());
+      final mine = {for (var i = 0; i < 200; i++) nightScene(d, 'درس $i')};
+      expect(mine, NightScene.family(d.index).toSet());
       expect(nightScene(d, 'فیزیک'), nightScene(d, 'فیزیک'));
       all.addAll(mine);
     }
@@ -31,7 +32,7 @@ void main() {
   for (final dark in [false, true]) {
     testWidgets('every scene paints, ${dark ? 'night' : 'day'}', (tester) async {
       ThemeColor.isDark = dark;
-      tester.view.physicalSize = const Size(1300, 1750);
+      tester.view.physicalSize = const Size(2124, 1370);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
@@ -43,14 +44,14 @@ void main() {
                 spacing: 36,
                 runSpacing: 34,
                 children: [
-                  for (final (i, d) in PastelDesign.values.indexed)
-                    for (var k = 0; k < 3; k++)
+                  for (final d in PastelDesign.values)
+                    for (final scene in NightScene.family(d.index))
                       BookCover(
                         cover: d.preset,
                         title: 'درس',
                         subject: 'دفتر',
                         width: 180,
-                        seed: [for (var n = 0; n < 60; n++) '$n'].firstWhere((s) => nightScene(d, s).index == i * 3 + k),
+                        seed: [for (var n = 0; n < 200; n++) '$n'].firstWhere((s) => nightScene(d, s) == scene),
                       ),
                 ],
               ),
@@ -59,8 +60,8 @@ void main() {
         ),
       );
       expect(tester.takeException(), isNull);
-      expect(find.byType(BookCover), findsNWidgets(30));
-      expect(find.byWidgetPredicate((w) => w is CustomPaint && w.painter is NightCoverPainter), findsNWidgets(30));
+      expect(find.byType(BookCover), findsNWidgets(50));
+      expect(find.byWidgetPredicate((w) => w is CustomPaint && w.painter is NightCoverPainter), findsNWidgets(50));
       const dir = String.fromEnvironment('SHOT_DIR');
       if (dir.isEmpty) return;
       final boundary = tester.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);

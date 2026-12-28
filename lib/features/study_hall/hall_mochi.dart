@@ -11,6 +11,7 @@ library;
 import 'dart:convert';
 
 import 'package:simo_learn/features/study_hall/hall_avatar.dart';
+import 'package:simo_learn/features/study_hall/hall_feeling.dart';
 import 'package:simo_learn/features/study_hall/hall_wardrobe_first.dart';
 
 /// Body colours. All free.
@@ -229,6 +230,8 @@ class HallMochi {
     this.hairColor = 0,
     this.skin = 'none',
     this.pet = 'none',
+    this.feeling = '',
+    this.feelingDay = '',
   });
 
   final int color;
@@ -247,6 +250,13 @@ class HallMochi {
 
   /// A companion beside Mochi, or none; a skin does not cover it.
   final String pet;
+
+  /// The mood picked on the hall day [feelingDay] (see [HallFeeling]), or ''.
+  final String feeling;
+  final String feelingDay;
+
+  /// The mood to show at [now]; null without one picked today.
+  HallFeeling? feelingAt(DateTime now) => feelingDay == hallDayKey(now) ? hallFeeling(feeling) : null;
 
   /// Ids from [hallFaceAddons], at most one per [hallFaceGroups] group.
   final Set<String> face;
@@ -282,6 +292,8 @@ class HallMochi {
     int? hairColor,
     String? skin,
     String? pet,
+    String? feeling,
+    String? feelingDay,
   }) =>
       HallMochi(
         color: color ?? this.color,
@@ -295,6 +307,8 @@ class HallMochi {
         hairColor: hairColor ?? this.hairColor,
         skin: skin ?? this.skin,
         pet: pet ?? this.pet,
+        feeling: feeling ?? this.feeling,
+        feelingDay: feelingDay ?? this.feelingDay,
       );
 
   /// Putting on hair, an outfit, a hat or an accessory takes a skin off
@@ -359,6 +373,7 @@ class HallMochi {
         // Always sent, so taking a skin off reaches the server (which keeps
         // keys a build leaves out); servers before skins ignore it.
         'skin': skin, 'pet': pet,
+        if (feeling.isNotEmpty) ...{'feeling': feeling, 'feelingDay': feelingDay},
       };
 
   /// Unknown items (from a newer app) fall back to the defaults.
@@ -376,6 +391,8 @@ class HallMochi {
       face: _faceFrom(j['face']),
       skin: pick(HallSlot.skin, 'skin', 'none'),
       pet: pick(HallSlot.pet, 'pet', 'none'),
+      feeling: j['feeling'] is String ? j['feeling'] as String : '',
+      feelingDay: j['feelingDay'] is String ? j['feelingDay'] as String : '',
     );
   }
 
@@ -436,11 +453,13 @@ class HallMochi {
       other.hairColor == hairColor &&
       other.skin == skin &&
       other.pet == pet &&
+      other.feeling == feeling &&
+      other.feelingDay == feelingDay &&
       other.face.length == face.length &&
       other.face.containsAll(face);
 
   @override
-  int get hashCode => Object.hash(color, hair, outfit, acc, tattoo, hat, wrist, hairColor, skin, pet, Object.hashAllUnordered(face));
+  int get hashCode => Object.hash(color, hair, outfit, acc, tattoo, hat, wrist, hairColor, skin, pet, feeling, feelingDay, Object.hashAllUnordered(face));
 }
 
 // ---------------------------------------------------------------- drawing
@@ -518,8 +537,9 @@ bool hallMochiHasPhones(HallMochi m) => m.skinItem != null || (hallItem(HallSlot
 /// (hair, outfit, tattoo, acc, hat, wrist). A skin stands in for hair,
 /// outfit, hat and acc, and may set the body colour. A hat hides big hair,
 /// and some outfits hide the wrist. [pet] draws the companion beside Mochi
-/// (the desk puts it on the books itself).
-String hallMochiElements(HallMochi m, {String mood = 'normal', bool phones = false, bool pet = false}) {
+/// (the desk puts it on the books itself). A [feeling] stands in for the eyes,
+/// cheeks and mouth of [mood].
+String hallMochiElements(HallMochi m, {String mood = 'normal', bool phones = false, bool pet = false, HallFeeling? feeling}) {
   final skin = m.skinItem;
   if (skin != null) phones = false;
   final color = skin?.color ?? hallMochiColors[m.color.clamp(0, hallMochiColors.length - 1)];
@@ -559,20 +579,27 @@ String hallMochiElements(HallMochi m, {String mood = 'normal', bool phones = fal
       ..write('<path d="$arm" stroke="$color" stroke-width="10" stroke-linecap="round" fill="none"/>');
   }
   const ey = 122, gap = 19;
+  if (feeling != null) {
+    b.write(feeling.eyes);
+    // Brow add-ons still go on; lashes would not fit these eyes.
+    mood = 'normal';
+  }
   for (final s in const [-1, 1]) {
     final x = 100 + s * gap;
-    switch (mood) {
-      case 'happy':
-        b.write('<path d="M${x - 7} ${ey + 2} Q$x ${ey - 7} ${x + 7} ${ey + 2}" stroke="$_ink" stroke-width="3.6" fill="none" stroke-linecap="round"/>');
-      case 'focus':
-        b
-          ..write('<ellipse cx="$x" cy="${ey + 1}" rx="6.4" ry="4.6" fill="$_ink"/>')
-          ..write('<path d="M${x - 9} ${ey - 9} L${x + 8} ${ey - 9 - s * 2}" stroke="$_ink" stroke-width="3" stroke-linecap="round"/>');
-      default:
-        b.write('<circle cx="$x" cy="$ey" r="6.6" fill="$_ink"/><circle cx="${x - 2.2}" cy="${ey - 2.4}" r="2.2" fill="#FFFFFF"/>');
+    if (feeling == null) {
+      switch (mood) {
+        case 'happy':
+          b.write('<path d="M${x - 7} ${ey + 2} Q$x ${ey - 7} ${x + 7} ${ey + 2}" stroke="$_ink" stroke-width="3.6" fill="none" stroke-linecap="round"/>');
+        case 'focus':
+          b
+            ..write('<ellipse cx="$x" cy="${ey + 1}" rx="6.4" ry="4.6" fill="$_ink"/>')
+            ..write('<path d="M${x - 9} ${ey - 9} L${x + 8} ${ey - 9 - s * 2}" stroke="$_ink" stroke-width="3" stroke-linecap="round"/>');
+        default:
+          b.write('<circle cx="$x" cy="$ey" r="6.6" fill="$_ink"/><circle cx="${x - 2.2}" cy="${ey - 2.4}" r="2.2" fill="#FFFFFF"/>');
+      }
     }
     const lash = 'stroke="$_ink" stroke-width="2.2" stroke-linecap="round" fill="none"';
-    if (mood != 'happy') {
+    if (mood != 'happy' && feeling == null) {
       b.write(switch (_styleIn(face, hallFaceGroups[2])) {
         'lashes' => '<path d="M${x + s * 5} ${ey - 5} l${s * 4} -4 M${x + s * 7} ${ey - 2} l${s * 5} -2" $lash/>',
         'longlashes' => '<path d="M${x + s * 3} ${ey - 6.5} l${s * 3} -6 M${x + s * 5.5} ${ey - 4.5} l${s * 5} -5 M${x + s * 7} ${ey - 1.5} l${s * 6} -2.5" $lash/>',
@@ -582,7 +609,7 @@ String hallMochiElements(HallMochi m, {String mood = 'normal', bool phones = fal
       });
     }
     // Focus draws its own brows.
-    if (mood != 'focus') {
+    if (mood != 'focus' && feeling?.ownBrows != true) {
       final hc = hallMochiHairColors[m.hairColor.clamp(0, hallMochiHairColors.length - 1)];
       final brow = 'stroke="$hc" stroke-linecap="round" fill="none"';
       // s: −1 the left eye, so its inner end is at x + 7.
@@ -595,7 +622,8 @@ String hallMochiElements(HallMochi m, {String mood = 'normal', bool phones = fal
       });
     }
   }
-  b.write('<ellipse cx="${100 - gap - 12}" cy="${ey + 13}" rx="8" ry="4.8" fill="#FF8E8E" opacity=".45"/>'
+  b.write(feeling?.cheeks ??
+      '<ellipse cx="${100 - gap - 12}" cy="${ey + 13}" rx="8" ry="4.8" fill="#FF8E8E" opacity=".45"/>'
       '<ellipse cx="${100 + gap + 12}" cy="${ey + 13}" rx="8" ry="4.8" fill="#FF8E8E" opacity=".45"/>');
   for (final i in worn) {
     b.write(i.face);
@@ -614,7 +642,7 @@ String hallMochiElements(HallMochi m, {String mood = 'normal', bool phones = fal
       _ => '<path d="$full" fill="$beard"/>$line',
     });
   }
-  b.write(switch (mood) {
+  b.write(feeling?.mouth ?? switch (mood) {
     'focus' => '<path d="M95 138 L105 138" stroke="$_ink" stroke-width="3.2" stroke-linecap="round"/>',
     'happy' => '<path d="M90 134 Q100 134 110 134 Q108 146 100 146 Q92 146 90 134Z" fill="$_ink"/><path d="M94 142 Q100 139 106 142 Q100 146 94 142Z" fill="#FF8E8E"/>',
     _ => '<path d="M93 136 Q100 143 107 136" stroke="$_ink" stroke-width="3.2" fill="none" stroke-linecap="round"/>',

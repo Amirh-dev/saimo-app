@@ -6,6 +6,7 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:simo_learn/features/study_hall/hall_feeling.dart';
 import 'package:simo_learn/features/study_hall/hall_mochi.dart';
 
 const hallSkins = ['#FFE8DA', '#F8D9C4', '#EBC2A2', '#C99A76', '#8F6449'];
@@ -135,8 +136,24 @@ class HallAvatar {
 /// puts headphones on (a sound is playing); [mood] is normal, focus or happy.
 /// Premium hair, hats and wings reach higher and wider: [viewBox] then grows
 /// in its own proportions, so nothing is cut off and frames stay as they are.
-String hallAvatarSvg(HallAvatar a, {String? silhouette, String viewBox = '-60 -176 120 172', bool phones = false, String mood = 'normal'}) =>
-    hallMochiSvg(a.look, silhouette: silhouette, viewBox: a.look.needsRoom ? _roomier(viewBox) : viewBox, phones: phones, mood: mood);
+/// The mood picked today («مود روز») is the face everywhere, for everybody.
+String hallAvatarSvg(HallAvatar a, {String? silhouette, String viewBox = '-60 -176 120 172', bool phones = false, String mood = 'normal', DateTime? now}) {
+  final feeling = silhouette == null ? a.look.feelingAt(now ?? DateTime.now()) : null;
+  return hallMochiSvg(a.look,
+      silhouette: silhouette,
+      viewBox: a.look.needsRoom ? _roomier(viewBox) : feeling != null ? _wider(viewBox) : viewBox,
+      phones: phones,
+      mood: mood,
+      feeling: feeling);
+}
+
+/// Room at the sides for a mood's little signs (Zzz, hearts), as far as the
+/// frame's height allows without making Mochi smaller.
+String _wider(String viewBox) {
+  final [x, y, w, h] = [for (final v in viewBox.split(' ')) double.parse(v)];
+  final wide = math.max(w, math.min(148.0, h));
+  return '${x + w / 2 - wide / 2} $y $wide $h';
+}
 
 String _roomier(String viewBox) {
   final [x, y, w, h] = [for (final v in viewBox.split(' ')) double.parse(v)];
@@ -145,8 +162,8 @@ String _roomier(String viewBox) {
 }
 
 /// [hallAvatarSvg] for a bare look (the wardrobe's previews).
-String hallMochiSvg(HallMochi m, {String? silhouette, String viewBox = '-60 -176 120 172', bool phones = false, String mood = 'normal', bool pet = false}) {
-  var g = hallMochiElements(m, phones: phones, mood: mood, pet: pet);
+String hallMochiSvg(HallMochi m, {String? silhouette, String viewBox = '-60 -176 120 172', bool phones = false, String mood = 'normal', bool pet = false, HallFeeling? feeling}) {
+  var g = hallMochiElements(m, phones: phones, mood: mood, pet: pet, feeling: feeling);
   if (silhouette != null) {
     g = g
         .replaceAllMapped(RegExp(r'(fill|stroke)="(#[0-9A-Fa-f]{6}|url\(#[^)]*\))"'), (m) => '${m[1]}="$silhouette"')

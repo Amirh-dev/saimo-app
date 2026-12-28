@@ -70,19 +70,19 @@ void main() {
 
   test('the first batch is the backend copy and keeps the 70-hour jobs', () {
     expect(hallCatalog.version, 'bundled');
-    expect([for (final s in HallSlot.values) hallWardrobe[s]!.length], [30, 33, 28, 24, 17, 23, 26, 53]);
+    expect([for (final s in HallSlot.values) hallWardrobe[s]!.length], [30, 33, 32, 27, 20, 23, 26, 56]);
     expect(hallItem(HallSlot.acc, 'goldphones')!.phones, isTrue);
   });
 
   group('premium items', () {
-    test('all 80 need no hours (a few of each tab) or 50 to 1000, and are there with their backs', () {
+    test('all 90 need no hours (a few of each tab) or 50 to 1000, and are there with their backs', () {
       final paid = [
         for (final s in HallSlot.values)
           if (s != HallSlot.skin)
             for (final i in hallWardrobe[s]!)
               if (i.premium) i,
       ];
-      expect(paid.length, 80);
+      expect(paid.length, 90);
       for (final s in HallSlot.values) {
         if (s == HallSlot.skin) continue;
         final hours = [for (final i in hallWardrobe[s]!) if (i.premium && i.hours > 0) i.hours];
@@ -189,7 +189,7 @@ void main() {
       });
       await StudyHallRepository.withRequest(({required query, variables = const {}, requiresAuth = true}) async => server('v9', [])).refreshWardrobe();
       expect(hallCatalog.version, 'v9');
-      expect(hallWardrobe[HallSlot.skin]!.length, 53);
+      expect(hallWardrobe[HallSlot.skin]!.length, 56);
 
       // And what it saves now keeps items of slots it does not know yet.
       StudyHallRepository.resetWardrobe();

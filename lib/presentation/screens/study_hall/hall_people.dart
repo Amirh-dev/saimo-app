@@ -643,7 +643,8 @@ class _Person extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             ReText(name, fontSize: 11.5, fontWeight: 900, color: AppColors.black1, maxLines: 1, overflow: TextOverflow.ellipsis),
-            ReText(hallClock(seconds), fontSize: 10.5, fontWeight: 700, color: AppColors.gray),
+            ReText([if (avatar.look.feelingAt(DateTime.now()) case final f?) f.name, hallClock(seconds)].join('، '),
+                fontSize: 10.5, fontWeight: 700, color: AppColors.gray, maxLines: 1, overflow: TextOverflow.ellipsis),
           ],
         ),
       );

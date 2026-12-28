@@ -13,12 +13,14 @@ import 'package:simo_learn/features/free_study/free_study.dart';
 import 'package:simo_learn/features/premium/premium_state.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar_store.dart';
+import 'package:simo_learn/features/study_hall/hall_feeling.dart';
 import 'package:simo_learn/features/study_hall/hall_mochi.dart';
 import 'package:simo_learn/features/study_hall/hall_aquarium.dart';
 import 'package:simo_learn/features/study_hall/hall_sounds.dart';
 import 'package:simo_learn/features/study_hall/study_hall_api.dart';
 import 'package:simo_learn/presentation/screens/app_tabs_shell.dart';
 import 'package:simo_learn/presentation/screens/study_hall/aquarium_screen.dart';
+import 'package:simo_learn/presentation/screens/study_hall/desk_mood.dart';
 import 'package:simo_learn/presentation/screens/study_hall/desk_sheets.dart';
 import 'package:simo_learn/presentation/screens/study_hall/desk_free_sheet.dart';
 import 'package:simo_learn/presentation/screens/study_hall/desk_tasks_sheet.dart';
@@ -36,6 +38,8 @@ const _batterySaverKey = 'hall_battery_saver';
 
 /// The most wardrobe hours already celebrated with the unlock card.
 const _unlockSeenKey = 'hall_unlock_seen_hours';
+/// The hall day Mochi last asked «امروز حالت چطوره؟» on this phone.
+const _moodAskedKey = 'hall_mood_asked';
 const _breakLength = Duration(minutes: 5);
 const _dayBg = Color(0xFFF4EFE8);
 
@@ -46,8 +50,8 @@ bool hallIsDay(DateTime now) => isDaytime(now);
 /// You sit at a desk in front of your window; the things on the desk are the
 /// tools: the books are today's tasks, the phone on its stand the sounds (its
 /// screen lights up while one plays), the tea glass a five-minute break and the
-/// fishbowl the fish you grow by studying (tap: the aquarium). Tap yourself for your look and the items your
-/// best day unlocked. Under the desk: the timer with the way to the next
+/// fishbowl the fish you grow by studying (tap: the aquarium). Tap yourself for
+/// your mood of the day, the mirror for your look and the items study unlocked. Under the desk: the timer with the way to the next
 /// سالن, then how many are studying in your building (tap: the building).
 /// Opening plays a short camera move from the building into your window;
 /// battery saver (header) turns every animation off.
@@ -120,6 +124,14 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
   int _lastHour = -1;
   DateTime? _breakEnds;
   String? _banner, _bannerSub;
+
+  /// Mochi asks for the mood on the first visit of the day; true once asked
+  /// (or until the phone's note of it is read).
+  bool _moodAsked = true;
+
+  /// What Mochi says to the mood just picked, for a moment.
+  String? _moodLine;
+  Timer? _moodTimer;
 
   /// The fishbowl and aquarium; null until loaded (or on an old backend).
   HallAquarium? _aquarium = StudyHallRepository.aquariumCache;
@@ -309,6 +321,7 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
     _saver = prefs.getBool(_batterySaverKey) ?? false;
+    _moodAsked = prefs.getString(_moodAskedKey) == hallDayKey(_now());
     final reduce = MediaQuery.disableAnimationsOf(context);
     setState(() {});
     if (_saver || reduce) {
@@ -327,6 +340,7 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
     _hallRefresh?.cancel();
     _breakTick?.cancel();
     _bannerTimer?.cancel();
+    _moodTimer?.cancel();
     _camera.dispose();
     _fx.dispose();
     _rain.dispose();
@@ -419,6 +433,7 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
       } else {
         await askFocusOnce(context);
         if (!mounted) return;
+        _moodAsked = true; // Started without answering: not asked again.
         final started = await _timer.start();
         if (!started && !_timer.isCompleted && mounted) {
           showReToast(context, 'شروع تایمر ناموفق بود. دوباره امتحان کن.', ReToastType.failed);
@@ -516,6 +531,52 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
     } else {
       showReToast(context, 'این ظاهر ذخیره نشد. دوباره امتحان کن.', ReToastType.failed);
     }
+  }
+
+  // ------------------------------------------------------------------- mood
+
+  /// The student's own character is known, so saving a mood cannot put the
+  /// default one over it (a new phone before the server answered).
+  bool get _lookKnown => widget.avatar != null || _store.isCustom || (_hall != null && _hall!.myAvatar == null);
+
+  bool get _askMood =>
+      !_moodAsked &&
+      _lookKnown &&
+      _moodLine == null &&
+      _breakEnds == null &&
+      (_stage == _Stage.ready || _stage == _Stage.paused) &&
+      _avatar.look.feelingAt(_now()) == null;
+
+  Future<void> _noteMoodAsked() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_moodAskedKey, hallDayKey(_now()));
+  }
+
+  Future<void> _openMood() async {
+    if (!_lookKnown) {
+      showReToast(context, 'اینترنتت رو چک کن و دوباره بزن.', ReToastType.failed);
+      return;
+    }
+    final now = _avatar.look.feelingAt(_now());
+    final picked = await showDeskMoodSheet(context, me: _avatar, current: now);
+    if (picked == null || !mounted || picked.id == now?.id) return;
+    await _pickMood(picked);
+  }
+
+  Future<void> _pickMood(HallFeeling f) async {
+    HapticFeedback.selectionClick();
+    _moodTimer?.cancel();
+    setState(() {
+      _moodAsked = true;
+      _moodLine = f.line;
+    });
+    _moodTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _moodLine = null);
+    });
+    final saved = await _saveAvatar(_avatar.copyWith(mochi: _avatar.look.copyWith(feeling: f.id, feelingDay: hallDayKey(_now()))));
+    if (saved || !mounted) return;
+    setState(() => _moodLine = null);
+    showReToast(context, 'حالت ذخیره نشد. دوباره امتحان کن.', ReToastType.failed);
   }
 
   /// An item unlocks while you study: a card on the desk, once per step.
@@ -808,7 +869,7 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
                 ),
               ),
               tap('mirror', const Rect.fromLTWH(14, 40, 70, 96), _openLook),
-              // You, behind the desk (tap for your look).
+              // You, behind the desk (tap for your mood of the day).
               Positioned(
                 left: 118.2,
                 top: 68.7,
@@ -816,7 +877,7 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
                 height: 220.2,
                 child: GestureDetector(
                   key: const ValueKey('desk-me'),
-                  onTap: _openLook,
+                  onTap: _openMood,
                   child: AnimatedBuilder(
                     animation: _fx,
                     builder: (_, child) => Transform.translate(
@@ -832,7 +893,7 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
                       minHeight: 253.4,
                       maxHeight: 253.4,
                       child: SvgPicture.string(
-                          hallMochiSvg(me.look, viewBox: '-100 -202 200 198', mood: _timer.isRunning ? 'focus' : 'normal'),
+                          hallMochiSvg(me.look, viewBox: '-100 -202 200 198', mood: _timer.isRunning ? 'focus' : 'normal', feeling: me.look.feelingAt(_now())),
                           fit: BoxFit.fill),
                     ),
                   ),
@@ -988,6 +1049,43 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
               tap('sound', const Rect.fromLTWH(104, 262, 64, 80), () => showDeskSoundSheet(context, _mixer)),
               tap('break', const Rect.fromLTWH(248, 240, 56, 102), _openBreak),
               tap('bowl', const Rect.fromLTWH(310, 212, 70, 130), _openBowl),
+              if (_askMood)
+                Positioned(
+                  left: 70,
+                  top: 10,
+                  width: 250,
+                  child: DeskMoodBubble(
+                    key: const ValueKey('desk-mood-bubble'),
+                    color: me.look.color,
+                    onPick: _pickMood,
+                    onMore: _openMood,
+                    onShown: _noteMoodAsked,
+                  ),
+                ),
+              Positioned(
+                left: 40,
+                right: 40,
+                top: 18,
+                child: IgnorePointer(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 260),
+                    child: _moodLine == null
+                        ? const SizedBox.shrink()
+                        : Center(
+                            key: ValueKey(_moodLine),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 7),
+                              decoration: BoxDecoration(
+                                color: AppColors.whiteSec,
+                                borderRadius: BorderRadius.circular(100),
+                                boxShadow: const [BoxShadow(color: Color(0x26000000), blurRadius: 16, offset: Offset(0, 5))],
+                              ),
+                              child: ReText(_moodLine!, fontSize: 13, fontWeight: 900, color: AppColors.black1),
+                            ),
+                          ),
+                  ),
+                ),
+              ),
               if (onBreak) ...[
                 Positioned.fill(child: IgnorePointer(child: Container(color: Colors.black.withAlpha(107)))),
                 Positioned(

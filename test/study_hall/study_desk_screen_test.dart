@@ -486,10 +486,74 @@ void main() {
     aquarium = aquariumJson();
   });
 
+  final moodShots = Platform.environment['SCREENSHOT_DIR'];
+  Future<void> moodShot(WidgetTester tester, String name) async {
+    if (moodShots == null) return;
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await tester.pump();
+    await tester.runAsync(() async {
+      final b = tester.renderObject<RenderRepaintBoundary>(find.byKey(const ValueKey('shot')));
+      final bytes = await (await b.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+      File('$moodShots/$name.png').writeAsBytesSync(bytes!.buffer.asUint8List());
+    });
+  }
+
+  testWidgets('Mochi asks for the mood of the day once, and keeps it while studying', (tester) async {
+    saved.clear();
+    await open(tester, saver: true, clock: _day);
+    await settle(tester);
+    expect(find.text('امروز حالت چطوره؟'), findsOneWidget);
+    await moodShot(tester, 'mood_1_ask');
+    await tester.tap(find.byKey(const ValueKey('mood-more')));
+    await settle(tester);
+    await moodShot(tester, 'mood_2_sheet_empty');
+    // Nothing picked yet: nothing to save.
+    expect(tester.widget<FilledButton>(find.byKey(const ValueKey('mood-save'))).onPressed, isNull);
+    await tester.tap(find.byKey(const ValueKey('mood-sleepy')));
+    await tester.pump();
+    await moodShot(tester, 'mood_2_sheet');
+    await tester.tap(find.byKey(const ValueKey('mood-save')));
+    await settle(tester);
+    expect(saved.single, contains('"feeling":"sleepy","feelingDay":"2026-11-26"'));
+    expect(find.byKey(const ValueKey('desk-mood-bubble')), findsNothing);
+    expect(find.text('امروز آروم‌تر پیش می‌ریم'), findsOneWidget);
+    await moodShot(tester, 'mood_3_picked');
+    await tester.pump(const Duration(seconds: 4));
+    await settle(tester);
+    expect(find.text('امروز آروم‌تر پیش می‌ریم'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('desk-toggle')));
+    await settle(tester);
+    await moodShot(tester, 'mood_4_studying');
+    // Tapping yourself changes it any time.
+    await tester.tap(find.byKey(const ValueKey('desk-me')));
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('mood-brave')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('mood-save')));
+    await settle(tester);
+    expect(HallAvatarStore.instance.avatar.look.feeling, 'brave');
+    await close(tester);
+  });
+
+  testWidgets('starting without an answer ends the question for the day', (tester) async {
+    saved.clear();
+    await open(tester, saver: true);
+    await settle(tester);
+    expect(find.byKey(const ValueKey('desk-mood-bubble')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('desk-toggle')));
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('desk-toggle')));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('desk-mood-bubble')), findsNothing);
+    expect(saved, isEmpty);
+    expect((await SharedPreferences.getInstance()).getString('hall_mood_asked'), '2026-11-26');
+    await close(tester);
+  });
+
   testWidgets('the wardrobe saves free items and only tries locked ones on', (tester) async {
     saved.clear();
     await open(tester, saver: true);
-    await tester.tap(find.byKey(const ValueKey('desk-me')));
+    await tester.tap(find.byKey(const ValueKey('desk-obj-mirror')));
     await settle(tester);
     expect(find.text('کمد موچی'), findsOneWidget);
     expect(find.text('تا الان ۴۸ ساعت خوندی'), findsOneWidget);
@@ -902,7 +966,7 @@ void main() {
     // The aquarium is a page: go back to the desk.
     await tester.tap(find.byKey(const ValueKey('aq-back')));
     await settle(tester);
-    await tester.tap(find.byKey(const ValueKey('desk-me')));
+    await tester.tap(find.byKey(const ValueKey('desk-obj-mirror')));
     await settle(tester);
     await shoot('wardrobe_1_hair');
     for (final id in ['handlebar', 'goatee', 'thickbrows']) {

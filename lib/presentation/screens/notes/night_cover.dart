@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-/// The drawn covers, the same by day and by night: each cover design has three
+/// The drawn covers, the same by day and by night: each cover design has five
 /// small night scenes in its own colour family, so a shelf stays varied. Drawn on a 300×400 sheet by [NightCoverPainter].
 enum NightScene {
   // pink
@@ -44,7 +44,28 @@ enum NightScene {
   // lilac, moon
   moonClouds(0xFF10164A, 0xFF2F3BA6, 0xFF7C83F5, 0xFF3B45B5, 0xFFA6B0FF),
   rocket(0xFF0E1140, 0xFF2A2F8E, 0xFF5F63DB, 0xFF3B45B5, 0xFFABB3FF),
-  observatory(0xFF0B1038, 0xFF26307F, 0xFF6A6FD2, 0xFF3B45B5, 0xFFB3BAFF);
+  observatory(0xFF0B1038, 0xFF26307F, 0xFF6A6FD2, 0xFF3B45B5, 0xFFB3BAFF),
+  // two more of each colour, in the same order
+  flamingo(0xFF341045, 0xFF8A2A62, 0xFFE8688F, 0xFFB3255F, 0xFFFF9DBB),
+  hearts(0xFF3A0F3C, 0xFF8C2156, 0xFFD94A74, 0xFFA62257, 0xFFFFA3BD),
+  sailboat(0xFF0B1B58, 0xFF1F4AB4, 0xFF5B95F5, 0xFF2456CF, 0xFF8DB6FF),
+  satellite(0xFF081238, 0xFF16307F, 0xFF2D5FCB, 0xFF2456CF, 0xFF7FB0FF),
+  sunflowers(0xFF33204F, 0xFF9A4A3C, 0xFFF2A94C, 0xFFA85A14, 0xFFFFD27F),
+  lighthouse(0xFF2C1A4E, 0xFF94433F, 0xFFF5A74E, 0xFFB4561A, 0xFFFFC65C),
+  turtle(0xFF0A5560, 0xFF0B6E68, 0xFF0A4A50, 0xFF0B7A5E, 0xFF5FE8B6),
+  bamboo(0xFF042A30, 0xFF0A5750, 0xFF17866A, 0xFF0B7A5E, 0xFF7DEBC2),
+  crystals(0xFF180E48, 0xFF3D2196, 0xFF6F45D6, 0xFF5F3CC4, 0xFFC4ABFF),
+  butterflies(0xFF20134F, 0xFF4F2EAA, 0xFF9266EE, 0xFF5F3CC4, 0xFFBBA0FF),
+  autumn(0xFF3D1438, 0xFF973528, 0xFFEE7A42, 0xFFB8481C, 0xFFFFB27A),
+  fox(0xFF27153E, 0xFF6E2C44, 0xFFCF6242, 0xFFB0431A, 0xFFFFA870),
+  kite(0xFF2C1460, 0xFF8A3096, 0xFFF277A8, 0xFFA42A78, 0xFFFF9DC6),
+  tulips(0xFF22104A, 0xFF6F2580, 0xFFD6558F, 0xFF97266E, 0xFFFFA0D2),
+  umbrella(0xFF0C2C5C, 0xFF14649E, 0xFF35A6CF, 0xFF10649B, 0xFF74D4F7),
+  penguin(0xFF081E4C, 0xFF155C98, 0xFF45ABD8, 0xFF10649B, 0xFFA3DDF7),
+  mushrooms(0xFF042630, 0xFF0A544C, 0xFF1E8C6A, 0xFF0C7358, 0xFF7FEBBB),
+  cabin(0xFF062C38, 0xFF0D6660, 0xFF44B690, 0xFF0C7358, 0xFF8CEBBE),
+  owl(0xFF0F1446, 0xFF2C3698, 0xFF666DE0, 0xFF3B45B5, 0xFFA6B0FF),
+  ufo(0xFF0C0F3A, 0xFF272C86, 0xFF5459CC, 0xFF3B45B5, 0xFFABB3FF);
 
   const NightScene(this._top, this._mid, this._bottom, this._ink, this._tab);
 
@@ -59,7 +80,16 @@ enum NightScene {
   Color get tab => Color(_tab);
 
   /// How many scenes each cover design has.
-  static const perCover = 3;
+  static const perCover = _first + _added;
+
+  /// The first scenes come three per design, the later ones two per design.
+  static const _first = 3, _added = 2, _designs = 10;
+
+  /// The scenes of cover design number [cover].
+  static List<NightScene> family(int cover) => [
+        for (var i = 0; i < _first; i++) values[cover * _first + i],
+        for (var i = 0; i < _added; i++) values[_designs * _first + cover * _added + i],
+      ];
 
   /// The scene of cover design number [cover] for [seed].
   static NightScene of(int cover, String seed) {
@@ -67,7 +97,9 @@ enum NightScene {
     for (final c in seed.codeUnits) {
       h = (h * 33 + c) & 0x3fffffff;
     }
-    return values[(cover * perCover + (h ^ (h >> 7)) % perCover) % values.length];
+    // Two names in five get an added scene; the rest keep the one they had.
+    final slot = ((h >> 5) ^ (h >> 13) ^ (h * 7)) % 1000003 % perCover;
+    return family(cover)[slot < _first ? (h ^ (h >> 7)) % _first : slot];
   }
 }
 
@@ -811,6 +843,531 @@ class NightCoverPainter extends CustomPainter {
         for (final p in const [[214.0, 378.0, 54.0], [244.0, 386.0, 72.0], [276.0, 390.0, 50.0], [28.0, 384.0, 48.0]]) {
           _pine(c, p[0], p[1], p[2], 0xFF10164A);
         }
+      case NightScene.flamingo:
+        _stars(c, 12, 111, rgb: 0xFFE1EF, bottom: 130);
+        _moon(c, 214, 70, 36, body: 0xFFFFE9EE, crater: 0xFFF6C9D6, glow: 0xFFC6DA);
+        c.drawPath(_wave(366, -20, h: 5), _fill(0x66FFD6E2));
+        c.drawPath(_poly([146, 340, 146, 384], close: false), _line(0xFFB3255F, 4));
+        c.drawPath(_poly([160, 340, 172, 358, 160, 384], close: false), _line(0xFFB3255F, 4));
+        c.drawPath(
+            Path()
+              ..moveTo(122, 334)
+              ..cubicTo(92, 326, 118, 304, 104, 292),
+            _line(0xFFFFB3CC, 10));
+        c.drawPath(
+            Path()
+              ..moveTo(116, 336)
+              ..cubicTo(124, 304, 172, 300, 204, 330)
+              ..cubicTo(180, 356, 124, 362, 116, 336)
+              ..close(),
+            _fill(0xFFFFB3CC));
+        c.drawPath(
+            Path()
+              ..moveTo(140, 330)
+              ..cubicTo(158, 314, 184, 318, 204, 330)
+              ..cubicTo(184, 344, 152, 348, 140, 330)
+              ..close(),
+            _fill(0xFFFF8FB4));
+        _dot(c, 102, 292, 10, 0xFFFFB3CC);
+        c.drawPath(_poly([95, 288, 80, 298, 84, 306, 97, 299]), _fill(0xFF43183F));
+        _dot(c, 100, 290, 2, 0xFF43183F);
+      case NightScene.hearts:
+        _stars(c, 12, 112, rgb: 0xFFE1EF);
+        void heart(double x, double y, double s, int col) {
+          _glow(c, x, y, s * 1.9, 0xFFC6DA, 0.4);
+          c.drawPath(
+              Path()
+                ..moveTo(x, y + s)
+                ..relativeCubicTo(-s * 0.3, s * 0.5, s * 0.3, s * 0.9, 0, s * 1.5),
+              _line(0x99FFE1EF, 2));
+          c.drawPath(
+              Path()
+                ..moveTo(x, y + s)
+                ..cubicTo(x - s * 1.5, y, x - s * 0.95, y - s, x, y - s * 0.4)
+                ..cubicTo(x + s * 0.95, y - s, x + s * 1.5, y, x, y + s)
+                ..close(),
+              _fill(col));
+          c.save();
+          c.translate(x - s * 0.5, y - s * 0.32);
+          c.rotate(-0.6);
+          c.drawOval(Rect.fromCenter(center: Offset.zero, width: s * 0.4, height: s * 0.2), _fill(0x99FFFFFF));
+          c.restore();
+        }
+        heart(212, 66, 36, 0xFFFF7FA6);
+        heart(74, 52, 20, 0xFFFFC4D6);
+        heart(82, 330, 32, 0xFFFFA9C4);
+        heart(230, 316, 20, 0xFFFFD6E2);
+      case NightScene.sailboat:
+        _stars(c, 16, 113, rgb: 0xDCE9FF, bottom: 250);
+        _moon(c, 78, 66, 30);
+        c.drawPath(_wave(346, -40, h: 6), _fill(0xFF1B46B8));
+        c.drawPath(_poly([196, 350, 196, 282], close: false), _line(0xFF0C1F66, 4));
+        c.drawPath(
+            Path()
+              ..moveTo(190, 284)
+              ..quadraticBezierTo(152, 316, 146, 338)
+              ..lineTo(190, 338)
+              ..close(),
+            _fill(0xFFFFFFFF));
+        c.drawPath(
+            Path()
+              ..moveTo(202, 292)
+              ..quadraticBezierTo(232, 318, 236, 338)
+              ..lineTo(202, 338)
+              ..close(),
+            _fill(0xFFFFC765));
+        c.drawPath(
+            Path()
+              ..moveTo(140, 346)
+              ..lineTo(248, 346)
+              ..quadraticBezierTo(238, 374, 218, 374)
+              ..lineTo(166, 374)
+              ..quadraticBezierTo(148, 372, 140, 346)
+              ..close(),
+            _fill(0xFFFF7F63));
+        c.drawPath(_wave(370, 0, h: 6), _fill(0xFF123391));
+      case NightScene.satellite:
+        _stars(c, 20, 114, rgb: 0xDCE9FF, bottom: 300);
+        _glow(c, 150, 520, 260, 0x8DB6FF, 0.6);
+        _dot(c, 150, 520, 200, 0xFF5BA6FF);
+        c.save();
+        c.clipPath(Path()..addOval(Rect.fromCircle(center: const Offset(150, 520), radius: 200)));
+        c.drawOval(const Rect.fromLTWH(60, 336, 96, 34), _fill(0xFF62D6A8));
+        c.drawOval(const Rect.fromLTWH(112, 356, 70, 30), _fill(0xFF62D6A8));
+        c.drawOval(const Rect.fromLTWH(214, 352, 90, 50), _fill(0xFF62D6A8));
+        c.restore();
+        c.save();
+        c.translate(196, 70);
+        c.rotate(-0.45);
+        c.drawLine(const Offset(-60, 0), const Offset(60, 0), _line(0xFFDCE9FF, 4));
+        for (final x in const [-72.0, 26.0]) {
+          c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x, -16, 46, 32), const Radius.circular(4)), _fill(0xFF7FB0FF));
+          c.drawLine(Offset(x + 23, -16), Offset(x + 23, 16), _line(0xFF2456CF, 2));
+          c.drawLine(Offset(x, 0), Offset(x + 46, 0), _line(0xFF2456CF, 2));
+        }
+        c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(-17, -22, 34, 44), const Radius.circular(7)), _fill(0xFFF1F5FF));
+        c.drawArc(const Rect.fromLTWH(-15, 16, 30, 30), math.pi, math.pi, true, _fill(0xFFFFC765));
+        c.restore();
+        _spark(c, 56, 58, 13);
+      case NightScene.sunflowers:
+        _stars(c, 14, 115, rgb: 0xFFEFD6, bottom: 130);
+        _moon(c, 220, 66, 30);
+        c.drawPath(_hill(382, 366, 384), _fill(0xFF6B2A35));
+        void sunflower(double x, double y, double r) {
+          c.drawPath(
+              Path()
+                ..moveTo(x, y)
+                ..quadraticBezierTo(x + 6, y + r, x, 410),
+              _line(0xFF4F7A3A, 6));
+          for (var i = 0; i < 12; i++) {
+            c.save();
+            c.translate(x, y);
+            c.rotate(i * math.pi / 6);
+            c.drawOval(Rect.fromCenter(center: Offset(0, -r * 0.7), width: r * 0.38, height: r * 0.74), _fill(i.isEven ? 0xFFFFD04F : 0xFFFFBE3A));
+            c.restore();
+          }
+          _dot(c, x, y, r * 0.46, 0xFF6B3322);
+          _dot(c, x, y, r * 0.28, 0xFF8A4A2C);
+        }
+        sunflower(222, 344, 34);
+        sunflower(88, 330, 44);
+      case NightScene.lighthouse:
+        _stars(c, 16, 116, rgb: 0xFFEFD6, bottom: 260);
+        c.drawPath(_poly([222, 62, -10, 14, -10, 118]), Paint()..shader = const LinearGradient(begin: Alignment.centerRight, end: Alignment.centerLeft, colors: [Color(0xB3FFE9A8), Color(0x00FFE9A8)]).createShader(const Rect.fromLTWH(-10, 14, 232, 104)));
+        c.drawPath(_hill(392, 372, 330), _fill(0xFF5B2432));
+        final tower = _poly([204, 84, 240, 84, 254, 372, 190, 372]);
+        c.drawPath(tower, _fill(0xFFFFF4E2));
+        c.save();
+        c.clipPath(tower);
+        for (final y in const [106.0, 206.0, 306.0]) {
+          c.drawRect(Rect.fromLTWH(180, y, 90, 42), _fill(0xFFE0563F));
+        }
+        c.restore();
+        _glow(c, 222, 62, 46, 0xFFE9A8);
+        c.drawRect(const Rect.fromLTWH(209, 48, 26, 30), _fill(0xFFFFE08A));
+        c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(196, 76, 52, 9), const Radius.circular(3)), _fill(0xFF43194F));
+        c.drawPath(_poly([202, 50, 222, 26, 242, 50]), _fill(0xFF43194F));
+        c.drawPath(_wave(382, -20, h: 6), _fill(0xFF43194F));
+      case NightScene.turtle:
+        for (final (x, w) in const [(60.0, 34.0), (150.0, 50.0), (236.0, 30.0)]) {
+          c.drawPath(_poly([x, -5, x + w, -5, x + w - 60, 300, x - w - 60, 300]),
+              Paint()..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x40D6FFEF), Color(0x00D6FFEF)]).createShader(const Rect.fromLTWH(0, 0, 300, 300)));
+        }
+        for (final b in const [[236.0, 60.0, 9.0], [254.0, 92.0, 5.0], [56.0, 300.0, 6.0], [74.0, 280.0, 3.5]]) {
+          c.drawCircle(Offset(b[0], b[1]), b[2], _line(0x99D6FFEF, 2));
+        }
+        c.save();
+        c.translate(158, 336);
+        c.rotate(-0.18);
+        for (final (x, y, turn, w) in const [(-38.0, 22.0, 2.3, 54.0), (-34.0, -20.0, -2.5, 40.0), (46.0, 20.0, 0.9, 32.0)]) {
+          c.save();
+          c.translate(x, y);
+          c.rotate(turn);
+          c.drawOval(Rect.fromLTWH(-6, -9, w, 18), _fill(0xFF7DEBC2));
+          c.restore();
+        }
+        c.drawOval(const Rect.fromLTWH(-94, -16, 40, 30), _fill(0xFF7DEBC2));
+        _dot(c, -80, -4, 3, 0xFF05302F);
+        c.drawOval(const Rect.fromLTWH(-62, -34, 124, 68), _fill(0xFF1F7F63));
+        c.drawOval(const Rect.fromLTWH(-54, -29, 108, 54), _fill(0xFF2FB885));
+        final plates = _line(0xFF1F7F63, 3.5);
+        c.drawPath(_poly([-20, -14, 12, -14, 24, 0, 12, 14, -20, 14, -32, 0]), plates);
+        for (final l in const [[-20.0, -14.0, -28.0, -26.0], [12.0, -14.0, 20.0, -26.0], [-20.0, 14.0, -28.0, 24.0], [12.0, 14.0, 20.0, 24.0], [24.0, 0.0, 52.0, 0.0], [-32.0, 0.0, -52.0, 0.0]]) {
+          c.drawLine(Offset(l[0], l[1]), Offset(l[2], l[3]), plates);
+        }
+        c.restore();
+      case NightScene.bamboo:
+        _stars(c, 14, 118, rgb: 0xDFFFF3, bottom: 280);
+        _moon(c, 132, 68, 34, body: 0xFFF4FFE0, crater: 0xFFD3E8B4, glow: 0xE2FFC4);
+        void stalk(double x, double w, double shift, int col, int joint) {
+          c.drawRect(Rect.fromLTWH(x, 0, w, 400), _fill(col));
+          for (var y = shift; y < 400; y += 78) {
+            c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x - 2, y, w + 4, 6), const Radius.circular(3)), _fill(joint));
+          }
+        }
+        stalk(238, 13, 20, 0xFF167A62, 0xFF0F5E50);
+        stalk(262, 22, 52, 0xFF35B98A, 0xFF8AF0C4);
+        stalk(14, 18, 34, 0xFF259C78, 0xFF6DE0B2);
+        void blade(double x, double y, double turn, double s) {
+          c.save();
+          c.translate(x, y);
+          c.rotate(turn);
+          c.drawPath(
+              Path()
+                ..moveTo(0, 0)
+                ..quadraticBezierTo(s * 0.5, -s * 0.2, s, 0)
+                ..quadraticBezierTo(s * 0.5, s * 0.2, 0, 0),
+              _fill(0xFF5FE0AC));
+          c.restore();
+        }
+        blade(262, 110, 2.7, 62);
+        blade(262, 110, 2.1, 46);
+        blade(32, 304, 0.5, 66);
+        blade(32, 304, -0.1, 52);
+        blade(262, 346, 2.75, 60);
+      case NightScene.crystals:
+        _stars(c, 16, 119, rgb: 0xEDE5FF, bottom: 260);
+        _spark(c, 216, 62, 20);
+        _spark(c, 78, 84, 11);
+        _glow(c, 150, 350, 150, 0xBBA0FF, 0.7);
+        void crystal(double x, double base, double w, double h, double lean, int light, int dark) {
+          final top = x + lean, y = base - h;
+          c.drawPath(_poly([x - w, base, x - w + lean * 0.7, y + w, top, y, x + lean * 0.7, y + w * 1.3, x, base]), _fill(light));
+          c.drawPath(_poly([x, base, x + lean * 0.7, y + w * 1.3, top, y, x + w + lean * 0.7, y + w, x + w, base]), _fill(dark));
+        }
+        crystal(92, 392, 20, 74, -26, 0xFFC7B1FF, 0xFF8F6BE8);
+        crystal(214, 392, 22, 84, 28, 0xFFFFC7E6, 0xFFD98BE8);
+        crystal(150, 396, 28, 116, 0, 0xFFE9DFFF, 0xFFAE8CFA);
+        c.drawPath(_hill(388, 378, 390), _fill(0xFF2C1772));
+      case NightScene.butterflies:
+        _stars(c, 18, 120, rgb: 0xEDE5FF);
+        void butterfly(double x, double y, double s, double turn, int col, int light) {
+          _glow(c, x, y, s * 1.9, light & 0xFFFFFF, 0.45);
+          c.save();
+          c.translate(x, y);
+          c.rotate(turn);
+          for (final side in const [-1.0, 1.0]) {
+            c.save();
+            c.scale(side, 1);
+            c.drawPath(
+                Path()
+                  ..moveTo(0, 0)
+                  ..cubicTo(s * 0.2, -s * 0.9, s * 1.2, -s * 1.1, s * 1.1, -s * 0.4)
+                  ..cubicTo(s * 1.05, 0, s * 0.5, s * 0.1, 0, 0),
+                _fill(col));
+            c.drawPath(
+                Path()
+                  ..moveTo(0, 0)
+                  ..cubicTo(s * 0.6, 0, s * 1.0, s * 0.3, s * 0.7, s * 0.7)
+                  ..cubicTo(s * 0.4, s * 0.9, s * 0.1, s * 0.5, 0, 0),
+                _fill(light));
+            _dot(c, s * 0.74, -s * 0.5, s * 0.15, light);
+            c.drawPath(
+                Path()
+                  ..moveTo(0, -s * 0.3)
+                  ..quadraticBezierTo(s * 0.08, -s * 0.7, s * 0.28, -s * 0.8),
+                _line(0xFFEDE5FF, s * 0.05));
+            c.restore();
+          }
+          c.drawOval(Rect.fromCenter(center: Offset(0, s * 0.05), width: s * 0.16, height: s * 0.85), _fill(0xFF1B1150));
+          c.restore();
+        }
+        butterfly(204, 72, 42, 0.35, 0xFFFF9FD0, 0xFFFFD0E8);
+        butterfly(92, 334, 48, -0.35, 0xFF9FC4FF, 0xFFD6E6FF);
+        butterfly(238, 328, 18, 0.5, 0xFFC7B1FF, 0xFFEDE5FF);
+      case NightScene.autumn:
+        _stars(c, 12, 121, rgb: 0xFFE7CF, bottom: 130);
+        c.drawPath(
+            Path()
+              ..moveTo(310, 34)
+              ..cubicTo(250, 40, 210, 70, 150, 56)
+              ..moveTo(234, 54)
+              ..quadraticBezierTo(214, 76, 206, 98),
+            _line(0xFF3A1730, 7));
+        void leaf(double x, double y, double s, double turn, int col) {
+          c.save();
+          c.translate(x, y);
+          c.rotate(turn);
+          c.drawPath(
+              Path()
+                ..moveTo(0, s)
+                ..cubicTo(-s * 0.9, s * 0.4, -s * 0.6, -s * 0.6, 0, -s)
+                ..cubicTo(s * 0.6, -s * 0.6, s * 0.9, s * 0.4, 0, s)
+                ..close(),
+              _fill(col));
+          c.drawLine(Offset(0, s * 1.35), Offset(0, -s * 0.6), _line(0x803A1730, s * 0.09));
+          c.restore();
+        }
+        leaf(150, 72, 18, 0.5, 0xFFFFB45A);
+        leaf(206, 112, 18, 0.2, 0xFFFF8A4C);
+        leaf(262, 62, 20, -0.4, 0xFFFFD27F);
+        leaf(56, 96, 15, 1.1, 0xFFFF9D5C);
+        leaf(228, 312, 21, -0.9, 0xFFFFC46B);
+        leaf(84, 336, 25, 0.8, 0xFFFFE0A0);
+        c.drawPath(_hill(384, 372, 380), _fill(0xFF6B2230));
+      case NightScene.fox:
+        _stars(c, 18, 122, rgb: 0xFFE9D8, bottom: 260);
+        _moon(c, 214, 70, 36);
+        c.drawPath(_hill(366, 352, 362), _fill(0xFF3A1730));
+        c.drawOval(const Rect.fromLTWH(92, 296, 134, 78), _fill(0xFFFF8F4F));
+        c.drawPath(_poly([72, 326, 74, 292, 98, 310]), _fill(0xFFE8703A));
+        c.drawPath(_poly([106, 310, 130, 292, 132, 328]), _fill(0xFFE8703A));
+        c.drawOval(const Rect.fromLTWH(68, 306, 68, 54), _fill(0xFFFFA468));
+        c.drawPath(
+            Path()
+              ..moveTo(72, 340)
+              ..quadraticBezierTo(102, 324, 132, 340)
+              ..quadraticBezierTo(122, 362, 102, 362)
+              ..quadraticBezierTo(82, 362, 72, 340)
+              ..close(),
+            _fill(0xFFFFF0DC));
+        _dot(c, 102, 345, 4, 0xFF3A1730);
+        for (final x in const [80.0, 110.0]) {
+          c.drawArc(Rect.fromLTWH(x, 326, 14, 9), 0, math.pi, false, _line(0xFF3A1730, 2.6));
+        }
+        c.drawPath(
+            Path()
+              ..moveTo(212, 344)
+              ..quadraticBezierTo(196, 374, 150, 368),
+            _line(0xFFE8703A, 26));
+        c.drawLine(const Offset(152, 368), const Offset(142, 366), _line(0xFFFFF0DC, 24));
+      case NightScene.kite:
+        _stars(c, 14, 123, rgb: 0xFFE1EF, bottom: 300);
+        c.drawPath(
+            Path()
+              ..moveTo(186, 118)
+              ..cubicTo(130, 190, 230, 250, 150, 312)
+              ..cubicTo(120, 336, 96, 330, 70, 372),
+            _line(0xFFFFD6EA, 3));
+        c.save();
+        c.translate(206, 66);
+        c.rotate(0.35);
+        c.drawPath(_poly([0, -52, -36, -8, 0, -8]), _fill(0xFFFFE08A));
+        c.drawPath(_poly([0, -52, 36, -8, 0, -8]), _fill(0xFFFF9D5C));
+        c.drawPath(_poly([-36, -8, 0, 56, 0, -8]), _fill(0xFFFF7FB8));
+        c.drawPath(_poly([36, -8, 0, 56, 0, -8]), _fill(0xFFB98CFF));
+        c.restore();
+        for (final (x, y, turn, col) in const [(152.0, 310.0, -0.6, 0xFFFFE08A), (98.0, 340.0, -0.4, 0xFFFF9DC6)]) {
+          c.save();
+          c.translate(x, y);
+          c.rotate(turn);
+          c.drawPath(_poly([0, 0, -15, -9, -15, 9]), _fill(col));
+          c.drawPath(_poly([0, 0, 15, -9, 15, 9]), _fill(col));
+          c.restore();
+        }
+        for (final p in const [[214.0, 390.0, 26.0], [246.0, 376.0, 32.0], [284.0, 390.0, 30.0]]) {
+          _dot(c, p[0], p[1], p[2], 0xFFFFB9DA);
+        }
+        c.drawRect(const Rect.fromLTWH(200, 388, 100, 12), _fill(0xFFFFB9DA));
+      case NightScene.tulips:
+        _stars(c, 16, 124, rgb: 0xFFE1EF, bottom: 250);
+        _moon(c, 82, 68, 32, body: 0xFFFFE9EE, crater: 0xFFF6C9D6, glow: 0xFFC6DA);
+        void tulip(double x, double y, double s, int col, int light) {
+          c.drawLine(Offset(x, y), Offset(x, 410), _line(0xFF3C7A5E, 5));
+          c.drawPath(
+              Path()
+                ..moveTo(x, 402)
+                ..quadraticBezierTo(x + s * 0.3, y + s * 2, x + s * 1.1, y + s * 1.5)
+                ..quadraticBezierTo(x + s * 1.1, 390, x, 402),
+              _fill(0xFF4F9A74));
+          c.drawPath(
+              Path()
+                ..moveTo(x, y + s * 0.8)
+                ..cubicTo(x - s, y + s * 0.8, x - s * 0.9, y - s * 0.2, x - s * 0.75, y - s * 0.9)
+                ..lineTo(x - s * 0.3, y - s * 0.4)
+                ..lineTo(x, y - s)
+                ..lineTo(x + s * 0.3, y - s * 0.4)
+                ..lineTo(x + s * 0.75, y - s * 0.9)
+                ..cubicTo(x + s * 0.9, y - s * 0.2, x + s, y + s * 0.8, x, y + s * 0.8)
+                ..close(),
+              _fill(col));
+          c.drawOval(Rect.fromCenter(center: Offset(x, y + s * 0.1), width: s * 0.66, height: s * 1.3), _fill(light));
+        }
+        tulip(60, 336, 21, 0xFFFF7FA6, 0xFFFFA9C6);
+        tulip(150, 312, 25, 0xFFFFB347, 0xFFFFD27F);
+        tulip(238, 332, 22, 0xFFD98BE8, 0xFFEDB8F5);
+        c.drawPath(_hill(394, 384, 392), _fill(0xFF5E1F5E));
+      case NightScene.umbrella:
+        for (final p in const [[186.0, 84.0, 26.0], [220.0, 66.0, 36.0], [256.0, 84.0, 26.0]]) {
+          _dot(c, p[0], p[1], p[2], 0xFFD6F1FC);
+        }
+        c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(162, 82, 120, 28), const Radius.circular(14)), _fill(0xFFD6F1FC));
+        for (final p in const [[40.0, 40.0], [96.0, 78.0], [24.0, 120.0], [18.0, 240.0], [50.0, 306.0], [276.0, 150.0], [284.0, 250.0], [252.0, 316.0], [22.0, 366.0], [278.0, 372.0]]) {
+          c.drawLine(Offset(p[0], p[1]), Offset(p[0] - 6, p[1] + 20), _line(0x99C9F0FF, 4));
+        }
+        c.drawPath(
+            Path()
+              ..moveTo(150, 330)
+              ..lineTo(150, 380)
+              ..arcToPoint(const Offset(172, 380), radius: const Radius.circular(11), clockwise: false),
+            _line(0xFFFFF3D6, 5));
+        final canopy = Path()
+          ..moveTo(76, 348)
+          ..arcToPoint(const Offset(224, 348), radius: const Radius.circular(76))
+          ..quadraticBezierTo(206, 332, 187, 348)
+          ..quadraticBezierTo(168, 332, 150, 348)
+          ..quadraticBezierTo(132, 332, 113, 348)
+          ..quadraticBezierTo(94, 332, 76, 348)
+          ..close();
+        c.drawPath(canopy, _fill(0xFFFF7F6B));
+        c.drawPath(
+            Path()
+              ..moveTo(150, 274)
+              ..quadraticBezierTo(112, 300, 113, 348)
+              ..quadraticBezierTo(132, 332, 150, 348)
+              ..quadraticBezierTo(168, 332, 187, 348)
+              ..quadraticBezierTo(188, 300, 150, 274)
+              ..close(),
+            _fill(0xFFFFB09A));
+      case NightScene.penguin:
+        _stars(c, 18, 126, rgb: 0xE9F7FF, bottom: 250);
+        _moon(c, 220, 66, 30, body: 0xFFF2FAFF, crater: 0xFFCDE6F4, glow: 0xDDF3FF);
+        c.drawPath(_poly([168, 372, 196, 304, 222, 326, 244, 290, 290, 372]), _fill(0xFF9FD8F2));
+        c.drawPath(_poly([244, 290, 290, 372, 236, 372, 230, 330]), _fill(0xFF6FBDE2));
+        c.drawPath(_hill(368, 354, 366), _fill(0xFFE4F6FF));
+        for (final x in const [84.0, 108.0]) {
+          c.drawOval(Rect.fromCenter(center: Offset(x, 375), width: 24, height: 11), _fill(0xFFFFB347));
+        }
+        c.drawOval(const Rect.fromLTWH(60, 282, 72, 94), _fill(0xFF12264E));
+        c.drawPath(
+            Path()
+              ..moveTo(64, 322)
+              ..quadraticBezierTo(42, 340, 48, 358)
+              ..quadraticBezierTo(62, 352, 70, 344)
+              ..close(),
+            _fill(0xFF12264E));
+        c.drawPath(
+            Path()
+              ..moveTo(128, 322)
+              ..quadraticBezierTo(150, 340, 144, 358)
+              ..quadraticBezierTo(130, 352, 122, 344)
+              ..close(),
+            _fill(0xFF12264E));
+        c.drawOval(const Rect.fromLTWH(72, 316, 48, 56), _fill(0xFFFFFFFF));
+        _dot(c, 85, 312, 12, 0xFFFFFFFF);
+        _dot(c, 107, 312, 12, 0xFFFFFFFF);
+        _dot(c, 87, 311, 3.4, 0xFF12264E);
+        _dot(c, 105, 311, 3.4, 0xFF12264E);
+        c.drawPath(_poly([89, 318, 103, 318, 96, 328]), _fill(0xFFFFB347));
+        c.drawLine(const Offset(70, 336), const Offset(122, 336), _line(0xFFFF7F6B, 9));
+      case NightScene.mushrooms:
+        _stars(c, 14, 127, rgb: 0xDFFFF1, bottom: 130);
+        _moon(c, 224, 64, 28, body: 0xFFF4FFE0, crater: 0xFFD3E8B4, glow: 0xE2FFC4);
+        c.drawPath(_hill(378, 360, 374), _fill(0xFF06302F));
+        void mushroom(double x, double base, double s, int cap) {
+          _glow(c, x, base - s * 1.1, s * 1.9, cap & 0xFFFFFF, 0.45);
+          c.drawPath(
+              Path()
+                ..moveTo(x - s * 0.24, base - s)
+                ..quadraticBezierTo(x - s * 0.18, base - s * 0.4, x - s * 0.34, base)
+                ..lineTo(x + s * 0.34, base)
+                ..quadraticBezierTo(x + s * 0.18, base - s * 0.4, x + s * 0.24, base - s)
+                ..close(),
+              _fill(0xFFF6F3DF));
+          c.drawPath(
+              Path()
+                ..moveTo(x - s, base - s * 0.85)
+                ..cubicTo(x - s * 0.9, base - s * 2.05, x + s * 0.9, base - s * 2.05, x + s, base - s * 0.85)
+                ..quadraticBezierTo(x, base - s * 0.62, x - s, base - s * 0.85)
+                ..close(),
+              _fill(cap));
+          _dot(c, x - s * 0.42, base - s * 1.18, s * 0.15, 0xE6FFFFFF);
+          _dot(c, x + s * 0.12, base - s * 1.42, s * 0.18, 0xE6FFFFFF);
+          _dot(c, x + s * 0.55, base - s * 1.08, s * 0.12, 0xE6FFFFFF);
+        }
+        mushroom(108, 378, 50, 0xFFFF7F6B);
+        mushroom(208, 382, 32, 0xFFFFC765);
+        for (final p in const [[52.0, 70.0], [116.0, 104.0], [262.0, 304.0]]) {
+          _glow(c, p[0], p[1], 16, 0xFFF08A, 0.9);
+          _dot(c, p[0], p[1], 3, 0xFFFFFBD0);
+        }
+      case NightScene.cabin:
+        _stars(c, 18, 128, rgb: 0xDFFFF1, bottom: 260);
+        _moon(c, 78, 66, 30, body: 0xFFF4FFE0, crater: 0xFFD3E8B4, glow: 0xE2FFC4);
+        _pine(c, 44, 372, 92, 0xFF0C4C43);
+        _pine(c, 266, 372, 104, 0xFF0C4C43);
+        c.drawPath(_hill(366, 354, 364), _fill(0xFF06302F));
+        for (final p in const [[190.0, 292.0, 7.0], [200.0, 278.0, 10.0]]) {
+          _dot(c, p[0], p[1], p[2], 0x66E4FFF3);
+        }
+        c.drawRect(const Rect.fromLTWH(180, 300, 14, 30), _fill(0xFF5B2E2A));
+        c.drawRect(const Rect.fromLTWH(104, 330, 94, 44), _fill(0xFF8A4A35));
+        c.drawPath(_poly([92, 334, 151, 290, 210, 334]), _fill(0xFFE4FFF3));
+        _glow(c, 130, 350, 34, 0xFFD977, 0.6);
+        c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(119, 340, 22, 20), const Radius.circular(3)), _fill(0xFFFFD977));
+        c.drawLine(const Offset(130, 340), const Offset(130, 360), _line(0xFF8A4A35, 2.4));
+        c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(160, 342, 20, 32), const Radius.circular(3)), _fill(0xFF4A2320));
+      case NightScene.owl:
+        _stars(c, 18, 129, rgb: 0xE8EBFF, bottom: 300);
+        _moon(c, 210, 72, 42);
+        c.drawPath(
+            Path()
+              ..moveTo(-10, 384)
+              ..quadraticBezierTo(140, 360, 310, 378),
+            _line(0xFF141A55, 12));
+        c.drawPath(_poly([116, 310, 112, 276, 140, 296]), _fill(0xFF7C83F5));
+        c.drawPath(_poly([184, 310, 188, 276, 160, 296]), _fill(0xFF7C83F5));
+        c.drawOval(const Rect.fromLTWH(108, 284, 84, 90), _fill(0xFF7C83F5));
+        c.drawOval(const Rect.fromLTWH(126, 328, 48, 44), _fill(0xFFDCE0FF));
+        for (final x in const [132.0, 168.0]) {
+          _dot(c, x, 314, 18, 0xFFF3F4FF);
+          _dot(c, x, 314, 9, 0xFF10164A);
+          _dot(c, x + 3, 311, 3, 0xFFFFFFFF);
+        }
+        c.drawPath(_poly([143, 322, 157, 322, 150, 335]), _fill(0xFFFFC765));
+        for (final x in const [136.0, 164.0]) {
+          c.drawLine(Offset(x - 5, 371), Offset(x + 5, 371), _line(0xFFFFC765, 6));
+        }
+      case NightScene.ufo:
+        _stars(c, 24, 130, rgb: 0xE8EBFF, bottom: 340);
+        c.drawPath(_poly([112, 82, 188, 82, 248, 384, 52, 384]),
+            Paint()..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xB3FFF0B8), Color(0x40FFF0B8)]).createShader(const Rect.fromLTWH(52, 82, 196, 302)));
+        c.drawArc(const Rect.fromLTWH(112, 20, 76, 76), math.pi, math.pi, true, _fill(0xFFBFE9FF));
+        c.drawOval(const Rect.fromLTWH(74, 48, 152, 42), _fill(0xFFDCE0FF));
+        c.drawOval(const Rect.fromLTWH(96, 66, 108, 22), _fill(0xFF8F98F8));
+        for (final p in const [[100.0, 66.0], [133.0, 72.0], [167.0, 72.0], [200.0, 66.0]]) {
+          _dot(c, p[0], p[1], 4.5, 0xFFFFC765);
+        }
+        c.drawPath(_hill(384, 368, 382), _fill(0xFF141A55));
+        // An open book, floating up.
+        c.save();
+        c.translate(150, 322);
+        c.rotate(-0.14);
+        for (final side in const [-1.0, 1.0]) {
+          c.save();
+          c.scale(side, 1);
+          c.drawPath(_poly([0, 20, 42, 12, 42, -20, 0, -10]), _fill(0xFFFF6B7E));
+          c.drawPath(
+              Path()
+                ..moveTo(0, 14)
+                ..quadraticBezierTo(18, 2, 38, 7)
+                ..lineTo(38, -25)
+                ..quadraticBezierTo(18, -30, 0, -16)
+                ..close(),
+              _fill(side < 0 ? 0xFFFFFFFF : 0xFFE8EBFF));
+          c.restore();
+        }
+        c.restore();
     }
   }
 
