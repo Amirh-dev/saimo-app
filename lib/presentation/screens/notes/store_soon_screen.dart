@@ -7,9 +7,9 @@ import 'package:simo_learn/presentation/screens/notes/pastel_cover.dart';
 import 'package:simo_learn/utils/_utils.dart';
 import 'package:solar_icons/solar_icons.dart';
 
-/// While the store is being built, every way into it opens [StoreSoonScreen]
-/// instead. Set to true to open the real store again.
-const bool kStoreOpen = false;
+/// The store is open. When false, every way into it opens [StoreSoonScreen]
+/// instead.
+const bool kStoreOpen = true;
 
 /// «فروشگاه داره آماده می‌شه»: an orange page with floating notes and an
 /// exam sheet, telling the student smart notes and exams are on the way.

@@ -8,12 +8,12 @@ import 'package:simo_learn/presentation/screens/notes/store_soon_screen.dart';
 
 import '../tasks/support/app_fonts.dart';
 
-/// The «coming soon» page that stands in for the store while it is built.
+/// The store switch, and the «coming soon» page shown when it is off.
 void main() {
   setUpAll(loadAppFonts);
 
-  testWidgets('the store is closed for now and the page says what is coming', (tester) async {
-    expect(kStoreOpen, isFalse);
+  testWidgets('the store is open; the closed page still says what is coming', (tester) async {
+    expect(kStoreOpen, isTrue);
     tester.view.physicalSize = const Size(390 * 2, 844 * 2);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
