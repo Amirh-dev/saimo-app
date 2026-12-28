@@ -133,6 +133,9 @@ class ChatAttachment {
   }
 }
 
+/// The GraphQL selection for [ChatMessage.callStatus].
+const String chatCallFields = 'call { status }';
+
 /// The GraphQL selection for [ChatAttachment].
 const String chatAttachmentFields =
     'attachment { id kind url fileName mime size durationMs width height waveform caption expired }';
@@ -157,6 +160,7 @@ class ChatMessage {
     this.editedAt,
     this.attachment,
     this.counselorExam,
+    this.callStatus,
   });
 
   final String id;
@@ -186,6 +190,10 @@ class ChatMessage {
   /// builds that cannot open it.
   final ChatExam? counselorExam;
 
+  /// How the voice call went that this message is about; null for all others.
+  /// With an [attachment] the message is the call's recording.
+  final CallStatus? callStatus;
+
   /// The text to show: the caption for an attachment, else the content.
   String get displayText => attachment == null ? chatExamPreview(content) : (attachment!.caption ?? '');
 
@@ -195,7 +203,7 @@ class ChatMessage {
   /// Whether its sender can still change the text (the caption of a photo,
   /// voice note or file).
   bool get isEditable {
-    if (isLocal || isDeleted || type != 'TEXT' || counselorExam != null) return false;
+    if (isLocal || isDeleted || type != 'TEXT' || counselorExam != null || callStatus != null) return false;
     final at = DateTime.tryParse(createdAt);
     return at != null && DateTime.now().difference(at) < editWindow;
   }
@@ -221,6 +229,7 @@ class ChatMessage {
     String? editedAt,
     ChatAttachment? attachment,
     ChatExam? counselorExam,
+    CallStatus? callStatus,
   }) {
     return ChatMessage(
       id: id ?? this.id,
@@ -241,12 +250,14 @@ class ChatMessage {
       editedAt: editedAt ?? this.editedAt,
       attachment: attachment ?? this.attachment,
       counselorExam: counselorExam ?? this.counselorExam,
+      callStatus: callStatus ?? this.callStatus,
     );
   }
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) {
     final replyToJson = json['replyTo'];
     final senderJson = json['sender'];
+    final callJson = json['call'];
     return ChatMessage(
       id: json['id']?.toString() ?? '',
       content: json['content']?.toString() ?? '',
@@ -268,6 +279,7 @@ class ChatMessage {
       editedAt: json['editedAt']?.toString(),
       attachment: ChatAttachment.fromJson(json['attachment']),
       counselorExam: ChatExam.fromJson(json['counselorExam']),
+      callStatus: callJson is Map ? CallStatus.parse(callJson['status']) : null,
     );
   }
 

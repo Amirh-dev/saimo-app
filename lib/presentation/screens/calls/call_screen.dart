@@ -87,7 +87,7 @@ class _Peer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final speaking = store.stage == CallStage.talking && (store.room?.peerSpeaking ?? false);
+    final speaking = !store.waiting && (store.room?.peerSpeaking ?? false);
     return Column(
       children: [
         AnimatedContainer(
@@ -97,7 +97,10 @@ class _Peer extends StatelessWidget {
             shape: BoxShape.circle,
             color: AppColors.success.withValues(alpha: speaking ? 0.55 : 0),
           ),
-          child: UserAvatar(imageUrl: call.counselorAvatar, name: call.counselorName, size: 136),
+          child: CallPeerFade(
+            store: store,
+            child: UserAvatar(imageUrl: call.counselorAvatar, name: call.counselorName, size: 136),
+          ),
         ),
         const SizedBox(height: 18),
         CallPeerName(store: store, fontSize: 24),
@@ -165,7 +168,7 @@ class _TalkingButtons extends StatelessWidget {
             label: store.speaker ? 'خاموش کردن بلندگو' : 'روشن کردن بلندگو',
             color: store.speaker ? AppColors.onDark : AppColors.black1,
             background: store.speaker ? AppColors.inverse : AppColors.gray2,
-            onTap: store.stage == CallStage.talking ? store.toggleSpeaker : null,
+            onTap: store.room == null ? null : store.toggleSpeaker,
           ),
           const SizedBox(width: 24),
         ],

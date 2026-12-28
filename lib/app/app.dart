@@ -449,7 +449,7 @@ class _LiveInboxConnectorState extends State<_LiveInboxConnector>
   void _onCallChanged() {
     final store = CallStore.instance;
     final inCall = switch (store.stage) {
-      CallStage.incoming || CallStage.connecting || CallStage.talking => true,
+      CallStage.incoming || CallStage.connecting || CallStage.talking || CallStage.returning => true,
       _ => false,
     };
     if (inCall != _inCall) {

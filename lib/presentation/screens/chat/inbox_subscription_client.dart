@@ -441,6 +441,7 @@ subscription Inbox {
         createdAt
         updatedAt
         attachment { id kind url fileName mime size durationMs width height waveform caption expired }
+        call { status }
         counselorExam { attemptID messageID title questionCount durationMinutes state startedAt deadline finishedAt correct wrong blank percent percentWithoutNegative }
       }
     }

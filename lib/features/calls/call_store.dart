@@ -18,8 +18,11 @@ enum CallStage {
   connecting,
   talking,
 
-  /// The call is on, but not on this device: after a restart or a drop, or
-  /// answered on another one.
+  /// The connection was lost; the app comes back to the call by itself.
+  returning,
+
+  /// The call is on, but not on this device: after a restart, or answered on
+  /// another one.
   away,
 
   /// Shown for a moment after the call.
@@ -40,11 +43,21 @@ class CallStore extends ChangeNotifier {
   /// The server ends an unanswered call within seconds of its deadline.
   static const _ringGrace = Duration(seconds: 8);
 
+  /// Shorter gaps are not shown: a normal end also begins with the other side
+  /// leaving the room.
+  static const _cutAfter = Duration(seconds: 1);
+
+  /// The server ends a call when one side stays away this long.
+  static const _returnFor = Duration(minutes: 2);
+  static const _returnEvery = Duration(seconds: 2);
+  static const _joinTimeout = Duration(seconds: 15);
+
   final CallRoom Function() _openRoom;
   final CallRinger _ringer;
   CallsRepository? _repository;
   CallRoom? _room;
   Timer? _timer;
+  Timer? _cutTimer;
 
   /// Goes up with every try to enter a room and every end, so a slow try can
   /// tell that it is no longer wanted.
@@ -57,6 +70,7 @@ class CallStore extends ChangeNotifier {
   VoiceCall? _call;
   bool _expanded = false;
   bool _speaker = false;
+  bool _waiting = false;
   String _message = '';
 
   CallStage get stage => _stage;
@@ -72,6 +86,10 @@ class CallStore extends ChangeNotifier {
   /// As the microphone itself says, so the screen can never claim otherwise.
   bool get muted => _room?.muted ?? false;
   bool get speaker => _speaker;
+
+  /// The call was answered, but one of the two sides is not connected: not yet,
+  /// or not any more.
+  bool get waiting => _waiting;
 
   /// What went wrong, in words for the student.
   String get message => _message;
@@ -128,8 +146,8 @@ class CallStore extends ChangeNotifier {
       _stage = CallStage.idle;
     }
     _call = next;
-    // _enter comes back here once the room is open.
-    if (_stage == CallStage.connecting) return notifyListeners();
+    // _enter and _return come back here once the room is open.
+    if (_stage == CallStage.connecting || _stage == CallStage.returning) return notifyListeners();
     if (_room != null) {
       _stage = CallStage.talking;
     } else if (next.status == CallStatus.ringing) {
@@ -172,6 +190,7 @@ class CallStore extends ChangeNotifier {
     _ringer.stop();
     _timer?.cancel();
     _stage = CallStage.connecting;
+    _waiting = true;
     _expanded = true;
     _speaker = false;
     _message = '';
@@ -187,15 +206,17 @@ class CallStore extends ChangeNotifier {
       if (cancelled()) return unawaited(room.close());
       _room = room
         ..onLost = _onRoomLost
-        ..addListener(notifyListeners);
+        ..addListener(_onRoomChanged);
       _stage = CallStage.talking;
       follow(session.call);
+      _onRoomChanged();
     } catch (error) {
       unawaited(room.close());
       if (cancelled()) return;
       debugPrint('Joining the call failed: $error');
       // The call may still be on: stay there, to try again.
       _stage = from;
+      _waiting = false;
       _message = callErrorText(error);
       _expanded = from == CallStage.incoming;
       if (from == CallStage.incoming) _watchRinging(call);
@@ -238,7 +259,7 @@ class CallStore extends ChangeNotifier {
     switch (_stage) {
       case CallStage.away:
         unawaited(rejoin());
-      case CallStage.incoming || CallStage.connecting || CallStage.talking:
+      case CallStage.incoming || CallStage.connecting || CallStage.talking || CallStage.returning:
         _expanded = true;
         notifyListeners();
       case CallStage.idle || CallStage.over:
@@ -264,14 +285,70 @@ class CallStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _onRoomLost() {
+  void _onRoomChanged() {
+    final room = _room;
+    final connected = _stage == CallStage.talking && room != null && !room.reconnecting && room.peerConnected;
+    if (connected) {
+      _waiting = false;
+      _cutTimer?.cancel();
+      _cutTimer = null;
+    } else if (!_waiting) {
+      _cutTimer ??= Timer(_cutAfter, () {
+        _cutTimer = null;
+        _waiting = true;
+        _ringer.playCut();
+        notifyListeners();
+      });
+    }
+    notifyListeners();
+  }
+
+  void _onRoomLost(RoomLoss loss) {
+    // _return is already trying.
+    if (_stage == CallStage.returning) return;
+    if (_call == null) return _closeRoom();
+    if (loss == RoomLoss.dropped) {
+      _stage = CallStage.returning;
+      _onRoomChanged();
+      unawaited(_return());
+      return;
+    }
     _closeRoom();
-    if (_call == null) return;
     _stage = CallStage.away;
     _expanded = false;
     notifyListeners();
     // The room also closes when the call ends; then the server says so.
     unawaited(refresh());
+  }
+
+  /// Comes back to the call after a drop, again and again until it works or
+  /// the call is over.
+  Future<void> _return() async {
+    final call = _call;
+    final repository = _repository;
+    final room = _room;
+    if (call == null || repository == null || room == null) return;
+    final attempt = ++_attempts;
+    bool cancelled() => attempt != _attempts;
+    _startTimer(_returnFor, () => _finish(CallStatus.ended));
+    while (!cancelled()) {
+      try {
+        final session = await repository.join(call.id).timeout(_joinTimeout);
+        if (cancelled()) return;
+        await room.connect(session.url, session.token);
+        if (cancelled()) return;
+        _timer?.cancel();
+        _stage = CallStage.talking;
+        follow(session.call);
+        return _onRoomChanged();
+      } catch (error) {
+        debugPrint('Returning to the call failed: $error');
+        if (cancelled()) return;
+        // Maybe it ended in the meantime.
+        await refresh();
+        await Future<void>.delayed(_returnEvery);
+      }
+    }
   }
 
   void _finish(CallStatus status) {
@@ -300,12 +377,15 @@ class CallStore extends ChangeNotifier {
   }
 
   void _closeRoom() {
+    _waiting = false;
+    _cutTimer?.cancel();
+    _cutTimer = null;
     final room = _room;
     _room = null;
     if (room == null) return;
     room
       ..onLost = null
-      ..removeListener(notifyListeners);
+      ..removeListener(_onRoomChanged);
     unawaited(room.close());
   }
 
@@ -329,6 +409,8 @@ String callErrorText(Object error) {
   return 'وصل نشد، دوباره امتحان کن';
 }
 
+const _ownCutText = 'اینترنتت قطع شد، در حال اتصال…';
+
 /// The state of the call for screen readers; everyone else sees it as icons
 /// (call_peer.dart). Empty while all is well.
 String callStatusText(CallStore store) {
@@ -339,15 +421,16 @@ String callStatusText(CallStore store) {
     case CallStage.incoming:
       return store.message.isEmpty ? 'داره بهت زنگ می‌زنه…' : store.message;
     case CallStage.connecting:
-      return 'در حال وصل شدن…';
+      return 'در حال اتصال…';
+    case CallStage.returning:
+      return _ownCutText;
     case CallStage.away:
       return store.message.isEmpty ? 'برای برگشت به تماس بزن' : store.message;
     case CallStage.over:
       return 'تماس تموم شد';
     case CallStage.talking:
       if (room == null) return '';
-      if (room.reconnecting) return 'اینترنتت قطع شد، داره دوباره وصل می‌شه…';
-      if (!room.peerHere) return 'منتظر وصل شدن مشاور…';
+      if (store.waiting) return room.reconnecting ? _ownCutText : 'مشاور قطع شد، در حال اتصال…';
       if (room.weak) return 'اینترنتت ضعیفه';
       return room.peerMuted ? 'میکروفون مشاور بسته‌ست' : '';
   }

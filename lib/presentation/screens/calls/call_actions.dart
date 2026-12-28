@@ -36,7 +36,7 @@ class CallActions extends StatelessWidget {
             onTap: incoming ? store.answer : store.rejoin,
           ),
           const SizedBox(width: 8),
-        ] else if (store.stage == CallStage.talking) ...[
+        ] else if (store.room != null) ...[
           CallButton.mute(store: store, size: size),
           const SizedBox(width: 8),
         ],

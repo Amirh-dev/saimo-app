@@ -333,7 +333,7 @@ query SearchChat(\$chatID: UUID!, \$query: String!) {
 
   static const String _messageFields =
       'id content type chatID senderID replyToID isDeleted deletedAt createdAt updatedAt editedAt '
-      'replyTo { id content senderID createdAt } sender { id } $chatAttachmentFields $chatExamFields';
+      'replyTo { id content senderID createdAt } sender { id } $chatAttachmentFields $chatCallFields $chatExamFields';
 }
 
 /// A request body handed over in pieces only as fast as the connection takes

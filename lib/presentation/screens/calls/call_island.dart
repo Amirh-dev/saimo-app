@@ -57,7 +57,10 @@ class CallIsland extends StatelessWidget {
             child: Row(
               textDirection: TextDirection.rtl,
               children: [
-                UserAvatar(imageUrl: call.counselorAvatar, name: call.counselorName, size: _circle),
+                CallPeerFade(
+                  store: store,
+                  child: UserAvatar(imageUrl: call.counselorAvatar, name: call.counselorName, size: _circle),
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(

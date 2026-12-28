@@ -30,6 +30,7 @@ import 'package:solar_icons/solar_icons.dart';
 import 'package:simo_learn/presentation/screens/counselor_exam/chat_exam_screen.dart';
 import 'attachments/attach_sheet.dart';
 import 'attachments/attachment_views.dart';
+import 'attachments/call_message.dart';
 import 'attachments/chat_composer.dart';
 import 'attachments/chat_media_api.dart';
 import 'attachments/chat_notices.dart';
@@ -1973,11 +1974,28 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
             ),
           );
         }
+        if (message.callStatus != null) {
+          return KeyedSubtree(
+            key: _keyFor(message.id),
+            child: withHeaders(
+              CallMessage(
+                message: message,
+                time: _formatMessageTime(message.createdAt),
+                highlighted: message.id == _selectedMessageID ||
+                    message.id == _flashID,
+                onLongPress: (position) =>
+                    _openMessageActions(message, position),
+              ),
+              id: message.id,
+            ),
+          );
+        }
         // Messages in a row from one sender form a group: the tail only on the
         // last, less space between them.
         bool sameRun(Object? other) =>
             other is ChatMessage &&
             !other.isDeleted &&
+            other.callStatus == null &&
             other.senderID == message.senderID &&
             DateUtils.isSameDay(_entryTime(other), at) &&
             _entryTime(other).difference(at).inMinutes.abs() < 5;
@@ -2159,6 +2177,8 @@ class _ChatRoomHeader extends StatelessWidget {
   /// Opens the advisor's sheet, from the info button and the name.
   final VoidCallback? onAdvisor;
 
+  Widget get _picture => avatarWidget ?? AdvisorAvatar(path: avatar, size: 46);
+
   @override
   Widget build(BuildContext context) {
     final hasConnectionWarning =
@@ -2303,7 +2323,10 @@ class _ChatRoomHeader extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 9),
-                      avatarWidget ?? AdvisorAvatar(path: avatar, size: 46),
+                      if (call != null)
+                        CallPeerFade(store: call!, child: _picture)
+                      else
+                        _picture,
                       const SizedBox(width: 3),
                       _CircleIconButton(
                         icon: SolarIconsOutline.altArrowRight,

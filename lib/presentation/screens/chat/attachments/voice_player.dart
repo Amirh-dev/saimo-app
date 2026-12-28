@@ -234,18 +234,7 @@ class VoiceNoteView extends StatelessWidget {
                           ],
                           const Spacer(),
                           // The speed shows while playing; it stays for the next notes.
-                          if (showSpeed)
-                            GestureDetector(
-                              key: const ValueKey('voice-speed'),
-                              onTap: player.cycleSpeed,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-                                decoration:
-                                    BoxDecoration(color: accent, borderRadius: BorderRadius.circular(20)),
-                                child: ReText(speedLabel(player.speed),
-                                    fontSize: 10.5, fontWeight: FontWeight.w900, color: ink),
-                              ),
-                            ),
+                          if (showSpeed) VoiceSpeedButton(player: player, accent: accent, ink: ink),
                         ],
                       ),
                     ),
@@ -253,7 +242,7 @@ class VoiceNoteView extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 10),
-              _PlayButton(
+              VoicePlayButton(
                 accent: accent,
                 ink: ink,
                 playing: current && player.playing,
@@ -261,11 +250,7 @@ class VoiceNoteView extends StatelessWidget {
                 progress: uploadProgress,
                 onTap: attachment.url == null || uploadProgress != null
                     ? null
-                    : () => player.toggle(attachment).catchError((Object _) {
-                          if (context.mounted) {
-                            showReToast(context, 'پخش ناموفق بود. دوباره امتحان کن.', ReToastType.failed);
-                          }
-                        }),
+                    : () => playVoice(context, attachment),
               ),
             ],
           ),
@@ -278,8 +263,48 @@ class VoiceNoteView extends StatelessWidget {
   static double _fraction(double dx, double width) => width <= 0 ? 0 : 1 - (dx / width);
 }
 
-class _PlayButton extends StatelessWidget {
-  const _PlayButton({
+/// Plays or pauses [voice], and tells the student when it cannot be played.
+Future<void> playVoice(BuildContext context, ChatAttachment voice) async {
+  try {
+    await ChatVoicePlayer.instance.toggle(voice);
+  } catch (_) {
+    if (context.mounted) showReToast(context, 'پخش ناموفق بود. دوباره امتحان کن.', ReToastType.failed);
+  }
+}
+
+/// The playing speed; a tap goes to the next one.
+class VoiceSpeedButton extends StatelessWidget {
+  const VoiceSpeedButton({
+    super.key,
+    required this.player,
+    this.accent = AppColors.black1,
+    this.ink = AppColors.whiteSec,
+  });
+
+  final ChatVoicePlayer player;
+  final Color accent;
+
+  /// The text's colour on [accent].
+  final Color ink;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      key: const ValueKey('voice-speed'),
+      onTap: player.cycleSpeed,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+        decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(20)),
+        child: ReText(speedLabel(player.speed), fontSize: 10.5, fontWeight: FontWeight.w900, color: ink),
+      ),
+    );
+  }
+}
+
+/// The round button of a voice: play, pause, loading, or being sent.
+class VoicePlayButton extends StatelessWidget {
+  const VoicePlayButton({
+    super.key,
     required this.accent,
     this.ink = AppColors.onDark,
     required this.playing,

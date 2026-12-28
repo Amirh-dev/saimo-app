@@ -278,6 +278,7 @@ ChatMessage _mergeMessageForUpsert(
     // Ferry-cached copies carry no attachment; keep the one already known.
     attachment: incoming.attachment ?? existing.attachment,
     counselorExam: incoming.counselorExam ?? existing.counselorExam,
+    callStatus: incoming.callStatus ?? existing.callStatus,
   );
 }
 

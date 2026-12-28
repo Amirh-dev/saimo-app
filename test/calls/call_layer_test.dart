@@ -3,9 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:iconsax_plus/iconsax_plus.dart';
 import 'package:simo_learn/features/calls/call_store.dart';
 import 'package:simo_learn/features/calls/voice_call.dart';
+import 'package:simo_learn/presentation/screens/calls/call_clock_text.dart';
 import 'package:simo_learn/presentation/screens/calls/call_host.dart';
 import 'package:simo_learn/presentation/screens/calls/call_island.dart';
 import 'package:simo_learn/presentation/screens/calls/call_layer.dart';
+import 'package:simo_learn/presentation/screens/calls/call_peer.dart';
 
 import 'fake_calls.dart';
 
@@ -80,6 +82,39 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
     await settle(tester);
     expect(tester.getTopLeft(find.text('header')).dy, headerTop);
+  });
+
+  testWidgets('shows when one side is cut off, and when it is back', (tester) async {
+    await pumpApp(tester);
+    store.follow(call(CallStatus.ringing));
+    await store.answer();
+    await settle(tester);
+    double photo() => tester
+        .widget<AnimatedOpacity>(find.descendant(of: find.byType(CallPeerFade), matching: find.byType(AnimatedOpacity)))
+        .opacity;
+    expect(photo(), 1);
+    expect(find.text('در حال اتصال'), findsNothing);
+
+    room.change(() => room.peerConnected = false);
+    await tester.pump(const Duration(milliseconds: 1100));
+    await settle(tester);
+    expect(find.text('در حال اتصال'), findsOneWidget);
+    expect(find.byType(CallClockText), findsNothing);
+    expect(_key('peer-cut'), findsOneWidget);
+    expect(photo(), lessThan(1));
+
+    store.minimize();
+    await settle(tester);
+    expect(find.text('در حال اتصال'), findsOneWidget);
+    expect(_key('peer-cut'), findsOneWidget);
+
+    room.change(() => room.peerConnected = true);
+    await settle(tester);
+    expect(find.text('در حال اتصال'), findsNothing);
+    expect(find.byType(CallClockText), findsOneWidget);
+    expect(_key('peer-unmuted'), findsOneWidget);
+    store.clear();
+    await settle(tester);
   });
 
   testWidgets('a call that is not recorded does not say it is', (tester) async {

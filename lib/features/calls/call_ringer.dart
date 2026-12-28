@@ -10,11 +10,15 @@ import 'package:vibration/vibration.dart';
 
 import 'voice_call.dart';
 
-/// Rings while a call comes in.
+/// The sounds the app makes for a call.
 abstract class CallRinger {
-  /// Called again when the app comes to the front while it still rings.
+  /// Rings while a call comes in. Called again when the app comes to the front
+  /// while it still rings.
   void start(VoiceCall call);
   void stop();
+
+  /// A soft tone when one side drops out of the call.
+  void playCut();
 }
 
 /// The app rings by itself while it is open, and with a notification while it
@@ -56,6 +60,31 @@ class PhoneCallRinger implements CallRinger {
     } catch (error) {
       // Stopped while loading, or a browser that wants a tap before sound.
       debugPrint('Ringtone failed: $error');
+    }
+  }
+
+  @override
+  void playCut() {
+    // The call keeps the phone's sound to itself; this only plays along with
+    // it, in the same earpiece, speaker or headphones.
+    final player = AudioPlayer(handleInterruptions: false, handleAudioSessionActivation: false);
+    unawaited(_playCut(player));
+  }
+
+  Future<void> _playCut(AudioPlayer player) async {
+    try {
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        await player.setAndroidAudioAttributes(const AndroidAudioAttributes(
+          contentType: AndroidAudioContentType.sonification,
+          usage: AndroidAudioUsage.voiceCommunicationSignalling,
+        ));
+      }
+      await player.setAsset('assets/sounds/call_cut.m4a');
+      await player.play();
+    } catch (error) {
+      debugPrint('Call tone failed: $error');
+    } finally {
+      await player.dispose();
     }
   }
 

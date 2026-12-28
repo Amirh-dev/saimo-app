@@ -24,7 +24,7 @@ class CallButton extends StatelessWidget {
           size: size,
           color: store.muted ? AppColors.onDark : AppColors.black1,
           background: store.muted ? AppColors.inverse : AppColors.gray2,
-          onTap: store.stage == CallStage.talking ? store.toggleMute : null,
+          onTap: store.room == null ? null : store.toggleMute,
         );
 
   /// Hangs up, or refuses a call that rings.

@@ -18,15 +18,17 @@ VoiceCall call(CallStatus status, {String id = 'c1', bool recorded = true, int r
 /// The server's side of calls.
 class FakeCalls implements CallsRepository {
   VoiceCall? current;
+  bool offline = false;
   Completer<void>? joinGate;
   final joined = <String>[];
   final ended = <String>[];
 
   @override
-  Future<VoiceCall?> active() async => current;
+  Future<VoiceCall?> active() async => offline ? throw Exception('offline') : current;
 
   @override
   Future<CallSession> join(String callID) async {
+    if (offline) throw Exception('offline');
     joined.add(callID);
     await joinGate?.future;
     return CallSession(call: call(CallStatus.active, id: callID), url: 'ws://test', token: 'token');
@@ -38,19 +40,25 @@ class FakeCalls implements CallsRepository {
 
 class FakeRinger implements CallRinger {
   bool ringing = false;
+  int cuts = 0;
 
   @override
   void start(VoiceCall call) => ringing = true;
 
   @override
   void stop() => ringing = false;
+
+  @override
+  void playCut() => cuts++;
 }
 
 class FakeRoom extends CallRoom {
   FakeRoom({this.microphone = true});
 
   final bool microphone;
-  bool connected = false;
+  /// How often it was entered.
+  int entered = 0;
+  bool offline = false;
   bool closed = false;
 
   /// Like a real microphone, muting takes a moment.
@@ -63,7 +71,7 @@ class FakeRoom extends CallRoom {
   @override
   bool weak = false;
   @override
-  bool peerHere = true;
+  bool peerConnected = true;
   @override
   bool peerSpeaking = false;
   @override
@@ -75,7 +83,16 @@ class FakeRoom extends CallRoom {
   }
 
   @override
-  Future<void> connect(String url, String token) async => connected = true;
+  Future<void> connect(String url, String token) async {
+    if (offline) throw Exception('offline');
+    entered++;
+  }
+
+  /// Something about the room changed.
+  void change(void Function() change) {
+    change();
+    notifyListeners();
+  }
 
   @override
   Future<void> setMuted(bool muted) async {
