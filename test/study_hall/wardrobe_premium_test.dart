@@ -177,6 +177,29 @@ void main() {
     expect(find.byKey(const ValueKey('wardrobe-premium')), findsNothing);
   });
 
+  testWidgets('famous people say their hours, with and without premium, and are not legendary', (tester) async {
+    Finder on(String id, String text) =>
+        find.descendant(of: find.byKey(ValueKey('wardrobe-item-skin-famous_$id')), matching: find.textContaining(text));
+    await pump(tester, _status());
+    await tapKey(tester, 'wardrobe-tab-famous');
+    final shown = order(tester, 'skin').skip(1).map((id) => hallItem(HallSlot.skin, id)!.hours).toList();
+    expect(shown, [...shown]..sort());
+    expect(on('einstein', '۱۰۰۰'), findsOneWidget);
+    await tapKey(tester, 'wardrobe-item-skin-famous_einstein');
+    expect(find.textContaining('این آیتم با اشتراک ویژه و ۱۰۰۰ ساعت مطالعه باز می‌شود'), findsOneWidget);
+    expect(find.textContaining('افسانه‌ای'), findsNothing);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+    await tester.pumpAndSettle();
+    await _shot(tester, 'wardrobe_famous_hours');
+
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, _status(active: true));
+    await tapKey(tester, 'wardrobe-tab-famous');
+    expect(on('einstein', '۱۰۰۰'), findsOneWidget);
+    await tapKey(tester, 'wardrobe-item-skin-famous_einstein');
+    expect(find.byKey(const ValueKey('wardrobe-save')), findsNothing);
+  });
+
   testWidgets('one free item, one premium, in turn', (tester) async {
     await pump(tester, _status());
     final hair = order(tester, 'hair');

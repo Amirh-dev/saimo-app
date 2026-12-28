@@ -61,7 +61,7 @@ class HallItem {
   /// Headphones: a playing sound adds no second pair.
   final bool phones;
 
-  /// Needs اشتراک ویژه; with [hours] too, a legendary skin.
+  /// Needs اشتراک ویژه, and [hours] too if there are any.
   final bool premium;
 
   /// Behind the body (capes, wings, long hair).
@@ -78,7 +78,11 @@ class HallItem {
 
   /// A skin of a famous person (Dec 2026). They are skins like the others,
   /// so older builds draw them too, but sit in a wardrobe tab of their own.
+  /// Most need study hours, like the items of the other tabs.
   bool get famous => id.startsWith('famous_');
+
+  /// A skin that is the prize of study hours, with a gold name.
+  bool get legendary => id.startsWith('legend_');
 
   static HallItem fromJson(Map<String, dynamic> j) => HallItem(
         j['id'] as String,

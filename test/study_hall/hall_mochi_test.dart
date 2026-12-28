@@ -68,10 +68,15 @@ void main() {
     expect(names, containsAll(['جادوگر ۱', 'جادوگر ۲', 'ریش‌سفید ۱', 'ریش‌سفید ۲', 'پادشاه ۱', 'پادشاه ۲', 'گارد جاویدان ۱', 'گارد جاویدان ۲', 'استاد اعظم', 'امپراتور']));
   });
 
-  test('famous people are premium skins without hours', () {
+  test('famous people are premium skins: four open, the rest 50 to 1000 hours', () {
     final famous = [for (final i in hallWardrobe[HallSlot.skin]!) if (i.famous) i];
     expect(famous.length, 27);
-    expect(famous.every((i) => i.premium && i.hours == 0 && i.color != null), isTrue);
+    expect(famous.every((i) => i.premium && i.color != null && !i.legendary), isTrue);
+    final hours = [for (final i in famous) i.hours]..sort();
+    expect(hours.take(5), [0, 0, 0, 0, 50]);
+    expect(hours.last, 1000);
+    expect(hours.toSet().length, 24);
+    expect([for (final i in hallWardrobe[HallSlot.skin]!) if (i.legendary) i].length, 6);
     for (final i in famous) {
       final sil = hallMochiSvg(const HallMochi().wear(HallSlot.skin, i.id), silhouette: '#8A6432');
       // Gradients stay in the drawing, but nothing is painted with them.

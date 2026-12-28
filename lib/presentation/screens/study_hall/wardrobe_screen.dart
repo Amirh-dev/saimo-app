@@ -466,13 +466,13 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
               svg: _thumb(slot, i.id),
               name: i.name,
               selected: _m.of(slot) == i.id,
-              // Skins without premium show «ویژه» alone; the other premium items
+              // Legendary skins without premium show «ویژه» alone; the other items
               // say their hours too, so nobody buys without knowing them.
-              hours: i.hours * 3600 > _total && (!_needsPremium(i) || slot != HallSlot.skin) ? i.hours : null,
+              hours: i.hours * 3600 > _total && !(_needsPremium(i) && i.legendary) ? i.hours : null,
               dim: !_needsPremium(i),
               // In the mixed tabs the mark stays for subscribers too.
               premium: _needsPremium(i) || (i.premium && slot != HallSlot.skin),
-              legend: i.premium && i.hours >= (slot == HallSlot.skin ? 1 : hallTopHours),
+              legend: i.legendary || (i.premium && i.hours >= hallTopHours),
               progress: i.hours == 0 ? 1 : (_total / (i.hours * 3600)).clamp(0, 1).toDouble(),
               onTap: () => _wear(slot, i),
             ),
@@ -584,9 +584,9 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
             ]),
             const SizedBox(height: 6),
             ReText(
-              item.hours > 0 && _isSkin(item)
+              item.legendary
                   ? 'این نسخهٔ افسانه‌ای با اشتراک ویژه و ${item.hours} ساعت مطالعه باز می‌شود.'
-                  : !_isSkin(item)
+                  : !_isSkin(item) || item.hours > 0
                       ? item.hours * 3600 > _total
                           ? 'این آیتم با اشتراک ویژه و ${item.hours} ساعت مطالعه باز می‌شود. شما تا الان ${_total ~/ 3600} ساعت مطالعه کرده‌اید.'
                           : item.hours == 0
