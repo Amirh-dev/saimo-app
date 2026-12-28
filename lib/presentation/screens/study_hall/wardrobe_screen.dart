@@ -9,6 +9,7 @@ import 'package:simo_learn/features/premium/premium_repository.dart';
 import 'package:simo_learn/features/premium/premium_state.dart';
 import 'package:simo_learn/features/study_hall/hall_avatar.dart';
 import 'package:simo_learn/features/study_hall/hall_mochi.dart';
+import 'package:simo_learn/presentation/screens/study_hall/hall_pet_view.dart';
 import 'package:simo_learn/presentation/screens/premium/index.dart' show openPremium;
 import 'package:simo_learn/presentation/widgets/re_text.dart';
 import 'package:simo_learn/utils/colors.dart';
@@ -93,6 +94,9 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
   late HallMochi _m = widget.initial;
   HallSlot _tab = HallSlot.hair;
 
+  /// On the skin slot: «مشاهیر», not «ویژه».
+  bool _famous = false;
+
   int get _total => widget.totalSeconds;
 
   /// Premium on sale (the switch), and the user has it: from the app-wide
@@ -143,12 +147,25 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
 
   /// Tabs: «ویژه» first (user, 7 Dec 2026), only while premium is on sale
   /// (or a skin is worn); then the rest in order.
-  List<HallSlot> get _slots => [
-        if (_premiumOn || _m.skin != 'none') HallSlot.skin,
+  /// The skins of famous people have their own tab after it (user, 28 Dec
+  /// 2026), once the server's list has them.
+  List<({HallSlot slot, bool famous})> get _slots => [
+        if (_premiumOn || _m.skin != 'none') ...[
+          (slot: HallSlot.skin, famous: false),
+          if (hallWardrobe[HallSlot.skin]!.any((i) => i.famous)) (slot: HallSlot.skin, famous: true),
+        ],
         for (final s in HallSlot.values)
           // Companions are all premium.
-          if (s != HallSlot.skin && (s != HallSlot.pet || _premiumOn || _m.pet != 'none')) s,
+          if (s != HallSlot.skin && (s != HallSlot.pet || _premiumOn || _m.pet != 'none')) (slot: s, famous: false),
       ];
+
+  /// What the open tab shows.
+  List<HallItem> get _tabItems => _tab != HallSlot.skin
+      ? hallWardrobe[_tab]!
+      : [
+          for (final i in hallWardrobe[HallSlot.skin]!)
+            if (i.id == 'none' || i.famous == _famous) i,
+        ];
 
   bool _needsPremium(HallItem i) => i.premium && !_premium;
 
@@ -206,7 +223,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                           overflow: TextOverflow.visible),
                       const SizedBox(height: 10),
                     ],
-                    _grid(_tab, _mixed(hallWardrobe[_tab]!)),
+                    _grid(_tab, _mixed(_tabItems)),
                     if (_tab == HallSlot.hair) ...[
                       const SizedBox(height: 14),
                       const ReText('رنگ مو', fontSize: 14, fontWeight: 1000, color: AppColors.black1, textAlign: TextAlign.right),
@@ -263,11 +280,27 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
             Positioned.fill(
               top: 10,
               child: SvgPicture.string(
-                hallMochiSvg(_m, viewBox: '-150 -198 300 196', mood: tryOn ? 'normal' : 'happy', pet: true),
+                hallMochiSvg(_m, viewBox: '-150 -198 300 196', mood: tryOn ? 'normal' : 'happy'),
                 key: const ValueKey('wardrobe-preview'),
                 alignment: Alignment.bottomCenter,
               ),
             ),
+            // The companion on its own, so it can jump when picked.
+            if (_m.petItem case final pet?)
+              Positioned.fill(
+                top: 10,
+                child: LayoutBuilder(builder: (_, box) {
+                  // The scale of the picture above.
+                  final k = math.min(box.maxWidth / 300, box.maxHeight / 196), size = 120 * k;
+                  return Stack(clipBehavior: Clip.none, children: [
+                    Positioned(
+                      left: box.maxWidth / 2 + hallPetBeside * k - size / 2,
+                      top: box.maxHeight + 2 * k - size * HallPetView.feet,
+                      child: HallPetView(key: const ValueKey('wardrobe-pet'), pet: pet, size: size, alive: false, greets: true),
+                    ),
+                  ]);
+                }),
+              ),
             if (tryOn)
               Positioned(
                 top: 12,
@@ -305,35 +338,38 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
         ],
       );
 
-  /// Seven tabs don't fit a row: they scroll, each with a dot when it holds
+  /// The tabs don't fit a row: they scroll, each with a dot when it holds
   /// something worn now.
   Widget _tabs() => SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(children: [
-          for (final s in _slots)
+          for (final (slot: s, :famous) in _slots)
             Padding(
               padding: const EdgeInsetsDirectional.only(end: 6),
               child: GestureDetector(
-                key: ValueKey('wardrobe-tab-${s.name}'),
-                onTap: () => setState(() => _tab = s),
+                key: ValueKey('wardrobe-tab-${famous ? 'famous' : s.name}'),
+                onTap: () => setState(() {
+                  _tab = s;
+                  _famous = famous;
+                }),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
                   height: 40,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(color: _tab == s ? AppColors.inverse : AppColors.gray1, borderRadius: BorderRadius.circular(100)),
+                  decoration: BoxDecoration(color: _isTab(s, famous) ? AppColors.inverse : AppColors.gray1, borderRadius: BorderRadius.circular(100)),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     if (s == HallSlot.skin) ...[
-                      Icon(Icons.workspace_premium_rounded, size: 16, color: _tab == s ? _gold : const Color(0xFFC99A1E)),
+                      Icon(Icons.workspace_premium_rounded, size: 16, color: _isTab(s, famous) ? _gold : const Color(0xFFC99A1E)),
                       const SizedBox(width: 4),
                     ],
-                    ReText(s.label, fontSize: 13, fontWeight: 900, color: _tab == s ? Colors.white : _muted),
-                    if (_m.of(s) != 'none') ...[
+                    ReText(famous ? 'مشاهیر' : s.label, fontSize: 13, fontWeight: 900, color: _isTab(s, famous) ? Colors.white : _muted),
+                    if (_m.of(s) != 'none' && (s != HallSlot.skin || (_m.skinItem?.famous ?? false) == famous)) ...[
                       const SizedBox(width: 5),
                       Container(
                         width: 5,
                         height: 5,
-                        decoration: BoxDecoration(color: _tab == s ? AppColors.whiteSec : AppColors.primary, shape: BoxShape.circle),
+                        decoration: BoxDecoration(color: _isTab(s, famous) ? AppColors.whiteSec : AppColors.primary, shape: BoxShape.circle),
                       ),
                     ],
                   ]),
@@ -342,6 +378,8 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
             ),
         ]),
       );
+
+  bool _isTab(HallSlot s, bool famous) => _tab == s && (s != HallSlot.skin || _famous == famous);
 
   Widget _hairColors() => Wrap(
         spacing: 6,

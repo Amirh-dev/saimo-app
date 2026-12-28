@@ -508,7 +508,9 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
         child: PackageBuyBar(note: note, buying: _buying, confirming: _confirming != null, onBuy: _buy),
       );
     }
-    if (!note.owned && note.comesWithNote && d.packages.isNotEmpty) {
+    if (!note.owned && note.comesWithNote) {
+      // No package on sale yet: nothing to buy, and it isn't free.
+      if (d.packages.isEmpty) return null;
       // Sold only inside a package: the button opens it.
       button = ReButton(text: 'دیدن بسته', onPressed: () => _openOther(d.packages.first));
     } else if (note.isDeck) {

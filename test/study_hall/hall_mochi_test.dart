@@ -68,9 +68,20 @@ void main() {
     expect(names, containsAll(['جادوگر ۱', 'جادوگر ۲', 'ریش‌سفید ۱', 'ریش‌سفید ۲', 'پادشاه ۱', 'پادشاه ۲', 'گارد جاویدان ۱', 'گارد جاویدان ۲', 'استاد اعظم', 'امپراتور']));
   });
 
+  test('famous people are premium skins without hours', () {
+    final famous = [for (final i in hallWardrobe[HallSlot.skin]!) if (i.famous) i];
+    expect(famous.length, 27);
+    expect(famous.every((i) => i.premium && i.hours == 0 && i.color != null), isTrue);
+    for (final i in famous) {
+      final sil = hallMochiSvg(const HallMochi().wear(HallSlot.skin, i.id), silhouette: '#8A6432');
+      // Gradients stay in the drawing, but nothing is painted with them.
+      expect(RegExp(r'(?:fill|stroke)="(#[^"]*|url[^"]*)"').allMatches(sil).map((m) => m[1]).toSet(), {'#8A6432'}, reason: i.id);
+    }
+  });
+
   test('the first batch is the backend copy and keeps the 70-hour jobs', () {
     expect(hallCatalog.version, 'bundled');
-    expect([for (final s in HallSlot.values) hallWardrobe[s]!.length], [30, 33, 32, 27, 20, 23, 26, 56]);
+    expect([for (final s in HallSlot.values) hallWardrobe[s]!.length], [30, 33, 32, 27, 20, 23, 26, 83]);
     expect(hallItem(HallSlot.acc, 'goldphones')!.phones, isTrue);
   });
 
@@ -189,7 +200,7 @@ void main() {
       });
       await StudyHallRepository.withRequest(({required query, variables = const {}, requiresAuth = true}) async => server('v9', [])).refreshWardrobe();
       expect(hallCatalog.version, 'v9');
-      expect(hallWardrobe[HallSlot.skin]!.length, 56);
+      expect(hallWardrobe[HallSlot.skin]!.length, 83);
 
       // And what it saves now keeps items of slots it does not know yet.
       StudyHallRepository.resetWardrobe();

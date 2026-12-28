@@ -76,6 +76,10 @@ class HallItem {
   /// An outfit that hides what is on the wrist.
   final bool coversArms;
 
+  /// A skin of a famous person (Dec 2026). They are skins like the others,
+  /// so older builds draw them too, but sit in a wardrobe tab of their own.
+  bool get famous => id.startsWith('famous_');
+
   static HallItem fromJson(Map<String, dynamic> j) => HallItem(
         j['id'] as String,
         j['name'] as String,

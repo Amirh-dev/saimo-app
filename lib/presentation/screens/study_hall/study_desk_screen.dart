@@ -24,6 +24,7 @@ import 'package:simo_learn/presentation/screens/study_hall/desk_mood.dart';
 import 'package:simo_learn/presentation/screens/study_hall/desk_sheets.dart';
 import 'package:simo_learn/presentation/screens/study_hall/desk_free_sheet.dart';
 import 'package:simo_learn/presentation/screens/study_hall/desk_tasks_sheet.dart';
+import 'package:simo_learn/presentation/screens/study_hall/hall_pet_view.dart';
 import 'package:simo_learn/presentation/screens/study_hall/study_hall_screen.dart';
 import 'package:simo_learn/presentation/screens/study_hall/wardrobe_screen.dart';
 import 'package:simo_learn/presentation/screens/tasks/task_timer_repository.dart';
@@ -907,17 +908,12 @@ class _StudyDeskScreenState extends State<StudyDeskScreen> with TickerProviderSt
                   ),
                 ),
               ),
-              // Your companion stands on the task books.
+              // Your companion stands on the task books; tapped, it jumps.
               if (me.look.petItem case final pet?)
                 Positioned(
                   left: 57 - 60,
                   top: 265 - 116,
-                  width: 120,
-                  height: 120,
-                  child: IgnorePointer(
-                    key: const ValueKey('desk-pet'),
-                    child: SvgPicture.string(hallItemSvg(HallSlot.pet, pet, viewBox: '40 84 120 120')),
-                  ),
+                  child: HallPetView(key: const ValueKey('desk-pet'), pet: pet, size: 120, alive: !_saver, calm: _timer.isRunning),
                 ),
               // While the timer runs an open book lies in front of you, and
               // now and then a page turns.

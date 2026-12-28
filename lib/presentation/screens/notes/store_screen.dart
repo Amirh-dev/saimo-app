@@ -627,6 +627,9 @@ class StoreNoteTile extends StatelessWidget {
     final Widget price;
     if (note.owned) {
       price = const NPill('خریدی', background: kRightSoft, color: kRightInk, icon: SolarIconsBold.checkCircle);
+    } else if (note.comesWithNote) {
+      // No price of its own: not free, sold inside a package.
+      price = const NText('فقط در بسته', size: 13, weight: 900, color: AppColors.gray, maxLines: 1);
     } else if (note.isFree) {
       price = const NText('رایگان', size: 15, weight: 1000, color: kRightInk, maxLines: 1);
     } else {

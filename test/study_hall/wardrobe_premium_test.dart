@@ -141,6 +141,42 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('famous people have their own tab, right after «ویژه»', (tester) async {
+    final results = await pump(tester, _status(active: true));
+    expect(find.text('مشاهیر'), findsOneWidget);
+    double x(String tab) => tester.getCenter(find.byKey(ValueKey('wardrobe-tab-$tab'))).dx;
+    expect(x('skin'), greaterThan(x('famous')));
+    expect(x('famous'), greaterThan(x('hair')));
+
+    await tapKey(tester, 'wardrobe-tab-skin');
+    expect(order(tester, 'skin').where((id) => id.startsWith('famous_')), isEmpty);
+    expect(order(tester, 'skin').length, 56);
+    await tapKey(tester, 'wardrobe-tab-famous');
+    final famous = order(tester, 'skin');
+    expect(famous.length, 28);
+    expect(famous.first, 'none');
+    expect(famous.skip(1).every((id) => id.startsWith('famous_')), isTrue);
+
+    await tapKey(tester, 'wardrobe-item-skin-famous_avicenna');
+    await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, 900));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+    await tester.pumpAndSettle();
+    await _shot(tester, 'wardrobe_famous');
+    await tapKey(tester, 'wardrobe-save');
+    expect(results.single!.look!.skin, 'famous_avicenna');
+  });
+
+  testWidgets('a famous person is tried on free, and saving needs premium', (tester) async {
+    await pump(tester, _status());
+    await tapKey(tester, 'wardrobe-tab-famous');
+    await tapKey(tester, 'wardrobe-item-skin-famous_curie');
+    expect(find.byKey(const ValueKey('wardrobe-premium')), findsOneWidget);
+    expect(find.byKey(const ValueKey('wardrobe-save')), findsNothing);
+    await tapKey(tester, 'wardrobe-undo');
+    expect(find.byKey(const ValueKey('wardrobe-premium')), findsNothing);
+  });
+
   testWidgets('one free item, one premium, in turn', (tester) async {
     await pump(tester, _status());
     final hair = order(tester, 'hair');

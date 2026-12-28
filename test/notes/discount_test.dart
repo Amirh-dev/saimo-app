@@ -9,6 +9,7 @@ import 'package:simo_learn/data/graphql/graphql_repository.dart';
 import 'package:simo_learn/features/notes/notes_models.dart';
 import 'package:simo_learn/features/notes/notes_repository.dart';
 import 'package:simo_learn/features/notes/notes_store.dart';
+import 'package:simo_learn/presentation/screens/notes/note_detail_screen.dart';
 import 'package:simo_learn/presentation/screens/notes/package_screens.dart';
 import 'package:simo_learn/presentation/screens/notes/store_screen.dart';
 
@@ -16,7 +17,7 @@ import '../tasks/support/app_fonts.dart';
 
 /// The price before a discount, crossed out next to what the student pays.
 
-StoreNote _bio({int price = 190000, int list = 295000, bool owned = false, String kind = 'PACKAGE'}) => StoreNote.fromJson({
+StoreNote _bio({int price = 190000, int list = 295000, bool owned = false, String kind = 'PACKAGE', bool only = false}) => StoreNote.fromJson({
       'id': 'p$price$list$kind',
       'code': 'N-1',
       'kind': kind,
@@ -27,11 +28,15 @@ StoreNote _bio({int price = 190000, int list = 295000, bool owned = false, Strin
       'listPriceToman': list,
       'cardCount': 711,
       'owned': owned,
+      'comesWithNote': only,
       'author': {'id': 'a', 'displayName': 'تیم سایمو'},
       if (kind == 'PACKAGE') 'package': {'notes': 0, 'exams': 0, 'decks': 7, 'sections': 0, 'questions': 0, 'cards': 711, 'separateToman': 0},
     });
 
 class _Repo implements NotesRepository {
+  @override
+  Future<NoteDetail> detail(String id) async =>
+      NoteDetail.fromJson({'note': {'id': 'd1', 'kind': 'DECK', 'title': 'فصل ۱', 'subject': 'زیست‌شناسی', 'priceToman': 0, 'cardCount': 81, 'comesWithNote': true}, 'sections': []});
   @override
   Future<List<StoreNote>> packages({String? subject, String? search, List<NoteTag> tags = const []}) async => [_bio()];
   @override
@@ -144,5 +149,17 @@ void main() {
     expect(find.text('۷۵,۰۰۰'), findsOneWidget);
     expect(find.text('۴۹,۰۰۰'), findsNWidgets(2));
     await shoot(tester, 'store');
+  });
+
+  testWidgets('a deck sold only in a package never reads as free', (tester) async {
+    final deck = _bio(price: 0, list: 0, kind: 'DECK', only: true);
+    await show(tester, Center(child: SizedBox(width: 180, child: StoreNoteTile(note: deck, onTap: () {}))), height: 500);
+    expect(find.text('فقط در بسته'), findsOneWidget);
+    expect(find.text('رایگان'), findsNothing);
+    await shoot(tester, 'package-only');
+    // Its page, while no package is on sale: nothing to take.
+    await show(tester, const NoteDetailScreen(noteId: 'd1'), height: 1200);
+    expect(find.textContaining('برداشتن رایگان'), findsNothing);
+    expect(find.byType(PackageBuyBar), findsNothing);
   });
 }
